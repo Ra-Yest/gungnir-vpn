@@ -1,0 +1,15 @@
+{
+  "fixture_kind": "remnawave_v3_http_404_hwid",
+  "http_status": 404,
+  "headers": {
+    "Date": "Sat, 21 Nov 2026 10:00:00 GMT",
+    "Profile-Title": "Remnawave HWID Test",
+    "Subscription-Userinfo": "upload=0; download=0; total=0; expire=1797847200",
+    "Profile-Web-Page-Url": "https://panel.example.invalid/devices",
+    "x-hwid-active": "true",
+    "x-hwid-not-supported": "false",
+    "x-hwid-limit": "3",
+    "x-hwid-max-devices-reached": "true"
+  },
+  "body": "{\"message\":\"HWID device limit reached\"}"
+}

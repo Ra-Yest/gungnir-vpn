@@ -1,0 +1,47 @@
+[
+  {
+    "remarks": "🇳🇱 Amsterdam gRPC Chain",
+    "meta": {
+      "serverDescription": "VLESS gRPC via dialerProxy (no routing section in input)"
+    },
+    "outbounds": [
+      {
+        "tag": "exit-nl-grpc",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "node-03.example.invalid",
+              "port": 443,
+              "users": [{ "id": "00000000-0000-4000-8000-000000000003", "encryption": "none" }]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "grpc",
+          "security": "tls",
+          "grpcSettings": {
+            "serviceName": "tunnel-grpc",
+            "multiMode": true
+          },
+          "sockopt": {
+            "dialerProxy": "relay-se-01"
+          }
+        }
+      },
+      {
+        "tag": "relay-se-01",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "203.0.113.30",
+              "port": 443,
+              "users": [{ "id": "00000000-0000-4000-8000-000000000004", "encryption": "none" }]
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

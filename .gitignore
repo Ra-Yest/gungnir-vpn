@@ -1,0 +1,63 @@
+# AFK Orchestrator runtime state (MUST stay ignored)
+.pipeline/
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & signing keys
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+*.age
+secrets/
+
+# Go build outputs
+dist/
+bin/*.exe
+bin/*.dll
+*.test
+*.out
+coverage.txt
+
+# Flutter / Dart build artifacts
+app/build/
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/windows/flutter/ephemeral/
+app/android/.gradle/
+app/android/local.properties
+
+# Android / Gradle / gomobile artifacts
+android/build/
+android/.gradle/
+android/local.properties
+*.aar
+*.apk
+*.aab
+
+# External Zapret / Xray binaries (never commit WinDivert or downloaded cores)
+**/winws.exe
+**/WinDivert*.dll
+**/WinDivert*.sys
+**/xray.exe
+**/wintun.dll
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

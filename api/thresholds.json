@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "common": {
+    "stall_16kb_min_bytes": 14336,
+    "stall_16kb_max_bytes": 22528,
+    "stall_16kb_epoch_max_seconds": 60,
+    "stall_uplink_min_bytes": 1024,
+    "live_16kb_requires_head_confirm": true,
+    "phase2_timeout_seconds": 6,
+    "location_max_bytes": 65536,
+    "apply_rollback_timeout_seconds": 15,
+    "offline_debounce_seconds": 3,
+    "net_changed_soft_start_seconds": 30,
+    "min_switch_interval_seconds": 20,
+    "flap_max_switches": 3,
+    "flap_window_seconds": 120,
+    "quarantine_backoff_seconds": [120, 600, 3600],
+    "hot_standby_interval_seconds": 240
+  },
+  "profiles": {
+    "wifi": {
+      "phase2_probe_bytes": 65536,
+      "dead_pipe_stall_seconds": 9,
+      "dead_pipe_head_timeout_seconds": 4,
+      "confirmations_required": 2,
+      "canary_idle_interval_seconds": 45,
+      "vars_poll_interval_seconds": 10,
+      "vars_poll_screen_off_seconds": 30,
+      "soft_start_multiplier": 2.0
+    },
+    "lte": {
+      "phase2_probe_bytes": 65536,
+      "dead_pipe_stall_seconds": 13,
+      "dead_pipe_head_timeout_seconds": 5,
+      "confirmations_required": 2,
+      "canary_idle_interval_seconds": 60,
+      "vars_poll_interval_seconds": 10,
+      "vars_poll_screen_off_seconds": 30,
+      "soft_start_multiplier": 2.0
+    },
+    "saver": {
+      "phase2_probe_bytes": 16384,
+      "dead_pipe_stall_seconds": 15,
+      "dead_pipe_head_timeout_seconds": 5,
+      "confirmations_required": 2,
+      "canary_idle_interval_seconds": 120,
+      "vars_poll_interval_seconds": 15,
+      "vars_poll_screen_off_seconds": 30,
+      "soft_start_multiplier": 2.5
+    }
+  }
+}

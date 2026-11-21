@@ -1,0 +1,65 @@
+[
+  {
+    "remarks": "🇩🇪 Frankfurt XHTTP",
+    "meta": {
+      "serverDescription": "VLESS XHTTP + finalmask fragment"
+    },
+    "inbounds": [
+      { "tag": "socks-in", "port": 10808, "listen": "127.0.0.1", "protocol": "socks" }
+    ],
+    "outbounds": [
+      {
+        "tag": "proxy-de-xhttp",
+        "protocol": "vless",
+        "mux": { "enabled": false, "concurrency": -1 },
+        "settings": {
+          "vnext": [
+            {
+              "address": "node-02.example.invalid",
+              "port": 443,
+              "users": [{ "id": "00000000-0000-4000-8000-000000000002", "encryption": "none" }]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "security": "reality",
+          "xhttpSettings": {
+            "host": "cdn-01.example.invalid",
+            "path": "/xhttp-stream",
+            "mode": "auto"
+          },
+          "realitySettings": {
+            "serverName": "sni-03.example.invalid",
+            "publicKey": "MASKED_PBK_03_000000000000000000000000000",
+            "shortId": "00000003"
+          },
+          "sockopt": {
+            "tcpFastOpen": true,
+            "mark": 255
+          },
+          "finalmask": {
+            "tcp": [
+              {
+                "type": "fragment",
+                "settings": {
+                  "packets": "tlshello",
+                  "lengths": ["10-20", "30-50"],
+                  "delays": ["10-15", "20-30"],
+                  "maxSplit": "2-4"
+                }
+              }
+            ]
+          }
+        }
+      },
+      { "tag": "direct", "protocol": "freedom" }
+    ],
+    "routing": {
+      "domainStrategy": "AsIs",
+      "rules": [
+        { "type": "field", "ip": ["192.168.0.0/16"], "outboundTag": "direct" }
+      ]
+    }
+  }
+]

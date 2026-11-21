@@ -1,0 +1,38 @@
+{
+  "app": {
+    "name": "Gungnir VPN",
+    "android_application_id": "app.gungnir.vpn",
+    "windows_service_name": "GungnirVpnDaemon",
+    "windows_pipe_name": "\\\\.\\pipe\\gungnir-vpn-engine",
+    "deep_link_schemes": ["gungnir", "happ", "v2raytun"],
+    "windows_min_version": "10.0.17763",
+    "windows_installer": "inno_setup"
+  },
+  "libxray": {
+    "repo": "XTLS/libXray",
+    "tag": "v26.11.9",
+    "xray_core_tag": "v26.11.9",
+    "api_version": 3,
+    "envelope_limit_bytes": 16777216,
+    "methods_count": 12
+  },
+  "zapret": {
+    "repo": "Flowseal/zapret-discord-youtube",
+    "tag": "v1.10.4",
+    "user_lists": [
+      "lists/ipset-exclude-user.txt",
+      "lists/list-exclude-user.txt",
+      "lists/list-general-user.txt"
+    ]
+  },
+  "android": {
+    "min_sdk": 28,
+    "libxray_android_api": 28,
+    "min_ndk_major": 28,
+    "min_agp": "8.5.1",
+    "page_size_bytes": 16384,
+    "cgo_ldflags": "-O2 -s -w -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384",
+    "base_memory_limit_mib": 96,
+    "xhttp_memory_limit_mib": 150
+  }
+}

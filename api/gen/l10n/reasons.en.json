@@ -1,0 +1,128 @@
+{
+  "NET_DOWN": {
+    "severity": "card",
+    "actionId": "none",
+    "title": "No internet connection",
+    "hint": "Check your Wi-Fi or mobile data connection",
+    "actionLabel": ""
+  },
+  "NODE_STALL_16KB": {
+    "severity": "notice",
+    "actionId": "select_server",
+    "title": "ISP is dropping the connection",
+    "hint": "Known throttling pattern detected. Switching to another server",
+    "actionLabel": "Choose server"
+  },
+  "DEAD_PIPE": {
+    "severity": "notice",
+    "actionId": "switch_server",
+    "title": "No response from server",
+    "hint": "The server accepts requests but returns no data",
+    "actionLabel": "Switch server"
+  },
+  "NODE_TIMEOUT": {
+    "severity": "notice",
+    "actionId": "none",
+    "title": "Server timed out",
+    "hint": "Trying the next available server",
+    "actionLabel": ""
+  },
+  "DNS_FAIL": {
+    "severity": "card",
+    "actionId": "open_dns_settings",
+    "title": "Cannot resolve server address",
+    "hint": "Your ISP DNS may be intercepted or unavailable",
+    "actionLabel": "Open DNS settings"
+  },
+  "SUB_FETCH_FAIL": {
+    "severity": "notice",
+    "actionId": "retry_subscription",
+    "title": "Subscription update failed",
+    "hint": "Using the previously saved copy",
+    "actionLabel": "Retry"
+  },
+  "SUB_EXPIRED": {
+    "severity": "card",
+    "actionId": "renew_or_cabinet",
+    "title": "Subscription expired",
+    "hint": "Renew it in your provider account",
+    "actionLabel": "Renew / Open account"
+  },
+  "SUB_QUOTA": {
+    "severity": "card",
+    "actionId": "open_cabinet",
+    "title": "Traffic quota reached",
+    "hint": "Your subscription data limit has been used up",
+    "actionLabel": "Open account"
+  },
+  "SUB_STUB": {
+    "severity": "card",
+    "actionId": "open_support",
+    "title": "Subscription is not supported here",
+    "hint": "Provider returned a restricted entry. HWID or provider approval may be required",
+    "actionLabel": "Contact support"
+  },
+  "HWID_LIMIT": {
+    "severity": "card",
+    "actionId": "open_cabinet",
+    "title": "Device limit reached",
+    "hint": "Free up a device slot in your provider account (device details below)",
+    "actionLabel": "Open account"
+  },
+  "CONFIG_INVALID": {
+    "severity": "card",
+    "actionId": "export_diagnostics",
+    "title": "Configuration rejected",
+    "hint": "The subscription arrived in an unexpected format",
+    "actionLabel": "Send report"
+  },
+  "CORE_CRASH": {
+    "severity": "card",
+    "actionId": "reconnect",
+    "title": "VPN core stopped unexpectedly",
+    "hint": "See details in the diagnostic report",
+    "actionLabel": "Reconnect"
+  },
+  "TUN_FAIL": {
+    "severity": "card",
+    "actionId": "show_details",
+    "title": "Failed to create tunnel",
+    "hint": "Check service permissions and tunnel driver",
+    "actionLabel": "Show details"
+  },
+  "WINTUN_MISSING": {
+    "severity": "card",
+    "actionId": "reinstall_app",
+    "title": "Tunnel driver missing",
+    "hint": "Reinstall Gungnir VPN to restore wintun.dll",
+    "actionLabel": "Reinstall"
+  },
+  "PERM_VPN_DENIED": {
+    "severity": "card",
+    "actionId": "request_vpn_permission",
+    "title": "VPN permission denied",
+    "hint": "Gungnir VPN requires system VPN permission to connect",
+    "actionLabel": "Grant permission"
+  },
+  "REVOKED_BY_SYSTEM": {
+    "severity": "card",
+    "actionId": "reconnect",
+    "title": "Another app took over VPN",
+    "hint": "Android allows only one active VPN at a time",
+    "actionLabel": "Reconnect"
+  },
+  "KILLSWITCH_ACTIVE": {
+    "severity": "card",
+    "actionId": "reconnect_or_disable_killswitch",
+    "title": "Internet blocked by Kill-Switch",
+    "hint": "The core stopped while kill-switch protection is active",
+    "actionLabel": "Reconnect / Disable"
+  },
+  "ROLLBACK_APPLIED": {
+    "severity": "notice",
+    "actionId": "show_details",
+    "title": "Restored previous configuration",
+    "hint": "The new settings did not verify within 15 seconds",
+    "actionLabel": "Details"
+  }
+}

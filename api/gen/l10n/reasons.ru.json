@@ -1,0 +1,128 @@
+{
+  "NET_DOWN": {
+    "severity": "card",
+    "actionId": "none",
+    "title": "Нет сети",
+    "hint": "Проверьте Wi-Fi или мобильный интернет",
+    "actionLabel": ""
+  },
+  "NODE_STALL_16KB": {
+    "severity": "notice",
+    "actionId": "select_server",
+    "title": "Провайдер обрывает соединение",
+    "hint": "Это известный приём блокировки. Переключаю на другой сервер",
+    "actionLabel": "Выбрать сервер"
+  },
+  "DEAD_PIPE": {
+    "severity": "notice",
+    "actionId": "switch_server",
+    "title": "Данные не идут",
+    "hint": "Сервер принимает запросы, но не отдаёт ответ",
+    "actionLabel": "Сменить сервер"
+  },
+  "NODE_TIMEOUT": {
+    "severity": "notice",
+    "actionId": "none",
+    "title": "Сервер не отвечает",
+    "hint": "Пробую следующий",
+    "actionLabel": ""
+  },
+  "DNS_FAIL": {
+    "severity": "card",
+    "actionId": "open_dns_settings",
+    "title": "Не находит адрес сервера",
+    "hint": "Возможно, DNS провайдера подменён",
+    "actionLabel": "Открыть настройки DNS"
+  },
+  "SUB_FETCH_FAIL": {
+    "severity": "notice",
+    "actionId": "retry_subscription",
+    "title": "Не удалось обновить подписку",
+    "hint": "Используется сохранённая копия",
+    "actionLabel": "Повторить"
+  },
+  "SUB_EXPIRED": {
+    "severity": "card",
+    "actionId": "renew_or_cabinet",
+    "title": "Подписка закончилась",
+    "hint": "Продлите её в кабинете",
+    "actionLabel": "Продлить / Открыть кабинет"
+  },
+  "SUB_QUOTA": {
+    "severity": "card",
+    "actionId": "open_cabinet",
+    "title": "Трафик исчерпан",
+    "hint": "Лимит подписки достигнут",
+    "actionLabel": "Открыть кабинет"
+  },
+  "SUB_STUB": {
+    "severity": "card",
+    "actionId": "open_support",
+    "title": "Подписка не поддерживает это приложение",
+    "hint": "Провайдер вернул заглушку. Возможно, нужен HWID или другой клиент",
+    "actionLabel": "Написать в поддержку"
+  },
+  "HWID_LIMIT": {
+    "severity": "card",
+    "actionId": "open_cabinet",
+    "title": "Достигнут лимит устройств",
+    "hint": "Освободите слот в кабинете (данные устройства указаны ниже)",
+    "actionLabel": "Открыть кабинет"
+  },
+  "CONFIG_INVALID": {
+    "severity": "card",
+    "actionId": "export_diagnostics",
+    "title": "Конфигурация не принята",
+    "hint": "Подписка пришла в неожиданном формате",
+    "actionLabel": "Отправить отчёт"
+  },
+  "CORE_CRASH": {
+    "severity": "card",
+    "actionId": "reconnect",
+    "title": "Ядро остановилось",
+    "hint": "Подробности в отчёте",
+    "actionLabel": "Переподключить"
+  },
+  "TUN_FAIL": {
+    "severity": "card",
+    "actionId": "show_details",
+    "title": "Не удалось создать туннель",
+    "hint": "Проверьте права и драйвер",
+    "actionLabel": "Показать детали"
+  },
+  "WINTUN_MISSING": {
+    "severity": "card",
+    "actionId": "reinstall_app",
+    "title": "Не найден драйвер туннеля",
+    "hint": "Переустановите приложение",
+    "actionLabel": "Переустановить"
+  },
+  "PERM_VPN_DENIED": {
+    "severity": "card",
+    "actionId": "request_vpn_permission",
+    "title": "Нет разрешения на VPN",
+    "hint": "Без него приложение не может работать",
+    "actionLabel": "Запросить снова"
+  },
+  "REVOKED_BY_SYSTEM": {
+    "severity": "card",
+    "actionId": "reconnect",
+    "title": "Другое приложение перехватило VPN",
+    "hint": "Android разрешает только один VPN",
+    "actionLabel": "Переподключить"
+  },
+  "KILLSWITCH_ACTIVE": {
+    "severity": "card",
+    "actionId": "reconnect_or_disable_killswitch",
+    "title": "Интернет заблокирован защитой",
+    "hint": "Ядро остановилось, kill-switch держит блок",
+    "actionLabel": "Переподключить / Выключить"
+  },
+  "ROLLBACK_APPLIED": {
+    "severity": "notice",
+    "actionId": "show_details",
+    "title": "Вернул прошлую настройку",
+    "hint": "Новая не заработала за 15 с",
+    "actionLabel": "Подробнее"
+  }
+}

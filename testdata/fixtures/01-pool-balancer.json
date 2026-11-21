@@ -1,0 +1,99 @@
+[
+  {
+    "remarks": "🇫🇮 Авто · Helsinki Pool",
+    "meta": {
+      "serverDescription": "VLESS Reality · Auto Balancer (Wi-Fi / LTE)"
+    },
+    "log": {
+      "loglevel": "info",
+      "dnsLog": true
+    },
+    "inbounds": [
+      { "tag": "socks-in", "port": 10808, "listen": "127.0.0.1", "protocol": "socks" },
+      { "tag": "http-in", "port": 10809, "listen": "127.0.0.1", "protocol": "http" }
+    ],
+    "policy": {
+      "levels": {
+        "0": { "handshake": 4, "connIdle": 100 }
+      }
+    },
+    "burstObservatory": {
+      "subjectSelector": ["wifi-fi-01", "lte-fi-02"],
+      "pingConfig": {
+        "destination": "https://cp.cloudflare.com/generate_204",
+        "interval": "15m"
+      }
+    },
+    "outbounds": [
+      {
+        "tag": "wifi-fi-01",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "203.0.113.10",
+              "port": 443,
+              "users": [{ "id": "00000000-0000-4000-8000-000000000001", "encryption": "none" }]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "tcp",
+          "security": "reality",
+          "realitySettings": {
+            "serverName": "sni-01.example.invalid",
+            "publicKey": "MASKED_PBK_01_000000000000000000000000000",
+            "shortId": "00000001"
+          }
+        }
+      },
+      {
+        "tag": "lte-fi-02",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "203.0.113.11",
+              "port": 443,
+              "users": [{ "id": "00000000-0000-4000-8000-000000000001", "encryption": "none" }]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "tcp",
+          "security": "reality",
+          "realitySettings": {
+            "serverName": "sni-02.example.invalid",
+            "publicKey": "MASKED_PBK_02_000000000000000000000000000",
+            "shortId": "00000002"
+          }
+        }
+      },
+      { "tag": "direct", "protocol": "freedom" },
+      { "tag": "block", "protocol": "blackhole" }
+    ],
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "balancers": [
+        {
+          "tag": "auto-pool",
+          "selector": ["wifi-fi-01", "lte-fi-02"],
+          "fallbackTag": "wifi-fi-01",
+          "strategy": {
+            "type": "leastLoad",
+            "settings": {
+              "costs": [
+                { "regexp": false, "match": "wifi-fi-01", "value": 0.25 },
+                { "regexp": false, "match": "lte-fi-02", "value": 1000000000000000000 }
+              ]
+            }
+          }
+        }
+      ],
+      "rules": [
+        { "type": "field", "domain": ["domain:gosuslugi.ru"], "outboundTag": "direct" },
+        { "type": "field", "network": "tcp,udp", "balancerTag": "auto-pool" }
+      ]
+    }
+  }
+]

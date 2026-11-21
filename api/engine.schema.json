@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Ra-Yest/gungnir-vpn/api/engine.schema.json",
+  "title": "Gungnir VPN Engine JSON-RPC 2.0 IPC Contract",
+  "description": "Single source of truth for Engine IPC methods, events, and view models (max message size: 256 KiB; rawJson is never transmitted).",
+  "x-protocol-version": 1,
+  "x-max-message-bytes": 262144,
+  "x-methods": [
+    "hello",
+    "state.snapshot",
+    "subscription.add",
+    "subscription.refresh",
+    "subscription.list",
+    "server.select",
+    "connect",
+    "disconnect",
+    "settings.get",
+    "settings.set",
+    "speed.sparkline",
+    "timeline.list",
+    "route.test",
+    "net.reset",
+    "discord.clearCache",
+    "diagnostics.export"
+  ],
+  "x-events": [
+    "StateChanged",
+    "Speed",
+    "Announce",
+    "UserInfo",
+    "NetChanged",
+    "TimelineEvent"
+  ],
+  "$defs": {
+    "ConnectionState": {
+      "type": "string",
+      "enum": [
+        "Idle",
+        "Probing",
+        "Starting",
+        "ConnectedUnverified",
+        "ConnectedVerified",
+        "Applying",
+        "Verifying",
+        "Rollback",
+        "Degraded",
+        "Switching",
+        "Quarantine",
+        "Failover",
+        "Offline",
+        "Suspended",
+        "Attention",
+        "Fault",
+        "Stopping"
+      ]
+    },
+    "OperationMode": {
+      "type": "string",
+      "enum": ["vpn", "zapret", "hybrid"]
+    },
+    "ServerEntryKind": {
+      "type": "string",
+      "enum": ["pool", "single", "stub"]
+    },
+    "AutoconnectType": {
+      "type": "string",
+      "enum": ["lastused", "lowestdelay", "random"]
+    },
+    "PerAppProxyMode": {
+      "type": "string",
+      "enum": ["off", "on", "bypass"]
+    },
+    "GameFilterMode": {
+      "type": "string",
+      "enum": ["off", "rtmp_safe", "full"]
+    },
+    "WatchdogProfile": {
+      "type": "string",
+      "enum": ["auto", "wifi", "lte", "saver"]
+    },
+    "HelloResponse": {
+      "type": "object",
+      "required": ["protocol", "engineVersion", "xrayVersion", "features"],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": { "type": "integer", "minimum": 1 },
+        "engineVersion": { "type": "string" },
+        "xrayVersion": { "type": "string" },
+        "features": { "type": "array", "items": { "type": "string" } },
+        "sessionToken": { "type": "string" }
+      }
+    },
+    "ExitGeo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exitIp": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "dnsResolver": { "type": "string" },
+        "updatedAtUnix": { "type": "integer" }
+      }
+    },
+    "ServerEntry": {
+      "type": "object",
+      "required": ["id", "subscriptionId", "kind", "remarks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "subscriptionId": { "type": "string" },
+        "kind": { "$ref": "#/$defs/ServerEntryKind" },
+        "remarks": { "type": "string" },
+        "description": { "type": "string" },
+        "countryFlag": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "protocol": { "type": "string" },
+        "transport": { "type": "string" },
+        "latencyMs": { "type": ["integer", "null"] },
+        "latencyUpdatedAtUnix": { "type": ["integer", "null"] },
+        "networkTags": { "type": "array", "items": { "type": "string" } },
+        "favorite": { "type": "boolean", "default": false },
+        "activeNodeTag": { "type": "string" },
+        "exitGeo": { "$ref": "#/$defs/ExitGeo" },
+        "stubReason": { "type": "string" }
+      }
+    },
+    "UserInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uploadBytes": { "type": "integer", "minimum": 0 },
+        "downloadBytes": { "type": "integer", "minimum": 0 },
+        "totalBytes": { "type": "integer", "minimum": 0 },
+        "expireUnix": { "type": "integer", "minimum": 0 },
+        "daysRemaining": { "type": ["integer", "null"] },
+        "serverDateUnix": { "type": ["integer", "null"] }
+      }
+    },
+    "Subscription": {
+      "type": "object",
+      "required": ["id", "title", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string", "maxLength": 25 },
+        "updateIntervalHours": { "type": "integer", "minimum": 0 },
+        "userInfo": { "$ref": "#/$defs/UserInfo" },
+        "announce": { "type": "string", "maxLength": 200 },
+        "announceHash": { "type": "string" },
+        "subExpireEnabled": { "type": "boolean", "default": false },
+        "expireButtonLink": { "type": "string" },
+        "supportUrl": { "type": "string" },
+        "profileWebPageUrl": { "type": "string" },
+        "alwaysHwidEnabled": { "type": "boolean", "default": false },
+        "providerAppMode": { "$ref": "#/$defs/PerAppProxyMode" },
+        "providerAppList": { "type": "array", "items": { "type": "string" } },
+        "autoconnectEnabled": { "type": "boolean", "default": false },
+        "autoconnectType": { "$ref": "#/$defs/AutoconnectType" },
+        "noLimitXhttp": { "type": "boolean", "default": false },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/ServerEntry" } }
+      }
+    },
+    "SpeedSample": {
+      "type": "object",
+      "required": ["vpnDownBps", "vpnUpBps", "directDownBps", "directUpBps"],
+      "additionalProperties": false,
+      "properties": {
+        "vpnDownBps": { "type": "integer", "minimum": 0 },
+        "vpnUpBps": { "type": "integer", "minimum": 0 },
+        "directDownBps": { "type": "integer", "minimum": 0 },
+        "directUpBps": { "type": "integer", "minimum": 0 },
+        "timestampUnix": { "type": "integer" }
+      }
+    },
+    "TimelineEvent": {
+      "type": "object",
+      "required": ["id", "timestampUnix", "fromState", "toState", "reasonCode"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "timestampUnix": { "type": "integer" },
+        "fromState": { "$ref": "#/$defs/ConnectionState" },
+        "toState": { "$ref": "#/$defs/ConnectionState" },
+        "reasonCode": { "type": "string" },
+        "details": { "type": "string" }
+      }
+    },
+    "RouteTestRequest": {
+      "type": "object",
+      "required": ["target"],
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "string", "minLength": 1, "maxLength": 253 }
+      }
+    },
+    "RouteTestResult": {
+      "type": "object",
+      "required": ["target", "outboundTag", "matchedRuleSource"],
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "string" },
+        "outboundTag": { "type": "string" },
+        "matchedRuleSource": { "type": "string" },
+        "ruleIndex": { "type": ["integer", "null"] }
+      }
+    },
+    "StateSnapshot": {
+      "type": "object",
+      "required": ["seq", "state", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0 },
+        "state": { "$ref": "#/$defs/ConnectionState" },
+        "mode": { "$ref": "#/$defs/OperationMode" },
+        "reasonCode": { "type": ["string", "null"] },
+        "reasonDetail": { "type": ["string", "null"] },
+        "activeSubscriptionId": { "type": ["string", "null"] },
+        "activeEntryId": { "type": ["string", "null"] },
+        "activeNodeTag": { "type": ["string", "null"] },
+        "exitGeo": { "$ref": "#/$defs/ExitGeo" },
+        "speed": { "$ref": "#/$defs/SpeedSample" },
+        "networkFingerprint": { "type": ["string", "null"] },
+        "alwaysOn": { "type": "boolean", "default": false },
+        "lockdown": { "type": "boolean", "default": false }
+      }
+    },
+    "EventEnvelope": {
+      "type": "object",
+      "required": ["seq", "type", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "type": {
+          "type": "string",
+          "enum": ["StateChanged", "Speed", "Announce", "UserInfo", "NetChanged", "TimelineEvent"]
+        },
+        "payload": { "type": "object" }
+      }
+    }
+  }
+}
