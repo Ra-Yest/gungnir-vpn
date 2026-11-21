@@ -1,0 +1,49 @@
+schema_version: 1
+name: stall-16kb
+description: Live traffic triggers 16 KiB DPI stall (NODE_STALL_16KB), degrading and seamlessly switching pool node from fi-hel-01 to de-fra-02.
+
+initial:
+  state: Idle
+  mode: vpn
+  active_subscription_id: sub-primary
+  active_entry_id: entry-auto
+  network_fingerprint: wifi-home-01
+  subscriptions:
+    - id: sub-primary
+      title: Gungnir Primary
+      routing_enabled: true
+      entries:
+        - {id: entry-auto, subscription_id: sub-primary, kind: pool, remarks: "Авто (балансировщик)", country_flag: "🇫🇮", country_code: FI, protocol: vless, transport: xhttp, latency_ms: 42, active_node_tag: fi-hel-01}
+        - {id: entry-de-02, subscription_id: sub-primary, kind: single, remarks: "Frankfurt-02", country_flag: "🇩🇪", country_code: DE, protocol: vless, transport: grpc, latency_ms: 64}
+
+steps:
+  - t_ms: 0
+    event: StateChanged
+    state_changed: {state: Starting, previous_state: Idle, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 600
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Starting, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 1200
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01, exit_geo: {exit_ip: 198.51.100.42, country_code: FI, dns_resolver: 1.1.1.1, updated_at_unix: 1795250101}}
+  - t_ms: 1500
+    event: Speed
+    speed: {vpn_down_bps: 1850000, vpn_up_bps: 240000, direct_down_bps: 8000, direct_up_bps: 2000, timestamp_unix: 1795250101}
+  - t_ms: 2500
+    event: StateChanged
+    state_changed: {state: Degraded, previous_state: ConnectedVerified, mode: vpn, reason_code: NODE_STALL_16KB, reason_detail: "controlled probe stalled at 16384 bytes (14-22 KiB DPI curtain)", active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 2500
+    event: TimelineEvent
+    timeline_event: {id: evt-stall-01, timestamp_unix: 1795250102, from_state: ConnectedVerified, to_state: Degraded, reason_code: NODE_STALL_16KB, details: "fi-hel-01 stalled at 16384 bytes; switching target"}
+  - t_ms: 2900
+    event: StateChanged
+    state_changed: {state: Switching, previous_state: Degraded, mode: vpn, reason_code: NODE_STALL_16KB, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: de-fra-02}
+  - t_ms: 3400
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Switching, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: de-fra-02}
+  - t_ms: 4100
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: de-fra-02, exit_geo: {exit_ip: 203.0.113.77, country_code: DE, dns_resolver: 1.1.1.1, previous_exit_ip: 198.51.100.42, updated_at_unix: 1795250104}}
+  - t_ms: 4500
+    event: Speed
+    speed: {vpn_down_bps: 3900000, vpn_up_bps: 510000, direct_down_bps: 10000, direct_up_bps: 3000, timestamp_unix: 1795250104}

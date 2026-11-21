@@ -1,0 +1,50 @@
+schema_version: 1
+name: happy-path
+description: Normal connection lifecycle from Idle through Probing, Starting, ConnectedUnverified, and ConnectedVerified with Phase 2 geo, speed ticks, and provider announce.
+
+initial:
+  state: Idle
+  mode: vpn
+  active_subscription_id: sub-primary
+  active_entry_id: entry-auto
+  network_fingerprint: wifi-home-01
+  subscriptions:
+    - id: sub-primary
+      title: Gungnir Primary
+      update_interval_hours: 12
+      last_updated_at_unix: 1795250000
+      user_info: {upload_bytes: 4294967296, download_bytes: 34359738368, total_bytes: 107374182400, expire_unix: 1805000000, days_remaining: 112, server_date_unix: 1795250000}
+      announce: "Planned maintenance tonight 03:00 UTC."
+      announce_hash: "sha256-happy-01"
+      profile_web_page_url: "https://panel.example.invalid/cabinet"
+      support_url: "https://panel.example.invalid/support"
+      routing_enabled: true
+      entries:
+        - {id: entry-auto, subscription_id: sub-primary, kind: pool, remarks: "Авто (балансировщик)", country_flag: "🇫🇮", country_code: FI, protocol: vless, transport: xhttp, latency_ms: 42, network_tags: ["wifi"], favorite: true, active_node_tag: fi-hel-01}
+        - {id: entry-de-02, subscription_id: sub-primary, kind: single, remarks: "Frankfurt-02", country_flag: "🇩🇪", country_code: DE, protocol: vless, transport: grpc, latency_ms: 64, network_tags: ["lte"]}
+
+steps:
+  - t_ms: 0
+    event: StateChanged
+    state_changed: {state: Probing, previous_state: Idle, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto}
+  - t_ms: 350
+    event: StateChanged
+    state_changed: {state: Starting, previous_state: Probing, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 900
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Starting, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 1400
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01, exit_geo: {exit_ip: 198.51.100.42, country_code: FI, dns_resolver: 1.1.1.1, updated_at_unix: 1795250001}}
+  - t_ms: 1500
+    event: Speed
+    speed: {vpn_down_bps: 2100000, vpn_up_bps: 320000, direct_down_bps: 12000, direct_up_bps: 4000, timestamp_unix: 1795250001}
+  - t_ms: 2500
+    event: Speed
+    speed: {vpn_down_bps: 4850000, vpn_up_bps: 640000, direct_down_bps: 18000, direct_up_bps: 5000, timestamp_unix: 1795250002}
+  - t_ms: 3000
+    event: Announce
+    announce: {subscription_id: sub-primary, announce: "Helsinki node upgraded to XHTTP v2.", announce_hash: "sha256-happy-02"}
+  - t_ms: 3500
+    event: Speed
+    speed: {vpn_down_bps: 5120000, vpn_up_bps: 710000, direct_down_bps: 15000, direct_up_bps: 4500, timestamp_unix: 1795250003}

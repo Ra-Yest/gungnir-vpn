@@ -1,0 +1,28 @@
+schema_version: 1
+name: stub-subscription
+description: Provider returned only stub placeholder entries (0.0.0.0:1 / zero UUID), transitioning to Attention with SUB_STUB.
+
+initial:
+  state: Idle
+  mode: vpn
+  active_subscription_id: sub-stub
+  active_entry_id: entry-stub-01
+  subscriptions:
+    - id: sub-stub
+      title: Restricted Provider
+      support_url: "https://panel.example.invalid/support"
+      profile_web_page_url: "https://panel.example.invalid/cabinet"
+      routing_enabled: true
+      entries:
+        - {id: entry-stub-01, subscription_id: sub-stub, kind: stub, remarks: "Приложение не поддерживается", stub_reason: SUB_STUB}
+
+steps:
+  - t_ms: 0
+    event: StateChanged
+    state_changed: {state: Probing, previous_state: Idle, mode: vpn, active_subscription_id: sub-stub, active_entry_id: entry-stub-01}
+  - t_ms: 400
+    event: StateChanged
+    state_changed: {state: Attention, previous_state: Probing, mode: vpn, reason_code: SUB_STUB, reason_detail: "subscription contains only stub placeholder entries (0.0.0.0:1)", active_subscription_id: sub-stub, active_entry_id: entry-stub-01}
+  - t_ms: 400
+    event: TimelineEvent
+    timeline_event: {id: evt-stub-01, timestamp_unix: 1795250200, from_state: Probing, to_state: Attention, reason_code: SUB_STUB, details: "provider returned stub configuration"}

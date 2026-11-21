@@ -1,0 +1,48 @@
+schema_version: 1
+name: quota-90
+description: Traffic usage crosses 90% threshold (toast warning while ConnectedVerified) and then reaches 100% quota exhaustion into Attention{SUB_QUOTA}.
+
+initial:
+  state: Idle
+  mode: vpn
+  active_subscription_id: sub-quota
+  active_entry_id: entry-fi-01
+  subscriptions:
+    - id: sub-quota
+      title: Metered 100 GiB
+      update_interval_hours: 6
+      last_updated_at_unix: 1795250400
+      user_info: {upload_bytes: 5368709120, download_bytes: 85899345920, total_bytes: 107374182400, expire_unix: 1802000000, days_remaining: 14, server_date_unix: 1795250400}
+      profile_web_page_url: "https://panel.example.invalid/cabinet"
+      routing_enabled: true
+      entries:
+        - {id: entry-fi-01, subscription_id: sub-quota, kind: single, remarks: "Helsinki-01", country_flag: "🇫🇮", country_code: FI, protocol: vless, transport: xhttp, latency_ms: 38}
+
+steps:
+  - t_ms: 0
+    event: StateChanged
+    state_changed: {state: Starting, previous_state: Idle, mode: vpn, active_subscription_id: sub-quota, active_entry_id: entry-fi-01, active_node_tag: fi-hel-01}
+  - t_ms: 500
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Starting, mode: vpn, active_subscription_id: sub-quota, active_entry_id: entry-fi-01, active_node_tag: fi-hel-01}
+  - t_ms: 1100
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-quota, active_entry_id: entry-fi-01, active_node_tag: fi-hel-01, exit_geo: {exit_ip: 198.51.100.42, country_code: FI, dns_resolver: 1.1.1.1, updated_at_unix: 1795250401}}
+  - t_ms: 1500
+    event: Speed
+    speed: {vpn_down_bps: 3400000, vpn_up_bps: 420000, direct_down_bps: 9000, direct_up_bps: 2500, timestamp_unix: 1795250401}
+  - t_ms: 2500
+    event: UserInfo
+    user_info: {subscription_id: sub-quota, user_info: {upload_bytes: 5368709120, download_bytes: 91268055040, total_bytes: 107374182400, expire_unix: 1802000000, days_remaining: 14, server_date_unix: 1795250402}}
+  - t_ms: 3500
+    event: Speed
+    speed: {vpn_down_bps: 2950000, vpn_up_bps: 310000, direct_down_bps: 7500, direct_up_bps: 2000, timestamp_unix: 1795250403}
+  - t_ms: 5000
+    event: UserInfo
+    user_info: {subscription_id: sub-quota, user_info: {upload_bytes: 5368709120, download_bytes: 102005473280, total_bytes: 107374182400, expire_unix: 1802000000, days_remaining: 14, server_date_unix: 1795250405}}
+  - t_ms: 5100
+    event: StateChanged
+    state_changed: {state: Attention, previous_state: ConnectedVerified, mode: vpn, reason_code: SUB_QUOTA, reason_detail: "subscription traffic quota reached 100% (100 GiB)", active_subscription_id: sub-quota, active_entry_id: entry-fi-01}
+  - t_ms: 5100
+    event: TimelineEvent
+    timeline_event: {id: evt-quota-01, timestamp_unix: 1795250405, from_state: ConnectedVerified, to_state: Attention, reason_code: SUB_QUOTA, details: "traffic quota reached 107374182400 bytes"}

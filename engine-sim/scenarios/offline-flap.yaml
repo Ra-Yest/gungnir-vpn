@@ -1,0 +1,57 @@
+schema_version: 1
+name: offline-flap
+description: Network drops for >= 3s debounce into Offline{NET_DOWN}, then restores on cellular and recovers through Switching to ConnectedVerified.
+
+initial:
+  state: Idle
+  mode: vpn
+  active_subscription_id: sub-primary
+  active_entry_id: entry-auto
+  network_fingerprint: wifi-fp-01
+  subscriptions:
+    - id: sub-primary
+      title: Gungnir Primary
+      routing_enabled: true
+      entries:
+        - {id: entry-auto, subscription_id: sub-primary, kind: pool, remarks: "Авто (балансировщик)", country_flag: "🇫🇮", country_code: FI, protocol: vless, transport: xhttp, latency_ms: 42, active_node_tag: fi-hel-01}
+
+steps:
+  - t_ms: 0
+    event: StateChanged
+    state_changed: {state: Starting, previous_state: Idle, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 500
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Starting, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 1000
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01, exit_geo: {exit_ip: 198.51.100.42, country_code: FI, dns_resolver: 1.1.1.1, updated_at_unix: 1795250501}}
+  - t_ms: 1500
+    event: NetChanged
+    net_changed: {interface_name: wlan0, transport: wifi, dns_servers: ["192.168.1.1"], fingerprint: wifi-fp-01, epoch: 1, online: true}
+  - t_ms: 2000
+    event: Speed
+    speed: {vpn_down_bps: 3200000, vpn_up_bps: 480000, direct_down_bps: 11000, direct_up_bps: 3500, timestamp_unix: 1795250502}
+  - t_ms: 5000
+    event: NetChanged
+    net_changed: {interface_name: wlan0, transport: wifi, dns_servers: [], fingerprint: wifi-fp-offline, epoch: 2, online: false}
+  - t_ms: 5000
+    event: StateChanged
+    state_changed: {state: Offline, previous_state: ConnectedVerified, mode: vpn, reason_code: NET_DOWN, reason_detail: "no active network for >= 3s debounce window", active_subscription_id: sub-primary, active_entry_id: entry-auto}
+  - t_ms: 5000
+    event: TimelineEvent
+    timeline_event: {id: evt-offline-01, timestamp_unix: 1795250505, from_state: ConnectedVerified, to_state: Offline, reason_code: NET_DOWN, details: "network lost on wlan0 (epoch 2)"}
+  - t_ms: 8500
+    event: NetChanged
+    net_changed: {interface_name: rmnet0, transport: cellular, dns_servers: ["10.12.0.2"], fingerprint: cell-fp-02, epoch: 3, online: true}
+  - t_ms: 8600
+    event: StateChanged
+    state_changed: {state: Switching, previous_state: Offline, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 9200
+    event: StateChanged
+    state_changed: {state: ConnectedUnverified, previous_state: Switching, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01}
+  - t_ms: 9900
+    event: StateChanged
+    state_changed: {state: ConnectedVerified, previous_state: ConnectedUnverified, mode: vpn, active_subscription_id: sub-primary, active_entry_id: entry-auto, active_node_tag: fi-hel-01, exit_geo: {exit_ip: 198.51.100.42, country_code: FI, dns_resolver: 1.1.1.1, updated_at_unix: 1795250509}}
+  - t_ms: 10200
+    event: Speed
+    speed: {vpn_down_bps: 2600000, vpn_up_bps: 350000, direct_down_bps: 9000, direct_up_bps: 2800, timestamp_unix: 1795250510}
