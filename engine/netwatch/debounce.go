@@ -158,6 +158,19 @@ func (d *Debouncer) Poll() (rpc.NetChangedEvent, bool) {
 	return d.committed.toEvent(d.epoch), true
 }
 
+// ForceCommit commits snap immediately, clears any pending transition,
+// increments Epoch, and returns the resulting NetChangedEvent.
+// Used on OS wake-from-sleep so channel verification runs even when the
+// network fingerprint remains unchanged.
+func (d *Debouncer) ForceCommit(snap Snapshot) rpc.NetChangedEvent {
+	norm := normalizeSnapshot(snap)
+	d.hasCommitted = true
+	d.committed = norm
+	d.epoch++
+	d.clearPending()
+	return norm.toEvent(d.epoch)
+}
+
 func (d *Debouncer) clearPending() {
 	d.hasPending = false
 	d.pending = normalizedSnapshot{}
