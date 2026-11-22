@@ -2,7 +2,10 @@ module github.com/Ra-Yest/gungnir-vpn/engine
 
 go 1.24
 
-require modernc.org/sqlite v1.35.0
+require (
+	modernc.org/sqlite v1.35.0
+	pgregory.net/rapid v1.3.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect

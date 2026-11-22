@@ -10,6 +10,29 @@ import (
 
 const stubZeroUUID = "00000000-0000-0000-0000-000000000000"
 
+var stubRemarksPhrases = []string{
+	"приложение не поддерживается",
+	"обновите клиент",
+	"app not supported",
+	"unsupported app",
+	"unsupported client",
+	"update client",
+	"update your client",
+}
+
+func validateStubRemarks(cfg map[string]any) error {
+	remarks := strings.ToLower(strings.TrimSpace(asString(cfg["remarks"])))
+	if remarks == "" {
+		return nil
+	}
+	for _, phrase := range stubRemarksPhrases {
+		if strings.Contains(remarks, phrase) {
+			return NewConfigInvalidError("config remarks match provider stub: "+phrase, nil)
+		}
+	}
+	return nil
+}
+
 // ValidatePatched verifies Rules 11 and 15 on a patched Xray configuration,
 // returning a ConfigInvalidError (rpc.ReasonConfigInvalid) on any violation:
 //   - routing.rules[0] is API Guard and precedes all process rules
@@ -22,6 +45,9 @@ const stubZeroUUID = "00000000-0000-0000-0000-000000000000"
 func ValidatePatched(cfg map[string]any) error {
 	if cfg == nil {
 		return NewConfigInvalidError("config cannot be nil", nil)
+	}
+	if err := validateStubRemarks(cfg); err != nil {
+		return err
 	}
 
 	apiMap := asMap(cfg["api"])

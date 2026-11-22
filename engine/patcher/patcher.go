@@ -35,6 +35,9 @@ func Patch(raw map[string]any, adapter libxray.Adapter, opts Options) (*PatchRes
 	if _, err := validateXrayMode(platform, mode); err != nil {
 		return nil, err
 	}
+	if err := validateStubRemarks(raw); err != nil {
+		return nil, err
+	}
 
 	cloned := DeepCloneMap(raw)
 
