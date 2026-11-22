@@ -122,12 +122,15 @@ func GenerateProbeCredentials() (ProbeCredentials, error) {
 	}, nil
 }
 
-// UtilityTags records the resolved outbound tags allocated for utility routing targets.
+// UtilityTags records the resolved outbound and inbound tags allocated for utility routing targets.
 type UtilityTags struct {
-	Direct        string `json:"direct"`
-	Block         string `json:"block"`
-	DNS           string `json:"dns"`
-	DirectAntiDPI string `json:"directAntiDpi,omitempty"`
+	Direct             string `json:"direct"`
+	Block              string `json:"block"`
+	DNS                string `json:"dns"`
+	DirectAntiDPI      string `json:"directAntiDpi,omitempty"`
+	APITag             string `json:"apiTag,omitempty"`
+	TunInbound         string `json:"tunInbound,omitempty"`
+	SystemProxyInbound string `json:"systemProxyInbound,omitempty"`
 }
 
 // Options configures environment, mode, and platform patching for an Xray config.

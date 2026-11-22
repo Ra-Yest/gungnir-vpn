@@ -252,12 +252,22 @@ func applyOutboundsEnvironment(cfg map[string]any, opts Options, platform Platfo
 		)
 	}
 
+	var tunInbound, sysProxyInbound string
+	if opts.Settings.SystemProxyOnly {
+		sysProxyInbound = SystemProxyInboundTag
+	} else {
+		tunInbound = TunInboundTag
+	}
+
 	cfg["outbounds"] = normalized
 	return UtilityTags{
-		Direct:        directTag,
-		Block:         blockTag,
-		DNS:           dnsTag,
-		DirectAntiDPI: directAntiDPITag,
+		Direct:             directTag,
+		Block:              blockTag,
+		DNS:                dnsTag,
+		DirectAntiDPI:      directAntiDPITag,
+		APITag:             APITag,
+		TunInbound:         tunInbound,
+		SystemProxyInbound: sysProxyInbound,
 	}, nil
 }
 
