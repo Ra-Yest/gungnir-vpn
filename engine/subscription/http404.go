@@ -64,22 +64,15 @@ func InspectHTTP404(headers http.Header, device DeviceHeaders) HTTP404Inspection
 	switch {
 	case maxReached:
 		res.ReasonCode = rpc.ReasonHwidLimit
-		res.State = rpc.ConnectionStateAttention
-		res.HWIDInfo = info
-	case notSupported:
+	case notSupported, hasActive && !active:
 		res.ReasonCode = rpc.ReasonSubStub
-		res.State = rpc.ConnectionStateAttention
-		res.HWIDInfo = info
-	case hasActive && !active:
-		res.ReasonCode = rpc.ReasonSubStub
-		res.State = rpc.ConnectionStateAttention
-		res.HWIDInfo = info
 	case active && limitPtr != nil:
 		res.ReasonCode = rpc.ReasonHwidLimit
-		res.State = rpc.ConnectionStateAttention
-		res.HWIDInfo = info
+	default:
+		return res
 	}
-
+	res.State = rpc.ConnectionStateAttention
+	res.HWIDInfo = info
 	return res
 }
 

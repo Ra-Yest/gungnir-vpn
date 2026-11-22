@@ -54,7 +54,7 @@ type ParsedEntry struct {
 }
 
 func parseConfigArrayJSON(rawJSON string, subscriptionID string) ([]ParsedEntry, []DedupedRoutingRule, map[string]json.RawMessage, error) {
-	trimmed := strings.TrimSpace(strings.TrimPrefix(rawJSON, "\xef\xbb\xbf"))
+	trimmed := strings.TrimSpace(stripUTF8BOM(rawJSON))
 	if trimmed == "" {
 		return nil, nil, nil, ErrEmptySubscription
 	}

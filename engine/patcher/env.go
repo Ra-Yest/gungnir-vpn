@@ -165,6 +165,10 @@ func applyTunFDEnv(cfg map[string]any, opts Options, platform Platform) {
 		envMap["xray.tun.fd"] = strconv.Itoa(opts.TunFD)
 		return
 	}
+	clearTunFDEnv(cfg)
+}
+
+func clearTunFDEnv(cfg map[string]any) {
 	if envMap := asMap(cfg["env"]); envMap != nil {
 		delete(envMap, "xray.tun.fd")
 		if len(envMap) == 0 {
@@ -212,9 +216,7 @@ func applyOutboundsEnvironment(cfg map[string]any, opts Options, platform Platfo
 	directTag := allocateUtilityTag(
 		DefaultDirectTag,
 		isPlainFreedomOutbound,
-		func(tag string) map[string]any {
-			return map[string]any{"tag": tag, "protocol": "freedom"}
-		},
+		simpleUtilityOutbound("freedom"),
 		&normalized,
 		byTag,
 		collidedTags,
@@ -222,12 +224,8 @@ func applyOutboundsEnvironment(cfg map[string]any, opts Options, platform Platfo
 
 	blockTag := allocateUtilityTag(
 		DefaultBlockTag,
-		func(ob map[string]any) bool {
-			return strings.EqualFold(asString(ob["protocol"]), "blackhole")
-		},
-		func(tag string) map[string]any {
-			return map[string]any{"tag": tag, "protocol": "blackhole"}
-		},
+		protocolMatcher("blackhole"),
+		simpleUtilityOutbound("blackhole"),
 		&normalized,
 		byTag,
 		collidedTags,
@@ -235,12 +233,8 @@ func applyOutboundsEnvironment(cfg map[string]any, opts Options, platform Platfo
 
 	dnsTag := allocateUtilityTag(
 		DefaultDNSTag,
-		func(ob map[string]any) bool {
-			return strings.EqualFold(asString(ob["protocol"]), "dns")
-		},
-		func(tag string) map[string]any {
-			return map[string]any{"tag": tag, "protocol": "dns"}
-		},
+		protocolMatcher("dns"),
+		simpleUtilityOutbound("dns"),
 		&normalized,
 		byTag,
 		collidedTags,
@@ -301,6 +295,18 @@ func allocateUtilityTag(
 		if matches(existing) {
 			return tag
 		}
+	}
+}
+
+func protocolMatcher(proto string) func(map[string]any) bool {
+	return func(ob map[string]any) bool {
+		return strings.EqualFold(asString(ob["protocol"]), proto)
+	}
+}
+
+func simpleUtilityOutbound(proto string) func(string) map[string]any {
+	return func(tag string) map[string]any {
+		return map[string]any{"tag": tag, "protocol": proto}
 	}
 }
 

@@ -25,8 +25,12 @@ const (
 	ifOperStatusUp            = 1
 	ifTypeEthernetCsmacd      = 6
 	ifTypeSoftwareLoopback    = 24
+	ifTypeFastEther           = 62
+	ifTypeFastEtherFX         = 69
 	ifTypeIEEE80211           = 71
+	ifTypeGigabitEthernet     = 117
 	ifTypeTunnel              = 131
+	ifTypeWwanpp              = 243
 	ifTypeWwanpp2             = 244
 )
 
@@ -68,20 +72,20 @@ type ipAdapterAddrNode struct {
 }
 
 type ipAdapterAddresses struct {
-	Length, IfIndex                                 uint32
-	Next                                            *ipAdapterAddresses
-	AdapterName                                     *byte
-	FirstUnicast, FirstAnycast, FirstMulticast      uintptr
-	FirstDnsServerAddress                           *ipAdapterAddrNode
-	DnsSuffix, Description, FriendlyName            *uint16
-	PhysicalAddress                                 [syscall.MAX_ADAPTER_ADDRESS_LENGTH]byte
-	PhysicalAddressLength, Flags, Mtu, IfType       uint32
-	OperStatus, Ipv6IfIndex                         uint32
-	ZoneIndices                                     [16]uint32
-	FirstPrefix                                     uintptr
-	TransmitLinkSpeed, ReceiveLinkSpeed             uint64
-	FirstWinsServerAddress                          uintptr
-	FirstGatewayAddress                             *ipAdapterAddrNode
+	Length, IfIndex                            uint32
+	Next                                       *ipAdapterAddresses
+	AdapterName                                *byte
+	FirstUnicast, FirstAnycast, FirstMulticast uintptr
+	FirstDnsServerAddress                      *ipAdapterAddrNode
+	DnsSuffix, Description, FriendlyName       *uint16
+	PhysicalAddress                            [syscall.MAX_ADAPTER_ADDRESS_LENGTH]byte
+	PhysicalAddressLength, Flags, Mtu, IfType  uint32
+	OperStatus, Ipv6IfIndex                    uint32
+	ZoneIndices                                [16]uint32
+	FirstPrefix                                uintptr
+	TransmitLinkSpeed, ReceiveLinkSpeed        uint64
+	FirstWinsServerAddress                     uintptr
+	FirstGatewayAddress                        *ipAdapterAddrNode
 }
 
 // WindowsBridge implements PlatformBridge using Windows IP Helper APIs
@@ -227,8 +231,12 @@ func probeWindowsSnapshotWith(call func(buf []byte, size *uint32) uintptr) (Snap
 		}
 	}
 
+	return selectBestAdapter((*ipAdapterAddresses)(unsafe.Pointer(&buf[0]))), nil
+}
+
+func selectBestAdapter(head *ipAdapterAddresses) Snapshot {
 	var candidates []winAdapterCandidate
-	for cur := (*ipAdapterAddresses)(unsafe.Pointer(&buf[0])); cur != nil; cur = cur.Next {
+	for cur := head; cur != nil; cur = cur.Next {
 		if cur.OperStatus != ifOperStatusUp || cur.IfType == ifTypeSoftwareLoopback || cur.IfType == ifTypeTunnel {
 			continue
 		}
@@ -257,21 +265,21 @@ func probeWindowsSnapshotWith(call func(buf []byte, size *uint32) uintptr) (Snap
 	}
 
 	if len(candidates) == 0 {
-		return Snapshot{Online: false}, nil
+		return Snapshot{Online: false}
 	}
 	slices.SortStableFunc(candidates, func(a, b winAdapterCandidate) int {
 		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(b.speed, a.speed))
 	})
-	return candidates[0].snap, nil
+	return candidates[0].snap
 }
 
 func mapWinIfType(ifType uint32) rpc.NetworkTransport {
 	switch ifType {
 	case ifTypeIEEE80211:
 		return rpc.NetworkTransportWifi
-	case ifTypeEthernetCsmacd, 62, 69, 117:
+	case ifTypeEthernetCsmacd, ifTypeFastEther, ifTypeFastEtherFX, ifTypeGigabitEthernet:
 		return rpc.NetworkTransportEthernet
-	case 243, ifTypeWwanpp2:
+	case ifTypeWwanpp, ifTypeWwanpp2:
 		return rpc.NetworkTransportCellular
 	default:
 		return rpc.NetworkTransportUnknown

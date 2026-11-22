@@ -75,24 +75,19 @@ func ParseHappHeaders(headers http.Header) HappMetadata {
 	return meta
 }
 
+func stripUTF8BOM(s string) string {
+	return strings.TrimPrefix(s, "\xef\xbb\xbf")
+}
+
 // ParseHappBody scans leading `#key: value` lines from a subscription body
 // without splitting or copying the entire payload, returning the parsed metadata
 // and the remaining body starting at the first non-`#` line.
 func ParseHappBody(body string, base HappMetadata) (HappMetadata, string) {
 	meta := base
-	rest := strings.TrimPrefix(body, "\xef\xbb\xbf")
+	rest := stripUTF8BOM(body)
 
 	for len(rest) > 0 {
-		lineEnd := strings.IndexByte(rest, '\n')
-		var line string
-		var next string
-		if lineEnd >= 0 {
-			line = rest[:lineEnd]
-			next = rest[lineEnd+1:]
-		} else {
-			line = rest
-			next = ""
-		}
+		line, next, _ := strings.Cut(rest, "\n")
 
 		trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 		if trimmed == "" {
@@ -104,10 +99,8 @@ func ParseHappBody(body string, base HappMetadata) (HappMetadata, string) {
 		}
 
 		content := strings.TrimSpace(trimmed[1:])
-		if colon := strings.IndexByte(content, ':'); colon > 0 {
-			key := strings.TrimSpace(content[:colon])
-			val := strings.TrimSpace(content[colon+1:])
-			meta.applyKeyValue(key, val)
+		if key, val, ok := strings.Cut(content, ":"); ok && key != "" {
+			meta.applyKeyValue(strings.TrimSpace(key), strings.TrimSpace(val))
 		}
 		rest = next
 	}
@@ -240,12 +233,12 @@ func parseUserInfo(raw string) *rpc.UserInfo {
 		if part == "" {
 			continue
 		}
-		eq := strings.IndexByte(part, '=')
-		if eq <= 0 {
+		rawKey, rawVal, ok := strings.Cut(part, "=")
+		if !ok || rawKey == "" {
 			continue
 		}
-		k := strings.ToLower(strings.TrimSpace(part[:eq]))
-		vStr := strings.TrimSpace(part[eq+1:])
+		k := strings.ToLower(strings.TrimSpace(rawKey))
+		vStr := strings.TrimSpace(rawVal)
 		v, err := strconv.ParseInt(vStr, 10, 64)
 		if err != nil || v < 0 {
 			continue

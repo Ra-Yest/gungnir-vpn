@@ -1,11 +1,9 @@
 package netwatch
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -37,10 +35,9 @@ const (
 
 	// DefaultUpdateIntervalHours is used when no positive interval is configured.
 	DefaultUpdateIntervalHours int64 = 24
-)
 
-// DefaultDoHEndpoints lists IP-addressed RFC 8484 DoH resolvers independent of system DNS.
-var DefaultDoHEndpoints = []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query", "https://9.9.9.9/dns-query"}
+	defaultDirectTimeout = 10 * time.Second
+)
 
 // FetchRoute identifies which network path won the subscription fetch.
 type FetchRoute string
@@ -50,194 +47,6 @@ const (
 	RouteDirect FetchRoute = "direct"
 	RouteDoH    FetchRoute = "doh"
 )
-
-// DoHResolver resolves a hostname into IP addresses via DNS-over-HTTPS.
-type DoHResolver interface {
-	Resolve(ctx context.Context, host string) ([]netip.Addr, error)
-}
-
-// HTTPDoHResolver implements RFC 8484 DNS wire-format queries (A & AAAA)
-// over HTTPS POST against IP-based DoH endpoints.
-type HTTPDoHResolver struct {
-	Endpoints []string
-	Client    *http.Client
-}
-
-// NewHTTPDoHResolver creates an HTTPDoHResolver with DefaultDoHEndpoints when endpoints is empty.
-func NewHTTPDoHResolver(endpoints []string, client *http.Client) *HTTPDoHResolver {
-	var eps []string
-	for _, ep := range endpoints {
-		if t := strings.TrimSpace(ep); t != "" {
-			eps = append(eps, t)
-		}
-	}
-	if len(eps) == 0 {
-		eps = append([]string(nil), DefaultDoHEndpoints...)
-	}
-	if client == nil {
-		client = &http.Client{Timeout: 4 * time.Second}
-	}
-	return &HTTPDoHResolver{Endpoints: eps, Client: client}
-}
-
-// Resolve resolves host using A and AAAA DNS wire queries over DoH.
-func (r *HTTPDoHResolver) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {
-	host = strings.TrimSpace(strings.TrimSuffix(host, "."))
-	if host == "" {
-		return nil, errors.New("doh resolve: empty host")
-	}
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{addr.Unmap()}, nil
-	}
-	var errs []error
-	for _, endpoint := range r.Endpoints {
-		if addrs, err := r.queryEndpoint(ctx, endpoint, host); err == nil && len(addrs) > 0 {
-			return addrs, nil
-		} else if err != nil {
-			errs = append(errs, err)
-		}
-	}
-	if len(errs) == 0 {
-		return nil, fmt.Errorf("doh resolve %q: no records found", host)
-	}
-	return nil, errors.Join(errs...)
-}
-
-func (r *HTTPDoHResolver) queryEndpoint(ctx context.Context, endpoint, host string) ([]netip.Addr, error) {
-	type qres struct {
-		addrs []netip.Addr
-		err   error
-	}
-	chA, chAAAA := make(chan qres, 1), make(chan qres, 1)
-	go func() { a, e := r.queryType(ctx, endpoint, host, 1); chA <- qres{a, e} }()
-	go func() { a, e := r.queryType(ctx, endpoint, host, 28); chAAAA <- qres{a, e} }()
-	resA, resAAAA := <-chA, <-chAAAA
-
-	seen := make(map[netip.Addr]struct{})
-	var out []netip.Addr
-	for _, list := range [][]netip.Addr{resA.addrs, resAAAA.addrs} {
-		for _, a := range list {
-			if _, ok := seen[a]; !ok {
-				seen[a] = struct{}{}
-				out = append(out, a)
-			}
-		}
-	}
-	if len(out) > 0 {
-		return out, nil
-	}
-	return nil, errors.Join(resA.err, resAAAA.err)
-}
-
-func (r *HTTPDoHResolver) queryType(ctx context.Context, endpoint, host string, qtype uint16) ([]netip.Addr, error) {
-	wireReq, err := buildDNSQuery(host, qtype)
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(wireReq))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/dns-message")
-	req.Header.Set("Accept", "application/dns-message")
-	client := r.Client
-	if client == nil {
-		client = &http.Client{Timeout: 4 * time.Second}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("doh %s status %d", endpoint, resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-	if err != nil {
-		return nil, err
-	}
-	return parseDNSResponse(body)
-}
-
-func buildDNSQuery(host string, qtype uint16) ([]byte, error) {
-	var qname bytes.Buffer
-	for _, label := range strings.Split(host, ".") {
-		if len(label) == 0 || len(label) > 63 {
-			return nil, fmt.Errorf("invalid dns label %q", label)
-		}
-		qname.WriteByte(byte(len(label)))
-		qname.WriteString(label)
-	}
-	qname.WriteByte(0)
-	if qname.Len() > 255 {
-		return nil, fmt.Errorf("dns name too long: %d", qname.Len())
-	}
-	pkt := make([]byte, 12+qname.Len()+4)
-	binary.BigEndian.PutUint16(pkt[2:4], 0x0100) // RD=1, ID=0 per RFC 8484 §4.1
-	binary.BigEndian.PutUint16(pkt[4:6], 1)
-	copy(pkt[12:], qname.Bytes())
-	off := 12 + qname.Len()
-	binary.BigEndian.PutUint16(pkt[off:off+2], qtype)
-	binary.BigEndian.PutUint16(pkt[off+2:off+4], 1)
-	return pkt, nil
-}
-
-func parseDNSResponse(pkt []byte) ([]netip.Addr, error) {
-	if len(pkt) < 12 {
-		return nil, errors.New("dns response truncated header")
-	}
-	if rcode := pkt[3] & 0x0F; rcode != 0 {
-		return nil, fmt.Errorf("dns rcode %d", rcode)
-	}
-	qdCount, anCount := int(binary.BigEndian.Uint16(pkt[4:6])), int(binary.BigEndian.Uint16(pkt[6:8]))
-	off := 12
-	var err error
-	for range qdCount {
-		if off, err = skipDNSName(pkt, off); err != nil || off+4 > len(pkt) {
-			return nil, errors.New("dns response malformed question")
-		}
-		off += 4
-	}
-	var addrs []netip.Addr
-	for range anCount {
-		if off, err = skipDNSName(pkt, off); err != nil || off+10 > len(pkt) {
-			return nil, errors.New("dns response malformed answer")
-		}
-		rtype, rclass := binary.BigEndian.Uint16(pkt[off:off+2]), binary.BigEndian.Uint16(pkt[off+2:off+4])
-		rdlen := int(binary.BigEndian.Uint16(pkt[off+8 : off+10]))
-		off += 10
-		if off+rdlen > len(pkt) {
-			return nil, errors.New("dns response truncated rdata")
-		}
-		if rclass == 1 && rtype == 1 && rdlen == 4 {
-			addrs = append(addrs, netip.AddrFrom4([4]byte(pkt[off:off+4])))
-		} else if rclass == 1 && rtype == 28 && rdlen == 16 {
-			addrs = append(addrs, netip.AddrFrom16([16]byte(pkt[off:off+16])))
-		}
-		off += rdlen
-	}
-	return addrs, nil
-}
-
-func skipDNSName(pkt []byte, off int) (int, error) {
-	for range len(pkt) {
-		if off >= len(pkt) {
-			return 0, errors.New("dns name out of bounds")
-		}
-		b := pkt[off]
-		if b == 0 {
-			return off + 1, nil
-		}
-		if b&0xC0 == 0xC0 && off+1 < len(pkt) {
-			return off + 2, nil
-		}
-		if b&0xC0 != 0 {
-			return 0, errors.New("dns invalid label")
-		}
-		off += 1 + int(b)
-	}
-	return 0, errors.New("dns name too long")
-}
 
 // HTTPError represents a non-accepted HTTP status received during fetch.
 type HTTPError struct {
@@ -250,10 +59,10 @@ func (e *HTTPError) Error() string { return fmt.Sprintf("http status %d", e.Stat
 
 // FetchRequest configures a subscription fetch attempt.
 type FetchRequest struct {
-	URL                                        string
-	ConnectionState                            rpc.ConnectionState
-	Headers                                    http.Header
-	ETag, LastModified, PreviousBodySHA256     string
+	URL                                    string
+	ConnectionState                        rpc.ConnectionState
+	Headers                                http.Header
+	ETag, LastModified, PreviousBodySHA256 string
 }
 
 // FetchResult holds the outcome of a successful or 304/404-HWID fetch.
@@ -297,7 +106,7 @@ type SubscriptionFetcher struct {
 // NewSubscriptionFetcher creates a SubscriptionFetcher with ADR-008 defaults.
 func NewSubscriptionFetcher(cfg FetcherConfig) *SubscriptionFetcher {
 	if cfg.DirectClient == nil {
-		cfg.DirectClient = &http.Client{Timeout: 10 * time.Second}
+		cfg.DirectClient = &http.Client{Timeout: defaultDirectTimeout}
 	}
 	if cfg.DoHDelay <= 0 {
 		cfg.DoHDelay = DefaultDoHDelay
@@ -499,7 +308,7 @@ func (f *SubscriptionFetcher) clientForDoHIP(origURL *url.URL, targetHost string
 
 	timeout := f.directClient.Timeout
 	if timeout <= 0 {
-		timeout = 10 * time.Second
+		timeout = defaultDirectTimeout
 	}
 	rt := dohRoundTripper{
 		targetHost:        targetHost,
@@ -538,9 +347,33 @@ func (f *SubscriptionFetcher) doSingleFetch(
 	ctx context.Context, client *http.Client, req FetchRequest,
 	origURL *url.URL, targetURL, resolvedIP string, route FetchRoute,
 ) (*FetchResult, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	httpReq, targetHost, err := buildFetchHTTPRequest(ctx, req, origURL, targetURL, resolvedIP)
 	if err != nil {
 		return nil, err
+	}
+	checkedClient := f.wrapRedirectCheck(client, origURL, route, targetHost)
+	resp, err := checkedClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, f.maxBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > f.maxBodyBytes {
+		return nil, fmt.Errorf("subscription payload exceeds %d bytes", f.maxBodyBytes)
+	}
+	return classifyFetchResponse(resp, body, req, route, resolvedIP)
+}
+
+func buildFetchHTTPRequest(
+	ctx context.Context, req FetchRequest, origURL *url.URL, targetURL, resolvedIP string,
+) (*http.Request, string, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return nil, "", err
 	}
 	for k, vals := range req.Headers {
 		for _, v := range vals {
@@ -558,24 +391,19 @@ func (f *SubscriptionFetcher) doSingleFetch(
 		httpReq.Host = origURL.Host
 		targetHost = httpReq.URL.Host
 	}
-	checkedClient := f.wrapRedirectCheck(client, origURL, route, targetHost)
-	resp, err := checkedClient.Do(httpReq)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+	return httpReq, targetHost, nil
+}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, f.maxBodyBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(body)) > f.maxBodyBytes {
-		return nil, fmt.Errorf("subscription payload exceeds %d bytes", f.maxBodyBytes)
-	}
+func classifyFetchResponse(
+	resp *http.Response, body []byte, req FetchRequest, route FetchRoute, resolvedIP string,
+) (*FetchResult, error) {
 	res := &FetchResult{
-		StatusCode: resp.StatusCode, Headers: resp.Header.Clone(),
-		ETag: strings.TrimSpace(resp.Header.Get("ETag")), LastModified: strings.TrimSpace(resp.Header.Get("Last-Modified")),
-		Route: route, ResolvedIP: resolvedIP,
+		StatusCode:   resp.StatusCode,
+		Headers:      resp.Header.Clone(),
+		ETag:         strings.TrimSpace(resp.Header.Get("ETag")),
+		LastModified: strings.TrimSpace(resp.Header.Get("Last-Modified")),
+		Route:        route,
+		ResolvedIP:   resolvedIP,
 	}
 	if t, err := http.ParseTime(strings.TrimSpace(resp.Header.Get("Date"))); err == nil {
 		res.ServerDate = &t

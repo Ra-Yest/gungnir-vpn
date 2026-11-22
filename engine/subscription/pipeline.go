@@ -4,13 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"unicode/utf8"
-
-	"encoding/json"
 
 	"github.com/Ra-Yest/gungnir-vpn/engine/libxray"
 	"github.com/Ra-Yest/gungnir-vpn/engine/rpc"
@@ -88,33 +86,14 @@ func ParseSubscription(ctx context.Context, opts ParseOptions) (*ParsedSubscript
 	bodySHA256 := hex.EncodeToString(rawSum[:])
 
 	meta, rest := ParseHappResponse(opts.Headers, string(opts.Body))
-	trimmedRest := strings.TrimSpace(strings.TrimPrefix(rest, "\xef\xbb\xbf"))
+	trimmedRest := strings.TrimSpace(stripUTF8BOM(rest))
 	if trimmedRest == "" {
 		return nil, ErrEmptySubscription
 	}
 
-	decoded := trimmedRest
-	isAge := looksLikeAgePayload(trimmedRest)
-	if opts.Adapter != nil {
-		var err error
-		decoded, err = opts.Adapter.DecodeSubscriptionText(trimmedRest, opts.AgeSecretKey)
-		if err != nil {
-			return nil, fmt.Errorf("decode subscription text: %w", err)
-		}
-		if len(decoded) > MaxSubscriptionBytes {
-			return nil, ErrSubscriptionTooLarge
-		}
-		if decoded != trimmedRest {
-			isAge = true
-			meta, decoded = ParseHappBody(decoded, meta)
-		}
-	} else if isAge {
-		return nil, ErrAdapterRequired
-	}
-
-	payload := strings.TrimSpace(strings.TrimPrefix(decoded, "\xef\xbb\xbf"))
-	if payload == "" {
-		return nil, ErrEmptySubscription
+	meta, payload, isAge, err := decodeSubscriptionPayload(opts, meta, trimmedRest)
+	if err != nil {
+		return nil, err
 	}
 
 	subID := strings.TrimSpace(opts.SubscriptionID)
@@ -122,21 +101,9 @@ func ParseSubscription(ctx context.Context, opts ParseOptions) (*ParsedSubscript
 		subID = deriveSubscriptionID(opts.SourceURL, bodySHA256)
 	}
 
-	var configJSON string
-	if strings.HasPrefix(payload, "[") || strings.HasPrefix(payload, "{") {
-		configJSON = payload
-	} else {
-		if opts.Adapter == nil {
-			return nil, ErrAdapterRequired
-		}
-		converted, err := opts.Adapter.ConvertShareLinksToXrayJSON(payload)
-		if err != nil {
-			return nil, fmt.Errorf("convert share links: %w", err)
-		}
-		if len(converted) > MaxSubscriptionBytes {
-			return nil, ErrSubscriptionTooLarge
-		}
-		configJSON = converted
+	configJSON, err := resolveConfigJSON(opts, payload)
+	if err != nil {
+		return nil, err
 	}
 
 	entries, dedupedRules, ruleIndex, err := parseConfigArrayJSON(configJSON, subID)
@@ -144,6 +111,62 @@ func ParseSubscription(ctx context.Context, opts ParseOptions) (*ParsedSubscript
 		return nil, err
 	}
 
+	return &ParsedSubscription{
+		Subscription:   buildRPCSubscription(subID, opts, meta, entries),
+		Metadata:       meta,
+		Entries:        entries,
+		RoutingRules:   dedupedRules,
+		RuleIndex:      ruleIndex,
+		IsAgeEncrypted: isAge,
+		BodySHA256:     bodySHA256,
+	}, nil
+}
+
+func decodeSubscriptionPayload(opts ParseOptions, meta HappMetadata, trimmedRest string) (HappMetadata, string, bool, error) {
+	decoded := trimmedRest
+	isAge := looksLikeAgePayload(trimmedRest)
+	if opts.Adapter != nil {
+		var err error
+		decoded, err = opts.Adapter.DecodeSubscriptionText(trimmedRest, opts.AgeSecretKey)
+		if err != nil {
+			return HappMetadata{}, "", false, fmt.Errorf("decode subscription text: %w", err)
+		}
+		if len(decoded) > MaxSubscriptionBytes {
+			return HappMetadata{}, "", false, ErrSubscriptionTooLarge
+		}
+		if decoded != trimmedRest {
+			isAge = true
+			meta, decoded = ParseHappBody(decoded, meta)
+		}
+	} else if isAge {
+		return HappMetadata{}, "", false, ErrAdapterRequired
+	}
+
+	payload := strings.TrimSpace(stripUTF8BOM(decoded))
+	if payload == "" {
+		return HappMetadata{}, "", false, ErrEmptySubscription
+	}
+	return meta, payload, isAge, nil
+}
+
+func resolveConfigJSON(opts ParseOptions, payload string) (string, error) {
+	if strings.HasPrefix(payload, "[") || strings.HasPrefix(payload, "{") {
+		return payload, nil
+	}
+	if opts.Adapter == nil {
+		return "", ErrAdapterRequired
+	}
+	converted, err := opts.Adapter.ConvertShareLinksToXrayJSON(payload)
+	if err != nil {
+		return "", fmt.Errorf("convert share links: %w", err)
+	}
+	if len(converted) > MaxSubscriptionBytes {
+		return "", ErrSubscriptionTooLarge
+	}
+	return converted, nil
+}
+
+func buildRPCSubscription(subID string, opts ParseOptions, meta HappMetadata, entries []ParsedEntry) rpc.Subscription {
 	rpcEntries := make([]rpc.ServerEntry, len(entries))
 	for i, e := range entries {
 		rpcEntries[i] = e.Entry
@@ -155,10 +178,9 @@ func ParseSubscription(ctx context.Context, opts ParseOptions) (*ParsedSubscript
 		lastUpdated = &ts
 	}
 
-	title := resolveSubscriptionTitle(meta.Title, opts.SourceURL)
-	sub := rpc.Subscription{
+	return rpc.Subscription{
 		ID:                  subID,
-		Title:               title,
+		Title:               resolveSubscriptionTitle(meta.Title, opts.SourceURL),
 		UpdateIntervalHours: meta.UpdateIntervalHours,
 		LastUpdatedAtUnix:   lastUpdated,
 		UserInfo:            meta.UserInfo,
@@ -179,16 +201,6 @@ func ParseSubscription(ctx context.Context, opts ParseOptions) (*ParsedSubscript
 		ProviderID:          meta.ProviderID,
 		Entries:             rpcEntries,
 	}
-
-	return &ParsedSubscription{
-		Subscription:   sub,
-		Metadata:       meta,
-		Entries:        entries,
-		RoutingRules:   dedupedRules,
-		RuleIndex:      ruleIndex,
-		IsAgeEncrypted: isAge,
-		BodySHA256:     bodySHA256,
-	}, nil
 }
 
 func looksLikeAgePayload(s string) bool {
@@ -198,8 +210,8 @@ func looksLikeAgePayload(s string) bool {
 
 func deriveSubscriptionID(sourceURL, bodySHA256 string) string {
 	h := sha256.New()
-	if strings.TrimSpace(sourceURL) != "" {
-		h.Write([]byte(strings.TrimSpace(sourceURL)))
+	if trimmed := strings.TrimSpace(sourceURL); trimmed != "" {
+		h.Write([]byte(trimmed))
 	} else {
 		h.Write([]byte(bodySHA256))
 	}
@@ -215,9 +227,6 @@ func resolveSubscriptionTitle(rawTitle, sourceURL string) string {
 	}
 	if title == "" {
 		title = "Subscription"
-	}
-	if utf8.RuneCountInString(title) <= MaxTitleRunes {
-		return title
 	}
 	return truncateRunes(title, MaxTitleRunes)
 }

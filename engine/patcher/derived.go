@@ -20,28 +20,12 @@ func BuildTestXrayCopy(patched map[string]any) (map[string]any, error) {
 	delete(clone, "api")
 	delete(clone, "metrics")
 
-	if envMap := asMap(clone["env"]); envMap != nil {
-		delete(envMap, "xray.tun.fd")
-		if len(envMap) == 0 {
-			delete(clone, "env")
-		}
-	}
+	clearTunFDEnv(clone)
 
 	if rawInbounds, exists := clone["inbounds"]; exists && rawInbounds != nil {
-		inbounds := asSlice(rawInbounds)
-		if inbounds == nil {
-			return nil, NewConfigInvalidError("inbounds must be an array", nil)
-		}
-		filtered := make([]any, 0, len(inbounds))
-		for i, item := range inbounds {
-			inb := asMap(item)
-			if inb == nil {
-				return nil, NewConfigInvalidError(fmt.Sprintf("inbounds[%d] must be an object", i), nil)
-			}
-			if isTunInbound(inb) {
-				continue
-			}
-			filtered = append(filtered, inb)
+		filtered, err := filterObjectSlice(rawInbounds, "inbounds", isTunInbound)
+		if err != nil {
+			return nil, err
 		}
 		clone["inbounds"] = filtered
 	}
@@ -52,26 +36,34 @@ func BuildTestXrayCopy(patched map[string]any) (map[string]any, error) {
 			return nil, NewConfigInvalidError("routing must be an object", nil)
 		}
 		if rawRules, hasRules := routing["rules"]; hasRules && rawRules != nil {
-			rules := asSlice(rawRules)
-			if rules == nil {
-				return nil, NewConfigInvalidError("routing.rules must be an array", nil)
-			}
-			filtered := make([]any, 0, len(rules))
-			for i, item := range rules {
-				rule := asMap(item)
-				if rule == nil {
-					return nil, NewConfigInvalidError(fmt.Sprintf("routing.rules[%d] must be an object", i), nil)
-				}
-				if isAPIRoutingRule(rule) {
-					continue
-				}
-				filtered = append(filtered, rule)
+			filtered, err := filterObjectSlice(rawRules, "routing.rules", isAPIRoutingRule)
+			if err != nil {
+				return nil, err
 			}
 			routing["rules"] = filtered
 		}
 	}
 
 	return clone, nil
+}
+
+func filterObjectSlice(raw any, fieldName string, exclude func(map[string]any) bool) ([]any, error) {
+	items := asSlice(raw)
+	if items == nil {
+		return nil, NewConfigInvalidError(fieldName+" must be an array", nil)
+	}
+	filtered := make([]any, 0, len(items))
+	for i, item := range items {
+		obj := asMap(item)
+		if obj == nil {
+			return nil, NewConfigInvalidError(fmt.Sprintf("%s[%d] must be an object", fieldName, i), nil)
+		}
+		if exclude(obj) {
+			continue
+		}
+		filtered = append(filtered, obj)
+	}
+	return filtered, nil
 }
 
 // RunTestXray enforces the libXray lifecycle-lock (GetXrayState must be false)

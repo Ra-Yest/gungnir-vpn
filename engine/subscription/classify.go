@@ -73,10 +73,7 @@ func inspectEndpointList(list []any) string {
 			if user == nil {
 				continue
 			}
-			if strings.EqualFold(strings.TrimSpace(asString(user["id"])), zeroUUID) {
-				return "zero uuid"
-			}
-			if strings.EqualFold(strings.TrimSpace(asString(user["password"])), zeroUUID) {
+			if hasZeroUUIDCredential(user) {
 				return "zero uuid"
 			}
 		}
@@ -96,11 +93,13 @@ func inspectDirectEndpoint(obj map[string]any) string {
 	if hasPort && port == 1 && addr != "" {
 		return "port 1 stub"
 	}
-	if strings.EqualFold(strings.TrimSpace(asString(obj["id"])), zeroUUID) {
-		return "zero uuid"
-	}
-	if strings.EqualFold(strings.TrimSpace(asString(obj["password"])), zeroUUID) {
+	if hasZeroUUIDCredential(obj) {
 		return "zero uuid"
 	}
 	return ""
+}
+
+func hasZeroUUIDCredential(obj map[string]any) bool {
+	return strings.EqualFold(strings.TrimSpace(asString(obj["id"])), zeroUUID) ||
+		strings.EqualFold(strings.TrimSpace(asString(obj["password"])), zeroUUID)
 }

@@ -78,11 +78,7 @@ func GenerateHWID() (string, error) {
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("generate hwid: %w", err)
 	}
-	out := make([]byte, DefaultHWIDLength)
-	for i, b := range buf {
-		out[i] = hwidAlphabet[int(b)%len(hwidAlphabet)]
-	}
-	return string(out), nil
+	return encodeHWIDBytes(buf), nil
 }
 
 // DeriveHWID deterministically derives a valid X-HWID from a non-empty device seed.
@@ -92,11 +88,15 @@ func DeriveHWID(seed string) (string, error) {
 		return "", errors.New("derive hwid: empty seed")
 	}
 	sum := sha256.Sum256([]byte(seed))
+	return encodeHWIDBytes(sum[:]), nil
+}
+
+func encodeHWIDBytes(src []byte) string {
 	out := make([]byte, DefaultHWIDLength)
-	for i := 0; i < DefaultHWIDLength; i++ {
-		out[i] = hwidAlphabet[int(sum[i])%len(hwidAlphabet)]
+	for i := range DefaultHWIDLength {
+		out[i] = hwidAlphabet[int(src[i])%len(hwidAlphabet)]
 	}
-	return string(out), nil
+	return string(out)
 }
 
 // MaskHWID masks an HWID for safe display in UI and logs, preserving enough
