@@ -1,58 +1,91 @@
-# Gungnir VPN — Repository Agent Instructions (AGENTS.md)
+# Repository Agent Instructions (AGENTS.md)
 
-> Layer 1 static prompt prefix (kept concise and static for Prompt Caching).
-> Full specs live in `docs/specs/TDD-v3.4.md`, `docs/specs/TDD-v3.4-delta.md`, `docs/adr/`, and `docs/screens/`.
+> Static prompt prefix (Layer 1) read by every pipeline role.
+> Keep concise, factual, and free of timestamps or ephemeral task notes so provider prompt caching stays warm.
+> **Current delivery phase:** Windows v1.0 (`engine`, `api`, `engine-sim`, `vpnctl`, `daemon-windows`, Flutter `app` for Windows). Android (`12a`–`12c`, `13`) is deferred to the next phase — keep interfaces platform-agnostic, do not write Android-specific code in this phase.
 
-## 1. Identity, Targets & Stack
-- **Product:** `Gungnir VPN` · Android `app.gungnir.vpn` (`minSdk = 28`, `LIBXRAY_ANDROID_API=28`) · Windows `10 1809+` (Inno Setup)
-- **Windows Service & Pipe:** `GungnirVpnDaemon` · `\\.\pipe\gungnir-vpn-engine` · Deep links: `gungnir://`, `happ://`, `v2raytun://`
-- **Go Modules:** `github.com/Ra-Yest/gungnir-vpn/{engine,engine-sim,daemon-windows}` · SQLite: `modernc.org/sqlite` (no CGO)
-- **UI:** Flutter + Dart (`flutter_riverpod`, `freezed`, `go_router`, pure-Dart overlapped pipe via `win32`/`dart_ipc`)
-- **Pinned Upstreams (`build/versions.json`):** `XTLS/libXray v26.11.9` (`apiVersion: 3`) · `Flowseal/zapret-discord-youtube v1.10.4`
+## 1. Project Stack & Architecture (TDD v3.5)
 
-## 2. Repository Layout
-- `api/` — `engine.schema.json`, `reasons.yaml`, `thresholds.json`, `gen/` (Yellow Zone)
-- `engine/` — Go core: `libxray`, `subscription`, `patcher`, `orchestrator`, `watchdog`, `netwatch`, `store`, `geo`, `update`, `rpc`
-- `engine-sim/` — Go IPC simulator (`scenarios/*.yaml`) + `vpnctl` CLI
-- `daemon-windows/` — Windows LocalSystem service, pipe ACL, `procrunner`, `zapret`, `wfp`, `diagnostics`
-- `android/` — Kotlin `:vpn` process (`VpnService` `specialUse`, AIDL, Quick Settings) + `gomobile` 3-fn bridge
-- `app/` — Flutter UI (`lib/{core,data,domain,state,ui}`, `test/fonts/`)
-- `build/` — Build scripts (`scripts/*.py`, `libxray/`, `signing/`, `installer/`, `versions.json`)
-- `testdata/` — Masked fixtures (`fixtures/` Red Zone), metric traces (`traces/`), presets (`presets/`)
-- `docs/` — `specs/` & `adr/` (Red Zone), `screens/`, `spike-results.md`, `state-machine.mmd`
+- **Core Engine & Daemon:** Go (`engine/`, `engine-sim/`, `daemon-windows/`), SQLite via `modernc.org/sqlite` (pure Go, no cgo), `libXray v26.11.9` (`apiVersion: 3`), `Flowseal/zapret-discord-youtube v1.10.4` (downloaded separately by daemon, never bundled in installer).
+- **IPC Contract:** Protobuf v3 (`api/engine.proto`) with standard `protoc-gen-go` + `protoc-gen-dart` codegen; binary 4-byte big-endian length-prefixed framing on Windows Named Pipe (`\\.\pipe\gungnir-vpn-engine`); `protojson` for logs and `vpnctl status --json`.
+- **Desktop UI:** Flutter (Windows) with `flutter_riverpod`, `protobuf`, `go_router`, `window_manager`, `tray_manager`, `local_notifier`, `win32` (`FILE_FLAG_OVERLAPPED` pure-Dart isolate, no C++ runner plugin), `intl` (`ru` ARB, Dark theme v1.0).
+- **Directory Layout:**
+  - `api/` — `engine.proto`, `reasons.yaml`, `gen/{go,dart,l10n}` (Yellow Zone)
+  - `engine/` — Go core: `subscription`, `patcher`, `orchestrator`, `watchdog`, `netwatch`, `store`, `update`, `rpc`, `libxray`
+  - `engine-sim/` — Go simulator (9 YAML scenarios) & `vpnctl` CLI over Protobuf pipe
+  - `daemon-windows/` — privileged Windows service, Named Pipe ACL, Job Object, `ProcRunner`, `zapret`, `recovery`, `diag`, `discord`
+  - `app/` — Flutter UI (`lib/{core,data,domain,state,ui}`, `test/`)
+  - `build/` — `versions.json`, honest verification scripts (`build/scripts/`), Windows installer (`build/installer/`)
+  - `.contracts/fixtures/` — frozen cross-seam contract fixtures (Red Zone)
+  - `testdata/fixtures/` — frozen anonymized subscription fixtures (Red Zone)
 
-## 3. Verification & Codegen Commands (Non-Interactive)
-- Codegen + sync check: `python build/scripts/gen.py` · `python build/scripts/check_gen.py`
-- Go checks: `python build/scripts/gate_go.py` (targeted: `go test -count=1 ./engine/<pkg>/...`)
-- Flutter checks: `python build/scripts/gate_flutter.py` (targeted: `flutter test test/<path>`)
-- WCAG contrast: `python build/scripts/check_wcag.py`
-- Secret leak check: `python build/scripts/check_secrets.py`
-- Android 16KB ELF check: `python build/scripts/check_elf16k.py`
-- Never hand-edit generated files in `api/gen/`, `*.freezed.dart`, `*.g.dart`, `app_localizations*.dart`.
+## 2. Deterministic Verification Commands
 
-## 4. Mandatory Engineering Rules (TDD Section 11 + Delta)
-1. **UI/Core Isolation:** Never invoke Xray or Go `engine` from Flutter UI. Communicate strictly via Windows overlapped named pipe (pure Dart isolate) or Android `:vpn` bound service.
-2. **UI Tokens & WCAG:** No hardcoded colors, spacing, radii, or user strings outside `app/lib/core/theme/tokens.dart` and ARB (`ru`/`en`). All text/surface pairs must pass WCAG (`>= 4.5:1` / `>= 3.0:1`). UI reads data strictly via `EngineClient` (`SimEngineClient` in tests).
-3. **IPC Limits & Schema Sync:** Never transmit raw provider `rawJson` over IPC. Max IPC message size is 256 KiB. Any edit in `api/` requires running `python build/scripts/gen.py`.
-4. **Strict `libXray v26.11.9` Contract:** Use ONLY the 12 methods (`getFreePorts`, `decodeSubscriptionText`, `convertShareLinksToXrayJson`, `convertXrayJsonToShareLinks`, `generateAgeKeyPair`, `countGeoData`, `pingBatch`, `testXray`, `runXray`, `stopXray`, `xrayVersion`, `getXrayState`) behind `engine/libxray.Adapter`. Never call non-existent `metrics`, `SetTunFd`, or `queryStats`. Never pass removed `locationUrl` to `pingBatch`.
-5. **Lifecycle-Lock & Trimmed `testXray`:** Never call `testXray` or `pingBatch` while `runXray` is active. Run `testXray` only on a trimmed copy without `tun`, `api`, and `metrics`; run `pingBatch` only on lightweight `probeConfig` batches (<= 5).
-6. **Non-Destructive Patcher & Age Preprocessor:** Clone provider JSON as generic maps/trees (no rigid structs), preserve `outbounds` order and all tags. Pre-process all subscriptions with `decodeSubscriptionText` (Age X25519/ML-KEM-768 in memory <= 16 MiB); parse JSON arrays with our Go parser; use `convertShareLinksToXrayJson` only for URI/base64 lists.
-7. **Ephemeral Loopback Ports:** Request `probe`, `metrics`, and `api` ports in one `getFreePorts` call with `excludePorts`, bind strictly to `127.0.0.1`, close on stop. Never hardcode `10808`/`10809`.
-8. **Data Over Code:** Routing mode rules come from data matrices; error reasons and copy live strictly in `api/reasons.yaml` and ARB; Watchdog profiles live in `api/thresholds.json`.
-9. **Seamless Switching & Android Order:** Switch `pool` nodes via gRPC `OverrideBalancerTarget` and guard quarantine against `burstObservatory` drift via `GetBalancerInfo` (restart is fallback only). Android strictly follows `setDNS -> runXray -> stopXray -> resetDNS`.
-10. **Traceability, Security & No ICMP:** Log every FSM transition with reason code; mask secrets (UUID, `pbk`, Age keys, tokens) in logs and exports; measure latency via HTTP/TCP/TLS through node (never ICMP); never masquerade as third-party VPN clients.
-11. **Zero-Trust Windows Daemon:** Validate every IPC payload against `api/engine.schema.json`. UI never sends raw CLI args or arbitrary paths; Zapret strategies select by signed manifest `id` only; daemon writes `diagnostics.export`. Validate `https://` scheme for external Happ URLs and enforce session/token verification on named pipe.
-12. **Feature-Gates for Hypotheses:** Guard every `⚠️` item behind feature flags driven by `docs/spike-results.md` and core version.
-13. **Small PRs & Visual Verification:** Keep changes scoped (<= 5 source files/task); tag pixel-sensitive Flutter goldens `golden-linux` for Linux CI while verifying widget/semantics/WCAG on `SimEngineClient` locally.
-14. **Async Phase 2 Geolocation & Two-Phase Watchdog:** Run `locationUrl` GET (<= 64 KiB) asynchronously in Phase 2 decoupled from channel verification (429/failure never blocks `Connected{verified:true}`). Confirm live-counter stalls via quick HEAD probe before switching.
-15. **Xray #5573 API Guard (Rule 0):** `engine/patcher` MUST initialize `routing` if absent and ALWAYS place `{"type":"field","inboundTag":["api"],"outboundTag":"api"}` at `routing.rules[0]`, strictly before any `process` or user/mode rules.
-16. **Remnawave v3.0+ HWID & HTTP 404:** Generate `X-HWID` matching `/^[a-zA-Z0-9=-]{10,64}$/`. Inspect `x-hwid-*` headers even on HTTP `404` before returning `SUB_FETCH_FAIL`.
-17. **Flowseal Zapret v1.10.4 User Lists:** Write generated exclusions/domains ONLY to `lists/ipset-exclude-user.txt`, `lists/list-exclude-user.txt`, and `lists/list-general-user.txt`. Never bundle `winws.exe` or `WinDivert*` in git.
-18. **Android 14–16 Compliance:** Never use `foregroundServiceType="systemExempted"`. Use `specialUse` + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE="vpn"`, `minSdk = 28`, NDK r28+, AGP 8.5.1+, 16 KiB ELF alignment (`max-page-size=16384`) verified across all APK `.so` files, and adaptive `debug.SetMemoryLimit` (`96 MiB <-> 150 MiB` on `xhttp`).
+Run the exact non-interactive commands relevant to your task before reporting completion:
 
-## 5. Pipeline Zones & Operational Rules
-- **RED ZONE (Instant Rollback):** `.pipeline/**`, `pipeline.yaml`, `.env*`, `.agents/**`, `AGENTS.md`, `docs/specs/**`, `docs/adr/**`, `testdata/fixtures/**`.
-- **Existing Tests Immutable:** Never modify (`M`), delete (`D`), or rename (`R`) existing test files (`*_test.go`, `app/test/**/*_test.dart`, `android/**/src/test/**`). Always add (`A`) **new** feature-scoped test files (`<pkg>_<feature>_test.go`) inside `allowed_paths`.
-- **YELLOW ZONE (Triggers Master Review):** `api/**`, `Makefile`, `go.work`, `**/go.mod`, `app/pubspec.yaml`, `app/lib/core/theme/tokens.dart`, `app/lib/core/router/**`, `android/build.gradle*`, `android/vpn/AndroidManifest.xml`, `build/scripts/**`. Escalate via `STATUS: NEEDS_ARCH_CHANGE` instead of hacking shared layers.
-- **No `.pipeline/` Access & No Git Commits:** Never read/edit `.pipeline/` or run `git commit`/`git reset`. Output reports via structured stdout blocks (`BEGIN_REPORT`, `BEGIN_PROGRESS`, `STATUS: DONE`).
-- **No Placeholders:** Zero `TODO`, `FIXME`, `NotImplementedError`, empty stubs, or omitted code. Avoid starting comments with `// stub` or `# stub` (write `// provider stub entry` instead to avoid PlaceholderGuard false triggers).
+```powershell
+# Codegen & sync check
+make gen
+python build/scripts/check_gen.py
+
+# Secret leak & WCAG contrast checks
+python build/scripts/check_secrets.py
+python build/scripts/check_wcag.py
+
+# Go vet & tests
+go vet ./...
+go test -race ./...
+
+# Flutter analyze & tests
+flutter analyze
+flutter test
+```
+
+## 3. CLI Generators First (No Manual Boilerplate)
+
+- Always generate Go/Dart Protobuf bindings and `reasons.ru.json` via `make gen` (`protoc-gen-go`, `protoc-gen-dart`) — never hand-edit generated files under `api/gen/**`, `*.pb.go`, `*.pb*.dart`, `app_localizations*.dart`, or lockfiles.
+- Generate `docs/state-machine.mmd` from the declarative Go FSM transition table in `engine/orchestrator` — never hand-edit it.
+
+## 4. Repository Access Zones (Enforced Automatically by Diff Guard)
+
+- **RED ZONE (Strictly Forbidden — Instant Rollback):**
+  - Pipeline & runtime state: `.pipeline/**`, `pipeline.yaml`
+  - Agent rules & specs: `AGENTS.md`, `.agents/**`, `docs/specs/**`, `docs/adr/**`
+  - Frozen fixtures & contracts: `.contracts/fixtures/**`, `testdata/fixtures/**`
+  - Secrets & env files: `.env*`, `**/.env*`
+  - **Existing tests:** Modifying (`M`), deleting (`D`), or renaming (`R`) any existing test file is strictly forbidden. Adding (`A`) new test files inside `allowed_paths` is required.
+- **YELLOW ZONE (Shared — Triggers Strict Master Review):**
+  - `api/**`, `Makefile`, `go.work`, `**/go.mod`, `**/go.sum`, `app/pubspec.yaml`, `app/lib/core/theme/tokens.dart`, `app/lib/core/router/**`, `build/scripts/**`, `build/versions.json`.
+  - Never hack around missing shared contracts or manifests — escalate with `STATUS: NEEDS_ARCH_CHANGE`.
+- **GREEN ZONE (Allowed):**
+  - Paths explicitly listed in the task's `allowed_paths`, within Diff Guard limits.
+
+## 5. Mandatory TDD v3.5 Engineering Rules (Section 11)
+
+1. **Core/UI isolation:** Xray and Go `engine` are NEVER invoked from the Flutter UI process; all interaction goes strictly over length-prefixed Protobuf IPC (Windows pure-Dart overlapped pipe).
+2. **UI tokens & contrast:** No hardcoded colors, spacing, or strings outside `tokens.dart`, ARB (`app_ru.arb`), and `reasons.ru.json`; all text/surface pairs pass WCAG (`>= 4.5:1` normal, `>= 3.0:1` large/icon); all data flows through `EngineClient`.
+3. **Protobuf sync & IPC limits:** Never transmit `rawJson` or plaintext secrets over IPC; enforce 256 KiB max frame size; every `api/engine.proto` edit runs `make gen` cleanly; print Protobuf logs with `protojson`.
+4. **Strict `libXray v26.11.9` API:** Use only the 12 documented methods (`getFreePorts`, `decodeSubscriptionText`, `convertShareLinksToXrayJson`, `convertXrayJsonToShareLinks`, `generateAgeKeyPair`, `countGeoData`, `pingBatch`, `testXray`, `runXray`, `stopXray`, `xrayVersion`, `getXrayState`). Never call non-existent methods (`metrics`, `SetTunFd`, `queryStats`).
+5. **Lifecycle-lock & trimmed `testXray`:** Never call `testXray` or `pingBatch` while `runXray` is active; run `testXray` ONLY on a trimmed config copy with `tun`, `api`, `metrics` **and routing rules referencing them** removed, while validating link integrity on the full config.
+6. **Non-destructive patcher & TUN schema:** Clone arbitrary JSON trees, preserve `outbounds` order and tags; keep `tun.settings.dns` and `tun.settings.gateway` as **sibling** fields (`dns` IP inside `gateway` subnet); sanitize `dns` before `-set-dns=false` (else set `requireSystemDnsFallback=true` → `-set-dns=true`).
+7. **Phase 2 via `probe`-inbound:** Both 64/16 KiB verification download and GET `locationUrl` MUST route through the local Xray `probe`-inbound.
+8. **Ephemeral ports & Windows Job Object:** Allocate all local ports via `getFreePorts` with `excludePorts` (never `10808`/`10809`); always attach spawned `xray.exe` and `winws.exe` to a Windows Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and handle `SERVICE_CONTROL_PRESHUTDOWN`.
+9. **Balancer override & SQLite single source:** Hold `OverrideBalancerTarget` against `burstObservatory` drift and **clear** it (empty target) on quarantine expiry or `NetChanged`. SQLite in `engine/store` is the single source of truth for session, favorites, and caches. *(Android `:vpn` `setDNS→runXray→stopXray→resetDNS` applies in the deferred Android phase.)*
+10. **Zero-trust daemon:** Validate every Protobuf request from UI; UI NEVER sends raw CLI arguments or arbitrary executable paths; Zapret strategies are selected strictly by manifest `id`; `ExportDiagnostics` is written exclusively by the daemon with mandatory secret masking; Named Pipe uses ACL `INTERACTIVE` (`S-1-5-4`)/`Users` + peer owner/session check.
+11. **Strict HWID & Remnawave HTTP 404:** `X-HWID` MUST match `/^[a-zA-Z0-9=-]{10,64}$/`; on HTTP 404 the parser MUST inspect `x-hwid-*` headers before returning `SUB_FETCH_FAIL` (`HWID_LIMIT` / `SUB_STUB` → `Attention`).
+12. **Flowseal Zapret hygiene:** Write dynamic exclusions only to `lists/ipset-exclude-user.txt`, `lists/list-exclude-user.txt`, and `lists/list-general-user.txt`, leaving base Flowseal files untouched; never bundle `winws.exe`/WinDivert in the main installer. *(Android 14–16 `specialUse` & 16 KiB ELF checks apply in the deferred Android phase.)*
+13. **Small PR discipline & UI goldens:** Keep diffs cohesive and minimal; UI screen tasks include golden tests covering at least `Idle`, `Connected`, `Degraded`, and `Attention`.
+
+## 6. Postmortem v1 Anti-Patterns (Strictly Prohibited)
+
+1. **No `DELETE + INSERT` on servers table:** Never wipe `servers` rows before re-inserting on subscription refresh (triggers `ON DELETE CASCADE` and destroys `favorite`, `last_good_cache`, `geo_cache`). Always use deterministic `entryId` + transactional `INSERT ... ON CONFLICT(entry_id) DO UPDATE` with targeted deletion only for genuinely removed entries.
+2. **No unused / dead codegen:** Every generated artifact (`api/gen/go/**`, `api/gen/dart/**`, `api/gen/l10n/reasons.ru.json`) MUST be imported and exercised in production runtime code (`engine/`, `daemon-windows/`, `app/lib/data/engine_client/`). Do not hand-write parallel DTOs or hardcode reason text.
+3. **No fake skip-to-green gates:** Verification scripts in `build/scripts/` MUST exit non-zero when target files are missing, empty, or failing — never return exit code `0` with a "skipped" message.
+4. **No `<24h` false expiry bug:** Always compute expiry from the HTTP `Date` header (ignoring skewed device clocks). When `0 < expire - server_now < 86400`, `is_expired` MUST be `false`; UI MUST check `is_expired`, NEVER `days_remaining <= 0`.
+5. **No corrupted RPC envelopes or silent event drops:** Error responses MUST echo the caller's exact `request_id` (never `"error"` or `""`); event buffer overflow MUST expose a `seq` gap (`EventGap`) so clients call `GetSnapshot`.
+
+## 7. Mandatory Operational Rules
+
+1. **Never touch `.pipeline/`:** Do not read, create, or edit state/control/report files inside `.pipeline/`.
+2. **Never run `git commit`, `git push`, `git reset`, or switch branches:** The orchestrator owns all Git operations.
+3. **No placeholders or shortcuts:** Never leave `TODO`, `FIXME`, `NotImplementedError`, empty stubs, or `// ... existing code`.

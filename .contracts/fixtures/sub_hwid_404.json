@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "fixture_id": "sub_hwid_404",
+  "spec_ref": "docs/specs/tdd_v3_5_vpn_dpi_bypass.md#ADR-002",
+  "hwid_regex": "^[a-zA-Z0-9=-]{10,64}$",
+  "hwid_validation_cases": [
+    {"value": "abcd123456", "valid": true, "note": "min length 10"},
+    {"value": "WIN-9a8b7c6d-1234=5678-ABCDEF90", "valid": true, "note": "alnum with hyphen and equals"},
+    {"value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "valid": true, "note": "max length 64"},
+    {"value": "short1234", "valid": false, "note": "length 9 (<10)"},
+    {"value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "valid": false, "note": "length 65 (>64)"},
+    {"value": "invalid_underscore_12345", "valid": false, "note": "underscore forbidden"},
+    {"value": "invalid/slash+plus1234", "valid": false, "note": "slash/plus forbidden"},
+    {"value": "has space 123456", "valid": false, "note": "whitespace forbidden"},
+    {"value": "", "valid": false, "note": "empty forbidden"}
+  ],
+  "http_cases": [
+    {
+      "name": "remnawave_v3_http_404_hwid_max_devices_reached",
+      "http_status": 404,
+      "headers": {
+        "Date": "Wed, 25 Nov 2026 12:00:00 GMT",
+        "x-hwid-active": "true",
+        "x-hwid-limit": "3",
+        "x-hwid-max-devices-reached": "true"
+      },
+      "body": "{\"message\":\"Max devices reached\"}",
+      "expected": {
+        "target_fsm_state": "Attention",
+        "reason_code": "HWID_LIMIT",
+        "must_not_be_reason": "SUB_FETCH_FAIL",
+        "hwid_active": true,
+        "hwid_limit": 3,
+        "hwid_max_devices_reached": true
+      }
+    },
+    {
+      "name": "remnawave_v3_http_404_hwid_not_supported",
+      "http_status": 404,
+      "headers": {
+        "Date": "Wed, 25 Nov 2026 12:00:00 GMT",
+        "x-hwid-not-supported": "true"
+      },
+      "body": "",
+      "expected": {
+        "target_fsm_state": "Attention",
+        "reason_code": "SUB_STUB",
+        "must_not_be_reason": "SUB_FETCH_FAIL",
+        "hwid_not_supported": true
+      }
+    },
+    {
+      "name": "plain_http_404_without_hwid_headers",
+      "http_status": 404,
+      "headers": {
+        "Date": "Wed, 25 Nov 2026 12:00:00 GMT"
+      },
+      "body": "Not Found",
+      "expected": {
+        "reason_code": "SUB_FETCH_FAIL",
+        "ui_severity": "InlineNotice"
+      }
+    },
+    {
+      "name": "http_200_only_stub_entries",
+      "http_status": 200,
+      "headers": {
+        "Date": "Wed, 25 Nov 2026 12:00:00 GMT",
+        "Profile-Title": "MyProvider"
+      },
+      "body": "[{\"remarks\":\"Приложение не поддерживается\",\"outbounds\":[{\"tag\":\"proxy\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"0.0.0.0\",\"port\":1,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000000\"}]}]}}]}]",
+      "expected": {
+        "target_fsm_state": "Attention",
+        "reason_code": "SUB_STUB",
+        "must_not_be_reason": "SUB_FETCH_FAIL"
+      }
+    }
+  ]
+}

@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "fixture_id": "fsm_transitions_v3_5",
+  "spec_ref": "docs/specs/tdd_v3_5_vpn_dpi_bypass.md#4.2",
+  "mermaid_output_path": "docs/state-machine.mmd",
+  "states": [
+    "Idle",
+    "Probing",
+    "Starting",
+    "ConnectedUnverified",
+    "ConnectedVerified",
+    "Applying",
+    "Rollback",
+    "Verifying",
+    "Degraded",
+    "Switching",
+    "Quarantine",
+    "Failover",
+    "Offline",
+    "Suspended",
+    "Attention",
+    "Fault",
+    "Stopping"
+  ],
+  "active_states": [
+    "Probing",
+    "Starting",
+    "ConnectedUnverified",
+    "ConnectedVerified",
+    "Applying",
+    "Rollback",
+    "Verifying",
+    "Degraded",
+    "Switching",
+    "Quarantine",
+    "Failover",
+    "Offline",
+    "Suspended"
+  ],
+  "timers": {
+    "phase2_verify_timeout_seconds": 6,
+    "applying_rollback_timeout_seconds": 15,
+    "offline_debounce_seconds": 3,
+    "net_changed_soft_start_seconds": 30,
+    "quarantine_backoff_minutes": [2, 10, 60],
+    "min_switch_interval_seconds": 20,
+    "flap_guard_switches": 3,
+    "flap_guard_window_seconds": 120,
+    "consecutive_start_failures_for_fault": 3
+  },
+  "transitions": [
+    {
+      "id": "TR-01",
+      "from": ["Idle"],
+      "event": "Connect",
+      "guard": "has_last_good",
+      "to": "Starting",
+      "action": "Load prewarmed patch, run trimmed testXray, start core and Zapret per mode"
+    },
+    {
+      "id": "TR-02",
+      "from": ["Idle"],
+      "event": "Connect",
+      "guard": "no_last_good",
+      "to": "Probing",
+      "action": "Run pingBatch in batches <= 5 probeConfig (core stopped) with streaming sort"
+    },
+    {
+      "id": "TR-03",
+      "from": ["Probing"],
+      "event": "CandidateSelected",
+      "guard": null,
+      "to": "Starting",
+      "action": "Prepare patched config and start core"
+    },
+    {
+      "id": "TR-04",
+      "from": ["Starting"],
+      "event": "CoreStarted",
+      "guard": null,
+      "to": "ConnectedUnverified",
+      "action": "Launch Phase 2 probe (64/16 KiB) and async GET locationUrl via local probe-inbound"
+    },
+    {
+      "id": "TR-05",
+      "from": ["ConnectedUnverified", "Verifying"],
+      "event": "Phase2Passed",
+      "guard": null,
+      "to": "ConnectedVerified",
+      "action": "Persist lastGood and {exitIp, countryCode} in SQLite; poll /debug/vars"
+    },
+    {
+      "id": "TR-06",
+      "from": ["ConnectedUnverified", "ConnectedVerified"],
+      "event": "ChannelDegraded",
+      "guard": "stall_16kb_or_confirmed_dead_pipe_or_probe_failed",
+      "to": "Degraded",
+      "action": "Select next candidate, place current node into adaptive quarantine (2 -> 10 -> 60 min)"
+    },
+    {
+      "id": "TR-07",
+      "from": ["Degraded"],
+      "event": "SwitchNode",
+      "guard": "has_live_candidate",
+      "to": "Switching",
+      "action": "Apply OverrideBalancerTarget or restart core, reset epoch, pin target tag"
+    },
+    {
+      "id": "TR-08",
+      "from": ["Switching"],
+      "event": "SwitchCompleted",
+      "guard": null,
+      "to": "ConnectedUnverified",
+      "action": "Launch Phase 2 verification probe for new node"
+    },
+    {
+      "id": "TR-09",
+      "from": ["Degraded"],
+      "event": "NoLiveCandidates",
+      "guard": null,
+      "to": "Quarantine",
+      "action": "Mark entry exhausted and prepare Failover"
+    },
+    {
+      "id": "TR-10",
+      "from": ["Quarantine"],
+      "event": "InitiateFailover",
+      "guard": null,
+      "to": "Failover",
+      "action": "Switch to another subscription entry or backup transport"
+    },
+    {
+      "id": "TR-11",
+      "from": ["Failover"],
+      "event": "CandidateSelected",
+      "guard": null,
+      "to": "Starting",
+      "action": "Start failover entry"
+    },
+    {
+      "id": "TR-12",
+      "from": ["ConnectedVerified", "ConnectedUnverified", "Degraded"],
+      "event": "ApplySettings",
+      "guard": "live_rules_mode_or_mtu_change",
+      "to": "Applying",
+      "action": "Apply via RoutingService.AddRule or fast core restart"
+    },
+    {
+      "id": "TR-13",
+      "from": ["Applying"],
+      "event": "ApplySubmitted",
+      "guard": null,
+      "to": "Verifying",
+      "action": "Start 15s connectivity verification window"
+    },
+    {
+      "id": "TR-14",
+      "from": ["Applying", "Verifying"],
+      "event": "ApplyTimeout15s",
+      "guard": "from_applying",
+      "to": "Rollback",
+      "action": "Restore previous working config and emit ROLLBACK_APPLIED"
+    },
+    {
+      "id": "TR-15",
+      "from": ["Rollback"],
+      "event": "RollbackRestored",
+      "guard": null,
+      "to": "Verifying",
+      "action": "Verify restored working config"
+    },
+    {
+      "id": "TR-16",
+      "from": ["*"],
+      "event": "NetworkLost3s",
+      "guard": "not_idle_and_not_stopping",
+      "to": "Offline",
+      "action": "Pause connection attempts and wait for NetChanged"
+    },
+    {
+      "id": "TR-17",
+      "from": ["*"],
+      "event": "OsSuspend",
+      "guard": "not_idle",
+      "to": "Suspended",
+      "action": "Pause watchdog; emit NetChanged on OS resume"
+    },
+    {
+      "id": "TR-18",
+      "from": ["*"],
+      "event": "NetChanged",
+      "guard": "active_or_offline_or_suspended",
+      "to": "Switching",
+      "action": "Clear quarantine and reset OverrideBalancerTarget (empty target), enable 30s soft start, update lte/wifi costs"
+    },
+    {
+      "id": "TR-19",
+      "from": ["Switching"],
+      "event": "NetSwitchReady",
+      "guard": null,
+      "to": "Verifying",
+      "action": "Verify tunnel after network transition"
+    },
+    {
+      "id": "TR-20",
+      "from": ["*"],
+      "event": "AttentionRequired",
+      "guard": "reason_in(SUB_STUB,HWID_LIMIT,SUB_EXPIRED,SUB_QUOTA,PERM_VPN_DENIED,REVOKED_BY_SYSTEM)",
+      "to": "Attention",
+      "action": "Stop retry loop, display reason card and targeted user action"
+    },
+    {
+      "id": "TR-21",
+      "from": ["Starting", "Verifying"],
+      "event": "CoreStartFailed",
+      "guard": "consecutive_failures >= 3",
+      "to": "Fault",
+      "action": "Read -error-file, show fault reason and ExportDiagnostics CTA"
+    },
+    {
+      "id": "TR-22",
+      "from": ["Probing", "Starting", "ConnectedUnverified", "ConnectedVerified", "Applying", "Rollback", "Verifying", "Degraded", "Switching", "Quarantine", "Failover", "Offline", "Suspended"],
+      "event": "Disconnect",
+      "guard": null,
+      "to": "Stopping",
+      "action": "Stop core and Zapret, close api/metrics loopback ports"
+    },
+    {
+      "id": "TR-23",
+      "from": ["Stopping"],
+      "event": "CoreStopped",
+      "guard": null,
+      "to": "Idle",
+      "action": "Transition to clean Idle state"
+    },
+    {
+      "id": "TR-24",
+      "from": ["Attention", "Fault"],
+      "event": "UserResetOrReconnect",
+      "guard": null,
+      "to": "Idle",
+      "action": "Clear terminal state upon explicit user action"
+    }
+  ],
+  "forbidden_transitions": [
+    {"from": "Idle", "to": "ConnectedVerified", "reason": "Must pass through Starting and ConnectedUnverified (Phase 2 verification)"},
+    {"from": "Attention", "to": "Starting", "reason": "Attention stops automatic retries; must return via explicit user action"},
+    {"from": "ConnectedVerified", "to": "Fault", "reason": "Live channel degradation goes through Degraded/Switching, not immediate Fault"}
+  ]
+}

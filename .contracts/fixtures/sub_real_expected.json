@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "fixture_id": "sub_real_expected",
+  "source_fixture": "testdata/fixtures/real-sub-01-b64.txt",
+  "source_format": "base64_vless_uri_list",
+  "entry_id_contract": {
+    "deterministic": true,
+    "forbid_random_uuid": true,
+    "forbid_sqlite_rowid": true,
+    "forbid_pure_list_index": true,
+    "stable_under_reordering": true,
+    "canonical_components": [
+      "source_kind",
+      "protocol",
+      "address",
+      "port",
+      "transport",
+      "security",
+      "sni",
+      "trimmed_remarks",
+      "duplicate_occurrence_index_within_same_key"
+    ],
+    "note": "Re-parsing the same subscription or a reordered copy MUST yield identical entryId values for unchanged entries so SQLite UPSERT preserves favorite/last_good/geo_cache."
+  },
+  "real_fixture_expectations": {
+    "total_entries": 36,
+    "classification_counts": {
+      "single": 36,
+      "pool": 0,
+      "stub": 0
+    },
+    "protocol_counts": {
+      "vless": 36
+    },
+    "transport_counts": {
+      "tcp": 30,
+      "ws": 3,
+      "xhttp": 1,
+      "grpc": 2
+    },
+    "security_counts": {
+      "reality": 32,
+      "tls": 4
+    },
+    "finalmask_tcp_fragment_count": 29,
+    "network_hint_counts": {
+      "wifi_and_lte": 1,
+      "wifi_only": 28,
+      "lte_only": 4,
+      "unspecified": 3
+    },
+    "zero_data_loss_invariants": [
+      "All 36 lines decode without dropping entries, including duplicate host:port pairs with distinct remarks.",
+      "Leading and trailing whitespace around remarks MUST be trimmed before extracting Unicode Regional Indicator country flags (U+1F1E6-U+1F1FF).",
+      "Query parameter `fm` (JSON-encoded finalmask.tcp fragment) MUST be preserved in converted Xray outbound streamSettings.finalmask.",
+      "xhttp `path` and `mode` (`stream-one`), ws `path`/`host`/`alpn`, and grpc `serviceName`/`mode`/`alpn` MUST be preserved verbatim."
+    ],
+    "representative_entries": [
+      {
+        "line_number": 1,
+        "classification": "single",
+        "remarks_trimmed": "🇪🇺Авто-выбор | WI-FI/LTE",
+        "country_code": "EU",
+        "network_tags": ["wifi", "lte"],
+        "node": {
+          "protocol": "vless",
+          "address": "node-01.example.invalid",
+          "port": 6443,
+          "transport": "tcp",
+          "security": "reality",
+          "sni": "firstvds.ru",
+          "flow": "xtls-rprx-vision",
+          "fingerprint": "firefox",
+          "has_finalmask_fragment": true
+        }
+      },
+      {
+        "line_number": 3,
+        "classification": "single",
+        "remarks_trimmed": "🇩🇪Germany #1 | WI-FI",
+        "country_code": "DE",
+        "network_tags": ["wifi"],
+        "node": {
+          "protocol": "vless",
+          "address": "node-03.example.invalid",
+          "port": 443,
+          "transport": "tcp",
+          "security": "reality",
+          "sni": "de4-ns.nightproxy.space",
+          "flow": "xtls-rprx-vision",
+          "fingerprint": "firefox",
+          "has_finalmask_fragment": true
+        }
+      },
+      {
+        "line_number": 10,
+        "classification": "single",
+        "remarks_trimmed": "🇳🇱Netherlands   | WI-FI",
+        "country_code": "NL",
+        "network_tags": ["wifi"],
+        "node": {
+          "protocol": "vless",
+          "address": "node-09.example.invalid",
+          "port": 443,
+          "transport": "tcp",
+          "security": "reality",
+          "sni": "nl-ns.nightproxy.space",
+          "has_finalmask_fragment": true
+        },
+        "must_have_distinct_entry_id_from_line": 11
+      },
+      {
+        "line_number": 11,
+        "classification": "single",
+        "remarks_trimmed": "🇳🇱Netherlands  | WI-FI",
+        "country_code": "NL",
+        "network_tags": ["wifi"],
+        "node": {
+          "protocol": "vless",
+          "address": "node-09.example.invalid",
+          "port": 443,
+          "transport": "tcp",
+          "security": "reality",
+          "sni": "nl-ns.nightproxy.space",
+          "has_finalmask_fragment": true
+        },
+        "must_have_distinct_entry_id_from_line": 10
+      },
+      {
+        "line_number": 30,
+        "classification": "single",
+        "remarks_trimmed": "🇳🇱Netherlands | LTE",
+        "country_code": "NL",
+        "network_tags": ["lte"],
+        "node": {
+          "protocol": "vless",
+          "address": "node-28.example.invalid",
+          "port": 443,
+          "transport": "ws",
+          "security": "tls",
+          "sni": "teplygorod.rest",
+          "ws_path": "/api/pay/0Jc2EeAszM",
+          "alpn": ["http/1.1"],
+          "has_finalmask_fragment": false
+        }
+      },
+      {
+        "line_number": 34,
+        "classification": "single",
+        "remarks_trimmed": "🇪🇪 Estonia | XHTTP",
+        "country_code": "EE",
+        "network_tags": [],
+        "node": {
+          "protocol": "vless",
+          "address": "node-21.example.invalid",
+          "port": 2096,
+          "transport": "xhttp",
+          "security": "reality",
+          "sni": "ee2.nightvpn.online",
+          "xhttp_path": "/api/v2/sync",
+          "xhttp_mode": "stream-one",
+          "has_finalmask_fragment": false
+        }
+      },
+      {
+        "line_number": 35,
+        "classification": "single",
+        "remarks_trimmed": "🇪🇪 Estonia | gRPC REALITY",
+        "country_code": "EE",
+        "network_tags": [],
+        "node": {
+          "protocol": "vless",
+          "address": "node-21.example.invalid",
+          "port": 2053,
+          "transport": "grpc",
+          "security": "reality",
+          "sni": "ee2.nightvpn.online",
+          "grpc_service_name": "api5afb6e9da3",
+          "has_finalmask_fragment": false
+        }
+      },
+      {
+        "line_number": 36,
+        "classification": "single",
+        "remarks_trimmed": "🇪🇪 Estonia | gRPC TLS",
+        "country_code": "EE",
+        "network_tags": [],
+        "node": {
+          "protocol": "vless",
+          "address": "node-21.example.invalid",
+          "port": 2083,
+          "transport": "grpc",
+          "security": "tls",
+          "sni": "ee2.nightvpn.online",
+          "grpc_service_name": "api60798ef94d",
+          "alpn": ["h2"],
+          "has_finalmask_fragment": false
+        }
+      }
+    ]
+  },
+  "json_array_classification_cases": [
+    {
+      "name": "pool_with_balancers",
+      "input": {
+        "remarks": "🇪🇺 Авто · Провайдер",
+        "routing": {
+          "balancers": [{"tag": "auto-pool", "selector": ["wifi-de", "lte-de"]}]
+        },
+        "outbounds": [
+          {
+            "tag": "wifi-de",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": "pool-1.example.invalid", "port": 443, "users": [{"id": "00000000-0000-4000-8000-000000000011"}]}]}
+          },
+          {
+            "tag": "lte-de",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": "pool-2.example.invalid", "port": 443, "users": [{"id": "00000000-0000-4000-8000-000000000012"}]}]}
+          }
+        ]
+      },
+      "expected_classification": "pool",
+      "expected_country_code": "EU",
+      "expected_node_tags": ["wifi-de", "lte-de"]
+    },
+    {
+      "name": "stub_by_address_port_and_zero_uuid",
+      "input": {
+        "remarks": "⚠️ Обновите клиент",
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": "0.0.0.0", "port": 1, "users": [{"id": "00000000-0000-0000-0000-000000000000"}]}]}
+          }
+        ]
+      },
+      "expected_classification": "stub"
+    },
+    {
+      "name": "stub_by_remarks_heuristic",
+      "input": {
+        "remarks": "Приложение не поддерживается — откройте инструкцию",
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": "198.51.100.1", "port": 443, "users": [{"id": "00000000-0000-4000-8000-000000000099"}]}]}
+          }
+        ]
+      },
+      "expected_classification": "stub"
+    }
+  ]
+}

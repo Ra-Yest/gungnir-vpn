@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "fixture_id": "rpc_wire_negative",
+  "spec_ref": "docs/specs/tdd_v3_5_vpn_dpi_bypass.md#ADR-006",
+  "transport": {
+    "windows_pipe_name": "\\\\.\\pipe\\gungnir-vpn-engine",
+    "framing": "4-byte unsigned big-endian length prefix + binary Protobuf payload",
+    "max_message_bytes": 262144,
+    "speed_event_max_hz": 1
+  },
+  "negative_cases": [
+    {
+      "id": "NEG-REQ-ID-PRESERVED",
+      "description": "Error envelope MUST preserve the caller's exact request_id and NEVER return a hardcoded placeholder like 'error' or empty string.",
+      "input": {
+        "request_id": "req-42-abc",
+        "method": "UnknownOrInvalidCall",
+        "payload_bytes": 16
+      },
+      "expected": {
+        "response_request_id": "req-42-abc",
+        "forbidden_request_ids": ["", "error", "0"],
+        "is_error": true,
+        "error_code": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "NEG-FRAME-TOO-LARGE",
+      "description": "Frames declaring length > 262144 bytes (256 KiB) MUST be rejected before allocating full payload buffer.",
+      "input": {
+        "length_prefix_be_uint32": 262145
+      },
+      "expected": {
+        "rejected": true,
+        "error_code": "FRAME_TOO_LARGE",
+        "must_not_allocate_declared_bytes": true
+      }
+    },
+    {
+      "id": "NEG-FRAME-ZERO-LENGTH",
+      "description": "Zero-length frames (0x00000000) MUST be rejected cleanly without blocking or panicking.",
+      "input": {
+        "length_prefix_be_uint32": 0
+      },
+      "expected": {
+        "rejected": true,
+        "error_code": "EMPTY_FRAME"
+      }
+    },
+    {
+      "id": "NEG-EVENT-BUFFER-OVERFLOW-SEQ-GAP",
+      "description": "When event subscriber buffer overflows, server MUST NOT silently drop events while keeping seq contiguous; seq MUST advance monotonically so client observes seq > last_seq + 1 (or receives EventGap) and immediately calls GetSnapshot.",
+      "input": {
+        "last_delivered_seq": 4,
+        "dropped_events_count": 8,
+        "next_event_seq": 13
+      },
+      "expected": {
+        "silent_drop_with_contiguous_seq_forbidden": true,
+        "client_detects_gap": true,
+        "client_triggers_rpc": "GetSnapshot"
+      }
+    },
+    {
+      "id": "NEG-UNKNOWN-ENUM-FALLBACK",
+      "description": "Receiving an unknown future Protobuf enum integer value MUST NOT throw/panic in Go or Dart and MUST map to UNSPECIFIED / safe fallback rendering.",
+      "input": {
+        "wire_connection_state_enum": 99,
+        "wire_reason_code_enum": 999
+      },
+      "expected": {
+        "must_not_panic_or_throw": true,
+        "safe_fallback": "UNSPECIFIED"
+      }
+    },
+    {
+      "id": "NEG-FORBID-RAW-JSON-AND-SECRETS",
+      "description": "GetSnapshot, ListServers, and Event payloads MUST NEVER include rawJson or plaintext secrets (UUID, pbk, subscription URL token).",
+      "forbidden_field_names": ["raw_json", "rawJson", "xray_config_json", "raw_outbound_json"],
+      "forbidden_secret_substrings_in_ipc_or_logs": [
+        "00000000-0000-4000-8000-000000000002",
+        "MASKED_PARAM_01_",
+        "MASKED_PARAM_02_"
+      ]
+    },
+    {
+      "id": "NEG-ZERO-TRUST-RAW-CLI-AND-PATH-TRAVERSAL",
+      "description": "Windows daemon MUST reject raw CLI flags or path traversal in Zapret strategy_id or process rules while preserving request_id.",
+      "cases": [
+        {
+          "request_id": "req-zapret-bad-1",
+          "field": "zapret.strategy_id",
+          "value": "--dpi-desync=fake --wf-tcp=443",
+          "expected_error_code": "INVALID_ARGUMENT"
+        },
+        {
+          "request_id": "req-zapret-bad-2",
+          "field": "zapret.strategy_id",
+          "value": "..\\..\\Windows\\System32\\cmd.exe",
+          "expected_error_code": "INVALID_ARGUMENT"
+        }
+      ]
+    }
+  ]
+}

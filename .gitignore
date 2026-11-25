@@ -1,5 +1,6 @@
 # AFK Orchestrator runtime state (MUST stay ignored)
 .pipeline/
+*.local.yaml
 
 # Python caches & virtualenvs
 __pycache__/
