@@ -1,0 +1,93 @@
+schemaVersion: 1
+locale: ru
+reasons:
+  - code: NET_DOWN
+    title: "Нет сети"
+    hint: "Проверьте Wi-Fi или мобильный интернет"
+    action: ""
+    severity: ReasonCard
+  - code: NODE_STALL_16KB
+    title: "Провайдер обрывает соединение"
+    hint: "Это известный приём блокировки. Переключаю на другой сервер"
+    action: "Выбрать сервер"
+    severity: ReasonCard
+  - code: DEAD_PIPE
+    title: "Данные не идут"
+    hint: "Сервер принимает запросы, но не отдаёт ответ"
+    action: "Сменить сервер"
+    severity: ReasonCard
+  - code: NODE_TIMEOUT
+    title: "Сервер не отвечает"
+    hint: "Пробую следующий"
+    action: ""
+    severity: ReasonCard
+  - code: DNS_FAIL
+    title: "Не находит адрес сервера"
+    hint: "Возможно, DNS провайдера подменён"
+    action: "Открыть настройки DNS"
+    severity: ReasonCard
+  - code: SUB_FETCH_FAIL
+    title: "Не удалось обновить подписку"
+    hint: "Используется сохранённая копия"
+    action: "Повторить"
+    severity: InlineNotice
+  - code: SUB_EXPIRED
+    title: "Подписка закончилась"
+    hint: "Продлите её в кабинете"
+    action: "Продлить / Открыть кабинет"
+    severity: ReasonCard
+  - code: SUB_QUOTA
+    title: "Трафик исчерпан"
+    hint: "Лимит подписки достигнут"
+    action: "Открыть кабинет"
+    severity: ReasonCard
+  - code: SUB_STUB
+    title: "Подписка не поддерживает это приложение"
+    hint: "Провайдер вернул заглушку. Возможно, нужен HWID или другой клиент"
+    action: "Написать в поддержку"
+    severity: ReasonCard
+  - code: HWID_LIMIT
+    title: "Достигнут лимит устройств"
+    hint: "Освободите слот в кабинете (данные устройства указаны ниже)"
+    action: "Открыть кабинет"
+    severity: ReasonCard
+  - code: CONFIG_INVALID
+    title: "Конфигурация не принята"
+    hint: "Подписка пришла в неожиданном формате"
+    action: "Отправить отчёт"
+    severity: ReasonCard
+  - code: CORE_CRASH
+    title: "Ядро остановилось"
+    hint: "Подробности в отчёте"
+    action: "Переподключить"
+    severity: ReasonCard
+  - code: TUN_FAIL
+    title: "Не удалось создать туннель"
+    hint: "Проверьте права и драйвер"
+    action: "Показать детали"
+    severity: ReasonCard
+  - code: WINTUN_MISSING
+    title: "Не найден драйвер туннеля"
+    hint: "Переустановите приложение"
+    action: "Переустановить"
+    severity: ReasonCard
+  - code: PERM_VPN_DENIED
+    title: "Нет разрешения на VPN"
+    hint: "Без него приложение не может работать"
+    action: "Запросить снова"
+    severity: ReasonCard
+  - code: REVOKED_BY_SYSTEM
+    title: "Другое приложение перехватило VPN"
+    hint: "Android разрешает только один VPN"
+    action: "Переподключить"
+    severity: ReasonCard
+  - code: KILLSWITCH_ACTIVE
+    title: "Интернет заблокирован защитой"
+    hint: "Ядро остановилось, kill-switch держит блок (v1.1)"
+    action: "Переподключить / Выключить"
+    severity: ReasonCard
+  - code: ROLLBACK_APPLIED
+    title: "Вернул прошлую настройку"
+    hint: "Новая не заработала за 15 с"
+    action: "Подробнее"
+    severity: InlineNotice

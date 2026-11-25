@@ -1,0 +1,18 @@
+name: gungnir_api
+description: Generated Protobuf IPC bindings and Russian reasons catalog for Gungnir VPN.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  fixnum: ^1.1.0
+  protobuf: ^6.0.0
+
+dev_dependencies:
+  lints: ^5.0.0
+
+flutter:
+  assets:
+    - assets/reasons.ru.json

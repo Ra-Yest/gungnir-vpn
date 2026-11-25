@@ -5,8 +5,7 @@ PYTHON ?= python
 gen: gen-proto gen-reasons
 
 gen-proto:
-	$(PYTHON) -c "import os; os.makedirs('api/gen/go/engine/v1', exist_ok=True); os.makedirs('api/gen/dart/lib/engine/v1', exist_ok=True)"
-	protoc -I api --go_out=api/gen/go/engine/v1 --go_opt=paths=source_relative --dart_out=api/gen/dart/lib/engine/v1 api/engine.proto
+	$(PYTHON) api/tools/gen_proto.py
 
 gen-reasons:
 	$(PYTHON) api/tools/gen_reasons.py

@@ -1,0 +1,837 @@
+syntax = "proto3";
+
+package gungnir.engine.v1;
+
+option go_package = "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1;enginev1";
+
+// ============================================================================
+// IPC Framing & Envelope (4-byte big-endian uint32 length prefix, max 256 KiB)
+// ============================================================================
+
+// EngineEnvelope is the single top-level wire message sent over Named Pipe IPC.
+// Error responses MUST echo the caller's exact request_id and never emit empty
+// strings or hardcoded placeholders like "error".
+message EngineEnvelope {
+  string request_id = 1;
+
+  oneof body {
+    EngineRequest request = 2;
+    EngineResponse response = 3;
+    EngineEvent event = 4;
+  }
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_INVALID_ARGUMENT = 1;
+  ERROR_CODE_FRAME_TOO_LARGE = 2;
+  ERROR_CODE_EMPTY_FRAME = 3;
+  ERROR_CODE_UNKNOWN_METHOD = 4;
+  ERROR_CODE_NOT_FOUND = 5;
+  ERROR_CODE_PERMISSION_DENIED = 6;
+  ERROR_CODE_LIFECYCLE_LOCKED = 7;
+  ERROR_CODE_INTERNAL = 8;
+  ERROR_CODE_UNAVAILABLE = 9;
+  ERROR_CODE_CANCELLED = 10;
+  ERROR_CODE_TIMEOUT = 11;
+}
+
+message RpcError {
+  ErrorCode code = 1;
+  string message = 2;
+  ReasonCode reason_code = 3;
+  string detail = 4;
+}
+
+message EngineRequest {
+  oneof method {
+    // Lifecycle & state
+    HelloRequest hello = 1;
+    GetSnapshotRequest get_snapshot = 2;
+    ConnectRequest connect = 3;
+    DisconnectRequest disconnect = 4;
+    ResetErrorRequest reset_error = 5;
+    SubscribeEventsRequest subscribe_events = 6;
+
+    // Subscription, servers & ping
+    AddSubscriptionRequest add_subscription = 10;
+    RefreshSubscriptionRequest refresh_subscription = 11;
+    DeleteSubscriptionRequest delete_subscription = 12;
+    ListServersRequest list_servers = 13;
+    SelectServerRequest select_server = 14;
+    ToggleFavoriteRequest toggle_favorite = 15;
+    PingServersRequest ping_servers = 16;
+    CancelPingRequest cancel_ping = 17;
+
+    // Settings, rules, HWID & route test
+    GetSettingsRequest get_settings = 20;
+    SetSettingsRequest set_settings = 21;
+    ResetHwidRequest reset_hwid = 22;
+    TestRouteRequest test_route = 23;
+
+    // Zapret (Windows)
+    GetZapretStatusRequest get_zapret_status = 30;
+    SetZapretConfigRequest set_zapret_config = 31;
+    InstallOrUpdateZapretRequest install_or_update_zapret = 32;
+    RollbackZapretRequest rollback_zapret = 33;
+    ReadZapretUserListRequest read_zapret_user_list = 34;
+    WriteZapretUserListRequest write_zapret_user_list = 35;
+    StartZapretAutoProbeRequest start_zapret_auto_probe = 36;
+    CancelStepOperationRequest cancel_step_operation = 37;
+    ClearDiscordCacheRequest clear_discord_cache = 38;
+
+    // Diagnostics, timeline, network reset & export
+    StartDiagnosticsRequest start_diagnostics = 40;
+    GetTimelineRequest get_timeline = 41;
+    ResetNetworkRequest reset_network = 42;
+    ExportDiagnosticsRequest export_diagnostics = 43;
+
+    // Updates
+    CheckUpdateRequest check_update = 50;
+  }
+}
+
+message EngineResponse {
+  oneof result {
+    RpcError error = 1;
+
+    // Lifecycle & state
+    HelloResponse hello = 2;
+    GetSnapshotResponse get_snapshot = 3;
+    ConnectResponse connect = 4;
+    DisconnectResponse disconnect = 5;
+    ResetErrorResponse reset_error = 6;
+    SubscribeEventsResponse subscribe_events = 7;
+
+    // Subscription, servers & ping
+    AddSubscriptionResponse add_subscription = 10;
+    RefreshSubscriptionResponse refresh_subscription = 11;
+    DeleteSubscriptionResponse delete_subscription = 12;
+    ListServersResponse list_servers = 13;
+    SelectServerResponse select_server = 14;
+    ToggleFavoriteResponse toggle_favorite = 15;
+    PingServersResponse ping_servers = 16;
+    CancelPingResponse cancel_ping = 17;
+
+    // Settings, rules, HWID & route test
+    GetSettingsResponse get_settings = 20;
+    SetSettingsResponse set_settings = 21;
+    ResetHwidResponse reset_hwid = 22;
+    TestRouteResponse test_route = 23;
+
+    // Zapret (Windows)
+    GetZapretStatusResponse get_zapret_status = 30;
+    SetZapretConfigResponse set_zapret_config = 31;
+    InstallOrUpdateZapretResponse install_or_update_zapret = 32;
+    RollbackZapretResponse rollback_zapret = 33;
+    ReadZapretUserListResponse read_zapret_user_list = 34;
+    WriteZapretUserListResponse write_zapret_user_list = 35;
+    StartZapretAutoProbeResponse start_zapret_auto_probe = 36;
+    CancelStepOperationResponse cancel_step_operation = 37;
+    ClearDiscordCacheResponse clear_discord_cache = 38;
+
+    // Diagnostics, timeline, network reset & export
+    StartDiagnosticsResponse start_diagnostics = 40;
+    GetTimelineResponse get_timeline = 41;
+    ResetNetworkResponse reset_network = 42;
+    ExportDiagnosticsResponse export_diagnostics = 43;
+
+    // Updates
+    CheckUpdateResponse check_update = 50;
+  }
+}
+
+// ============================================================================
+// Canonical v3.5 FSM States (17 states) & Reason Codes (18 codes)
+// ============================================================================
+
+enum ConnectionState {
+  CONNECTION_STATE_UNSPECIFIED = 0;
+  CONNECTION_STATE_IDLE = 1;
+  CONNECTION_STATE_PROBING = 2;
+  CONNECTION_STATE_STARTING = 3;
+  CONNECTION_STATE_CONNECTED_UNVERIFIED = 4;
+  CONNECTION_STATE_CONNECTED_VERIFIED = 5;
+  CONNECTION_STATE_APPLYING = 6;
+  CONNECTION_STATE_ROLLBACK = 7;
+  CONNECTION_STATE_VERIFYING = 8;
+  CONNECTION_STATE_DEGRADED = 9;
+  CONNECTION_STATE_SWITCHING = 10;
+  CONNECTION_STATE_QUARANTINE = 11;
+  CONNECTION_STATE_FAILOVER = 12;
+  CONNECTION_STATE_OFFLINE = 13;
+  CONNECTION_STATE_SUSPENDED = 14;
+  CONNECTION_STATE_ATTENTION = 15;
+  CONNECTION_STATE_FAULT = 16;
+  CONNECTION_STATE_STOPPING = 17;
+}
+
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_NET_DOWN = 1;
+  REASON_CODE_NODE_STALL_16KB = 2;
+  REASON_CODE_DEAD_PIPE = 3;
+  REASON_CODE_NODE_TIMEOUT = 4;
+  REASON_CODE_DNS_FAIL = 5;
+  REASON_CODE_SUB_FETCH_FAIL = 6;
+  REASON_CODE_SUB_EXPIRED = 7;
+  REASON_CODE_SUB_QUOTA = 8;
+  REASON_CODE_SUB_STUB = 9;
+  REASON_CODE_HWID_LIMIT = 10;
+  REASON_CODE_CONFIG_INVALID = 11;
+  REASON_CODE_CORE_CRASH = 12;
+  REASON_CODE_TUN_FAIL = 13;
+  REASON_CODE_WINTUN_MISSING = 14;
+  REASON_CODE_PERM_VPN_DENIED = 15;
+  REASON_CODE_REVOKED_BY_SYSTEM = 16;
+  REASON_CODE_KILLSWITCH_ACTIVE = 17;
+  REASON_CODE_ROLLBACK_APPLIED = 18;
+}
+
+enum ConnectionMode {
+  CONNECTION_MODE_UNSPECIFIED = 0;
+  CONNECTION_MODE_VPN = 1;
+  CONNECTION_MODE_ZAPRET = 2;
+  CONNECTION_MODE_HYBRID = 3;
+}
+
+enum ServerClass {
+  SERVER_CLASS_UNSPECIFIED = 0;
+  SERVER_CLASS_SINGLE = 1;
+  SERVER_CLASS_POOL = 2;
+  SERVER_CLASS_STUB = 3;
+}
+
+enum NetworkTransportType {
+  NETWORK_TRANSPORT_TYPE_UNSPECIFIED = 0;
+  NETWORK_TRANSPORT_TYPE_WIFI = 1;
+  NETWORK_TRANSPORT_TYPE_CELLULAR = 2;
+  NETWORK_TRANSPORT_TYPE_ETHERNET = 3;
+  NETWORK_TRANSPORT_TYPE_OTHER = 4;
+}
+
+enum WatchdogPowerProfile {
+  WATCHDOG_POWER_PROFILE_UNSPECIFIED = 0;
+  WATCHDOG_POWER_PROFILE_AUTO = 1;
+  WATCHDOG_POWER_PROFILE_NORMAL = 2;
+  WATCHDOG_POWER_PROFILE_ECO = 3;
+}
+
+enum AppRoutingPolicy {
+  APP_ROUTING_POLICY_UNSPECIFIED = 0;
+  APP_ROUTING_POLICY_ALL_VIA_VPN = 1;
+  APP_ROUTING_POLICY_ALL_EXCEPT_SELECTED = 2;
+  APP_ROUTING_POLICY_ONLY_SELECTED = 3;
+}
+
+enum DomainRuleAction {
+  DOMAIN_RULE_ACTION_UNSPECIFIED = 0;
+  DOMAIN_RULE_ACTION_DIRECT = 1;
+  DOMAIN_RULE_ACTION_PROXY = 2;
+  DOMAIN_RULE_ACTION_BLOCK = 3;
+}
+
+enum RulesMode {
+  RULES_MODE_UNSPECIFIED = 0;
+  RULES_MODE_USE_PROVIDER = 1;
+  RULES_MODE_ONLY_USER = 2;
+}
+
+enum Ipv6Policy {
+  IPV6_POLICY_UNSPECIFIED = 0;
+  IPV6_POLICY_BLOCK = 1;
+  IPV6_POLICY_ROUTE_VIA_TUN = 2;
+  IPV6_POLICY_DIRECT = 3;
+}
+
+enum ZapretGameFilterMode {
+  ZAPRET_GAME_FILTER_MODE_UNSPECIFIED = 0;
+  ZAPRET_GAME_FILTER_MODE_OFF = 1;
+  ZAPRET_GAME_FILTER_MODE_RTMP_SAFE = 2;
+  ZAPRET_GAME_FILTER_MODE_FULL = 3;
+}
+
+enum ZapretIpsetMode {
+  ZAPRET_IPSET_MODE_UNSPECIFIED = 0;
+  ZAPRET_IPSET_MODE_ALL = 1;
+  ZAPRET_IPSET_MODE_LIST = 2;
+  ZAPRET_IPSET_MODE_OFF = 3;
+}
+
+enum StepTaskKind {
+  STEP_TASK_KIND_UNSPECIFIED = 0;
+  STEP_TASK_KIND_DIAGNOSTICS = 1;
+  STEP_TASK_KIND_ZAPRET_AUTO_PROBE = 2;
+}
+
+enum StepStatus {
+  STEP_STATUS_UNSPECIFIED = 0;
+  STEP_STATUS_PENDING = 1;
+  STEP_STATUS_RUNNING = 2;
+  STEP_STATUS_PASSED = 3;
+  STEP_STATUS_WARNING = 4;
+  STEP_STATUS_FAILED = 5;
+  STEP_STATUS_CANCELLED = 6;
+}
+
+// ============================================================================
+// Domain & View Models (No rawJson or plaintext secrets)
+// ============================================================================
+
+message NetworkFingerprint {
+  string fingerprint_id = 1;
+  NetworkTransportType transport = 2;
+  string interface_name = 3;
+  string ssid_hint = 4;
+  string country_code = 5;
+  string asn = 6;
+}
+
+message EngineStatus {
+  ConnectionState state = 1;
+  ConnectionMode mode = 2;
+  ReasonCode reason_code = 3;
+  string active_entry_id = 4;
+  string active_outbound_tag = 5;
+  string exit_ip = 6;
+  string exit_country_code = 7;
+  string previous_exit_ip = 8;
+  int32 active_latency_ms = 9;
+  int64 connected_since_unix = 10;
+  NetworkFingerprint network = 11;
+  uint32 probe_completed = 12;
+  uint32 probe_total = 13;
+  string detail = 14;
+}
+
+message HwidInfo {
+  string masked_hwid = 1;
+  string device_model = 2;
+  string device_os = 3;
+  bool hwid_active = 4;
+  uint32 hwid_limit = 5;
+  bool hwid_max_devices_reached = 6;
+  bool hwid_not_supported = 7;
+  uint32 last_http_status = 8;
+}
+
+message SubscriptionInfo {
+  string id = 1;
+  string title = 2;
+  uint64 upload_bytes = 3;
+  uint64 download_bytes = 4;
+  uint64 total_bytes = 5;
+  int64 expire_unix = 6;
+  int64 server_now_unix = 7;
+  bool is_expired = 8;
+  int64 remaining_seconds = 9;
+  int32 days_remaining = 10;
+  int32 hours_remaining = 11;
+  bool is_unlimited = 12;
+  bool is_quota_exceeded = 13;
+  uint32 usage_percent = 14;
+  bool show_renew_button = 15;
+  string expire_button_link = 16;
+  string profile_web_page_url = 17;
+  string support_url = 18;
+  uint32 update_interval_hours = 19;
+  string announce_text = 20;
+  string announce_sha256 = 21;
+  string announce_url = 22;
+
+  // Happ metadata
+  bool always_hwid_enabled = 23;
+  AppRoutingPolicy provider_app_mode = 24;
+  repeated string provider_app_list = 25;
+  bool autoconnect_enabled = 26;
+  string autoconnect_type = 27;
+  bool no_limit_xhttp = 28;
+
+  // HWID & HTTP 404 metadata
+  HwidInfo hwid = 29;
+  int64 last_updated_unix = 30;
+  bool is_stub = 31;
+}
+
+message ServerSummary {
+  string entry_id = 1;
+  string subscription_id = 2;
+  string remarks = 3;
+  string description = 4;
+  string country_code = 5;
+  ServerClass server_class = 6;
+  repeated string network_tags = 7;
+  bool is_favorite = 8;
+  bool is_last_used = 9;
+  int32 latency_ms = 10;
+  int64 ping_cached_at_unix = 11;
+  string exit_ip = 12;
+  string geo_country_code = 13;
+  int64 quarantine_until_unix = 14;
+  uint32 node_count = 15;
+  string active_outbound_tag = 16;
+}
+
+message DomainRule {
+  string pattern = 1;
+  DomainRuleAction action = 2;
+}
+
+message RulesConfig {
+  RulesMode mode = 1;
+  AppRoutingPolicy app_policy = 2;
+  repeated string app_rules = 3;
+  bool use_provider_app_preset = 4;
+  repeated DomainRule domain_rules = 5;
+  bool direct_ru_preset_enabled = 6;
+  bool direct_antidpi_enabled = 7;
+}
+
+message Settings {
+  ConnectionMode default_mode = 1;
+  bool autoconnect_on_os_boot = 2;
+  bool autoconnect_on_app_launch = 3;
+  bool minimize_to_tray = 4;
+  string global_hotkey = 5;
+  WatchdogPowerProfile watchdog_profile = 6;
+  Ipv6Policy ipv6_policy = 7;
+  bool allow_lan_access = 8;
+  uint32 auto_update_interval_hours = 9;
+  bool streamer_mode = 10;
+  bool crash_reports_enabled = 11;
+  uint32 mtu = 12;
+  string bootstrap_dns = 13;
+  bool pin_last_working_ip = 14;
+  RulesConfig rules = 15;
+}
+
+message ZapretStrategy {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  bool recommended = 4;
+}
+
+message ZapretStatus {
+  bool installed = 1;
+  string version = 2;
+  string previous_version = 3;
+  bool rollback_available = 4;
+  bool running = 5;
+  string active_strategy_id = 6;
+  repeated ZapretStrategy strategies = 7;
+  ZapretGameFilterMode game_filter_mode = 8;
+  ZapretIpsetMode ipset_mode = 9;
+  string last_error = 10;
+}
+
+message TimelineEntry {
+  uint64 id = 1;
+  int64 timestamp_unix_ms = 2;
+  ConnectionState from_state = 3;
+  ConnectionState to_state = 4;
+  ReasonCode reason_code = 5;
+  string transition_id = 6;
+  string summary = 7;
+}
+
+// ============================================================================
+// Lifecycle & Event Stream Messages
+// ============================================================================
+
+message HelloRequest {
+  uint32 protocol_version = 1;
+  string client_name = 2;
+  string client_version = 3;
+}
+
+message HelloResponse {
+  uint32 protocol_version = 1;
+  bool compatible = 2;
+  string engine_version = 3;
+  string xray_version = 4;
+  string libxray_version = 5;
+  repeated string features = 6;
+}
+
+message GetSnapshotRequest {
+  bool include_servers = 1;
+  bool include_timeline = 2;
+}
+
+message GetSnapshotResponse {
+  uint64 current_seq = 1;
+  EngineStatus status = 2;
+  SubscriptionInfo subscription = 3;
+  repeated ServerSummary servers = 4;
+  Settings settings = 5;
+  ZapretStatus zapret = 6;
+  repeated TimelineEntry recent_timeline = 7;
+}
+
+message ConnectRequest {
+  ConnectionMode mode = 1;
+  string entry_id = 2;
+  string target_tag = 3;
+}
+
+message ConnectResponse {
+  EngineStatus status = 1;
+}
+
+message DisconnectRequest {}
+
+message DisconnectResponse {
+  EngineStatus status = 1;
+}
+
+message ResetErrorRequest {}
+
+message ResetErrorResponse {
+  EngineStatus status = 1;
+}
+
+message SubscribeEventsRequest {
+  uint64 last_seen_seq = 1;
+}
+
+message SubscribeEventsResponse {
+  uint64 current_seq = 1;
+  bool snapshot_required = 2;
+}
+
+message EngineEvent {
+  uint64 seq = 1;
+  int64 timestamp_unix_ms = 2;
+
+  oneof payload {
+    EventGap gap = 3;
+    StateChangedEvent state_changed = 4;
+    SpeedEvent speed = 5;
+    AnnounceEvent announce = 6;
+    UserInfoEvent user_info = 7;
+    NetChangedEvent net_changed = 8;
+    TimelineEvent timeline_event = 9;
+    StepProgressEvent step_progress = 10;
+    PingProgressEvent ping_progress = 11;
+  }
+}
+
+message EventGap {
+  uint64 expected_seq = 1;
+  uint64 actual_seq = 2;
+  uint64 dropped_count = 3;
+}
+
+message StateChangedEvent {
+  ConnectionState previous_state = 1;
+  ConnectionState current_state = 2;
+  ReasonCode reason_code = 3;
+  string transition_id = 4;
+  EngineStatus status = 5;
+}
+
+message SpeedEvent {
+  uint64 vpn_down_bps = 1;
+  uint64 vpn_up_bps = 2;
+  uint64 direct_down_bps = 3;
+  uint64 direct_up_bps = 4;
+  uint64 vpn_total_rx_bytes = 5;
+  uint64 vpn_total_tx_bytes = 6;
+}
+
+message AnnounceEvent {
+  string text = 1;
+  string sha256_hash = 2;
+  string url = 3;
+}
+
+message UserInfoEvent {
+  SubscriptionInfo subscription = 1;
+}
+
+message NetChangedEvent {
+  NetworkFingerprint network = 1;
+}
+
+message TimelineEvent {
+  TimelineEntry entry = 1;
+}
+
+message StepProgressEvent {
+  string operation_id = 1;
+  StepTaskKind task_kind = 2;
+  uint32 step_index = 3;
+  uint32 total_steps = 4;
+  string step_id = 5;
+  string title = 6;
+  StepStatus status = 7;
+  string detail = 8;
+  int64 elapsed_ms = 9;
+  bool finished = 10;
+  bool cancelled = 11;
+  ReasonCode reason_code = 12;
+}
+
+message PingProgressEvent {
+  string operation_id = 1;
+  string entry_id = 2;
+  int32 latency_ms = 3;
+  bool success = 4;
+  uint32 completed = 5;
+  uint32 total = 6;
+  bool finished = 7;
+  bool cancelled = 8;
+}
+
+// ============================================================================
+// Subscription, Servers & Ping Messages
+// ============================================================================
+
+message AddSubscriptionRequest {
+  string url = 1;
+  string title_override = 2;
+}
+
+message AddSubscriptionResponse {
+  SubscriptionInfo subscription = 1;
+  repeated ServerSummary servers = 2;
+  ReasonCode reason_code = 3;
+}
+
+message RefreshSubscriptionRequest {
+  string subscription_id = 1;
+  bool force = 2;
+}
+
+message RefreshSubscriptionResponse {
+  SubscriptionInfo subscription = 1;
+  repeated ServerSummary servers = 2;
+  ReasonCode reason_code = 3;
+}
+
+message DeleteSubscriptionRequest {
+  string subscription_id = 1;
+}
+
+message DeleteSubscriptionResponse {
+  bool deleted = 1;
+}
+
+message ListServersRequest {
+  string subscription_id = 1;
+  bool favorites_only = 2;
+  string query = 3;
+}
+
+message ListServersResponse {
+  repeated ServerSummary servers = 1;
+  string active_entry_id = 2;
+  string last_good_entry_id = 3;
+}
+
+message SelectServerRequest {
+  string entry_id = 1;
+  bool reconnect_if_active = 2;
+}
+
+message SelectServerResponse {
+  string active_entry_id = 1;
+  EngineStatus status = 2;
+}
+
+message ToggleFavoriteRequest {
+  string entry_id = 1;
+  bool is_favorite = 2;
+}
+
+message ToggleFavoriteResponse {
+  string entry_id = 1;
+  bool is_favorite = 2;
+}
+
+message PingServersRequest {
+  repeated string entry_ids = 1;
+  bool all_servers = 2;
+}
+
+message PingServersResponse {
+  string operation_id = 1;
+  uint32 total = 2;
+}
+
+message CancelPingRequest {
+  string operation_id = 1;
+}
+
+message CancelPingResponse {
+  bool cancelled = 1;
+}
+
+// ============================================================================
+// Settings, Rules, HWID & Route Test Messages
+// ============================================================================
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  Settings settings = 1;
+}
+
+message SetSettingsRequest {
+  Settings settings = 1;
+}
+
+message SetSettingsResponse {
+  Settings settings = 1;
+  bool hot_applied = 2;
+}
+
+message ResetHwidRequest {
+  string subscription_id = 1;
+  bool confirmed = 2;
+}
+
+message ResetHwidResponse {
+  HwidInfo hwid = 1;
+}
+
+message TestRouteRequest {
+  string domain = 1;
+  string ip = 2;
+  string process_name = 3;
+  uint32 port = 4;
+  string protocol = 5;
+}
+
+message TestRouteResponse {
+  string outbound_tag = 1;
+  string matched_rule = 2;
+  string explanation = 3;
+  bool via_vpn = 4;
+}
+
+// ============================================================================
+// Zapret (Windows) Messages
+// ============================================================================
+
+message GetZapretStatusRequest {}
+
+message GetZapretStatusResponse {
+  ZapretStatus status = 1;
+}
+
+message SetZapretConfigRequest {
+  string strategy_id = 1;
+  ZapretGameFilterMode game_filter_mode = 2;
+  ZapretIpsetMode ipset_mode = 3;
+}
+
+message SetZapretConfigResponse {
+  ZapretStatus status = 1;
+}
+
+message InstallOrUpdateZapretRequest {
+  bool force = 1;
+}
+
+message InstallOrUpdateZapretResponse {
+  string operation_id = 1;
+  ZapretStatus status = 2;
+}
+
+message RollbackZapretRequest {}
+
+message RollbackZapretResponse {
+  ZapretStatus status = 1;
+}
+
+message ReadZapretUserListRequest {}
+
+message ReadZapretUserListResponse {
+  repeated string lines = 1;
+  string raw_text = 2;
+}
+
+message WriteZapretUserListRequest {
+  repeated string lines = 1;
+}
+
+message WriteZapretUserListResponse {
+  uint32 line_count = 1;
+}
+
+message StartZapretAutoProbeRequest {}
+
+message StartZapretAutoProbeResponse {
+  string operation_id = 1;
+  uint32 total_steps = 2;
+}
+
+message CancelStepOperationRequest {
+  string operation_id = 1;
+}
+
+message CancelStepOperationResponse {
+  bool cancelled = 1;
+}
+
+message ClearDiscordCacheRequest {}
+
+message ClearDiscordCacheResponse {
+  repeated string cleared_branches = 1;
+  uint64 freed_bytes = 2;
+}
+
+// ============================================================================
+// Diagnostics (6-step), Timeline, Network Reset & Update Messages
+// ============================================================================
+
+message StartDiagnosticsRequest {}
+
+message StartDiagnosticsResponse {
+  string operation_id = 1;
+  uint32 total_steps = 2;
+}
+
+message GetTimelineRequest {
+  uint32 limit = 1;
+  uint64 before_id = 2;
+}
+
+message GetTimelineResponse {
+  repeated TimelineEntry entries = 1;
+}
+
+message ResetNetworkRequest {
+  bool confirmed = 1;
+}
+
+message ResetNetworkResponse {
+  bool succeeded = 1;
+  string summary = 2;
+}
+
+message ExportDiagnosticsRequest {
+  bool include_logs = 1;
+}
+
+message ExportDiagnosticsResponse {
+  string output_path = 1;
+  uint64 size_bytes = 2;
+  bool secrets_masked = 3;
+}
+
+message CheckUpdateRequest {
+  bool include_prerelease = 1;
+}
+
+message CheckUpdateResponse {
+  bool update_available = 1;
+  string current_version = 2;
+  string latest_version = 3;
+  string changelog = 4;
+  string download_url = 5;
+  string sha256 = 6;
+  int64 published_at_unix = 7;
+}

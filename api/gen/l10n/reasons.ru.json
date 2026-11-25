@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "locale": "ru",
+  "reasons": {
+    "NET_DOWN": {
+      "code": "NET_DOWN",
+      "title": "Нет сети",
+      "hint": "Проверьте Wi-Fi или мобильный интернет",
+      "action": "",
+      "severity": "ReasonCard"
+    },
+    "NODE_STALL_16KB": {
+      "code": "NODE_STALL_16KB",
+      "title": "Провайдер обрывает соединение",
+      "hint": "Это известный приём блокировки. Переключаю на другой сервер",
+      "action": "Выбрать сервер",
+      "severity": "ReasonCard"
+    },
+    "DEAD_PIPE": {
+      "code": "DEAD_PIPE",
+      "title": "Данные не идут",
+      "hint": "Сервер принимает запросы, но не отдаёт ответ",
+      "action": "Сменить сервер",
+      "severity": "ReasonCard"
+    },
+    "NODE_TIMEOUT": {
+      "code": "NODE_TIMEOUT",
+      "title": "Сервер не отвечает",
+      "hint": "Пробую следующий",
+      "action": "",
+      "severity": "ReasonCard"
+    },
+    "DNS_FAIL": {
+      "code": "DNS_FAIL",
+      "title": "Не находит адрес сервера",
+      "hint": "Возможно, DNS провайдера подменён",
+      "action": "Открыть настройки DNS",
+      "severity": "ReasonCard"
+    },
+    "SUB_FETCH_FAIL": {
+      "code": "SUB_FETCH_FAIL",
+      "title": "Не удалось обновить подписку",
+      "hint": "Используется сохранённая копия",
+      "action": "Повторить",
+      "severity": "InlineNotice"
+    },
+    "SUB_EXPIRED": {
+      "code": "SUB_EXPIRED",
+      "title": "Подписка закончилась",
+      "hint": "Продлите её в кабинете",
+      "action": "Продлить / Открыть кабинет",
+      "severity": "ReasonCard"
+    },
+    "SUB_QUOTA": {
+      "code": "SUB_QUOTA",
+      "title": "Трафик исчерпан",
+      "hint": "Лимит подписки достигнут",
+      "action": "Открыть кабинет",
+      "severity": "ReasonCard"
+    },
+    "SUB_STUB": {
+      "code": "SUB_STUB",
+      "title": "Подписка не поддерживает это приложение",
+      "hint": "Провайдер вернул заглушку. Возможно, нужен HWID или другой клиент",
+      "action": "Написать в поддержку",
+      "severity": "ReasonCard"
+    },
+    "HWID_LIMIT": {
+      "code": "HWID_LIMIT",
+      "title": "Достигнут лимит устройств",
+      "hint": "Освободите слот в кабинете (данные устройства указаны ниже)",
+      "action": "Открыть кабинет",
+      "severity": "ReasonCard"
+    },
+    "CONFIG_INVALID": {
+      "code": "CONFIG_INVALID",
+      "title": "Конфигурация не принята",
+      "hint": "Подписка пришла в неожиданном формате",
+      "action": "Отправить отчёт",
+      "severity": "ReasonCard"
+    },
+    "CORE_CRASH": {
+      "code": "CORE_CRASH",
+      "title": "Ядро остановилось",
+      "hint": "Подробности в отчёте",
+      "action": "Переподключить",
+      "severity": "ReasonCard"
+    },
+    "TUN_FAIL": {
+      "code": "TUN_FAIL",
+      "title": "Не удалось создать туннель",
+      "hint": "Проверьте права и драйвер",
+      "action": "Показать детали",
+      "severity": "ReasonCard"
+    },
+    "WINTUN_MISSING": {
+      "code": "WINTUN_MISSING",
+      "title": "Не найден драйвер туннеля",
+      "hint": "Переустановите приложение",
+      "action": "Переустановить",
+      "severity": "ReasonCard"
+    },
+    "PERM_VPN_DENIED": {
+      "code": "PERM_VPN_DENIED",
+      "title": "Нет разрешения на VPN",
+      "hint": "Без него приложение не может работать",
+      "action": "Запросить снова",
+      "severity": "ReasonCard"
+    },
+    "REVOKED_BY_SYSTEM": {
+      "code": "REVOKED_BY_SYSTEM",
+      "title": "Другое приложение перехватило VPN",
+      "hint": "Android разрешает только один VPN",
+      "action": "Переподключить",
+      "severity": "ReasonCard"
+    },
+    "KILLSWITCH_ACTIVE": {
+      "code": "KILLSWITCH_ACTIVE",
+      "title": "Интернет заблокирован защитой",
+      "hint": "Ядро остановилось, kill-switch держит блок (v1.1)",
+      "action": "Переподключить / Выключить",
+      "severity": "ReasonCard"
+    },
+    "ROLLBACK_APPLIED": {
+      "code": "ROLLBACK_APPLIED",
+      "title": "Вернул прошлую настройку",
+      "hint": "Новая не заработала за 15 с",
+      "action": "Подробнее",
+      "severity": "InlineNotice"
+    }
+  }
+}
