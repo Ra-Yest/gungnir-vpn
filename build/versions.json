@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "libXray": {
+    "repo": "XTLS/libXray",
+    "version": "v26.11.9",
+    "xrayCoreVersion": "v26.11.9",
+    "apiVersion": 3,
+    "maxEnvelopeBytes": 16777216
+  },
+  "zapret": {
+    "repo": "Flowseal/zapret-discord-youtube",
+    "version": "v1.10.4",
+    "bundledInInstaller": false
+  }
+}

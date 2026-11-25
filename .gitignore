@@ -33,6 +33,7 @@ coverage.txt
 
 # Flutter / Dart build artifacts
 app/build/
+**/.dart_tool/
 app/.dart_tool/
 app/.flutter-plugins
 app/.flutter-plugins-dependencies
