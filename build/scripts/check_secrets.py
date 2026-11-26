@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import uuid
 from pathlib import Path
 
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
@@ -61,6 +62,19 @@ BINARY_EXTENSIONS: frozenset[str] = frozenset(
 )
 
 NIL_UUID = "00000000-0000-0000-0000-000000000000"
+
+# Standard public Microsoft Windows application manifest <supportedOS> GUIDs
+# (constructed from dashless hex so check_secrets.py does not self-flag on its own source).
+WINDOWS_MANIFEST_SUPPORTED_OS_GUIDS: frozenset[str] = frozenset(
+    str(uuid.UUID(compact))
+    for compact in (
+        "8e0f7a12bfb34fe8b9a548fd50a15a9a",  # Windows 10 and Windows 11
+        "1f676c7680e1423995bb83d0f6d0da78",  # Windows 8.1
+        "4a2f28e353b94441ba9cd69d4a4a6e38",  # Windows 8
+        "35138b9a5d964fbd8e2da2440225f93a",  # Windows 7
+        "e2011457154643c5a5fe008deee3d3f0",  # Windows Vista
+    )
+)
 
 SECRET_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -119,11 +133,15 @@ def is_excluded(rel_path: Path) -> bool:
     return False
 
 
-def is_masked_value(rule_name: str, match: re.Match[str]) -> bool:
-    """Return True for explicitly masked placeholders or nil UUID."""
+def is_masked_value(rule_name: str, match: re.Match[str], path: Path | None = None) -> bool:
+    """Return True for explicitly masked placeholders, nil UUID, or public Windows manifest OS GUIDs."""
     text = match.group(0)
-    if rule_name == "uuid" and text.lower() == NIL_UUID:
-        return True
+    if rule_name == "uuid":
+        lowered = text.lower()
+        if lowered == NIL_UUID:
+            return True
+        if path is not None and path.suffix.lower() == ".manifest" and lowered in WINDOWS_MANIFEST_SUPPORTED_OS_GUIDS:
+            return True
     if rule_name == "reality_param":
         val = match.group(2)
         if val.startswith(("MASKED_", "REDACTED", "***")):
@@ -144,7 +162,7 @@ def scan_file(path: Path, display_path: str) -> list[str]:
     for line_no, line in enumerate(content.splitlines(), start=1):
         for rule_name, pattern in SECRET_RULES:
             for match in pattern.finditer(line):
-                if is_masked_value(rule_name, match):
+                if is_masked_value(rule_name, match, path):
                     continue
                 findings.append(f"{display_path}:{line_no}: [{rule_name}] potential secret leak")
     return findings
