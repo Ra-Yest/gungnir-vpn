@@ -12,6 +12,7 @@ import (
 type FakeAdapter struct {
 	mu           sync.Mutex
 	state        XrayState
+	pings        pingGuard
 	nextPort     int
 	lastRunCfg   string
 	lastRunEnv   map[string]string
@@ -135,23 +136,38 @@ func (f *FakeAdapter) CountGeoData(geoDir string, name string) (GeoDataCount, er
 
 // PingBatch enforces lifecycle-lock and returns deterministic results (or calls PingBatchFn).
 func (f *FakeAdapter) PingBatch(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	f.mu.Lock()
 	f.record("pingBatch")
-	if f.state == StateRunning {
+	if f.state == StateRunning || f.pings.pending > 0 {
 		f.mu.Unlock()
 		return nil, ErrXrayRunning
 	}
+	if err := validatePingBatchRequest(req); err != nil {
+		f.mu.Unlock()
+		return nil, err
+	}
+	f.pings.enter()
 	fn := f.PingBatchFn
 	f.mu.Unlock()
 
-	if len(req.Configs) == 0 || len(req.Configs) > MaxPingBatchConfigs {
-		return nil, fmt.Errorf("%w: configs count must be between 1 and %d", ErrInvalidInput, MaxPingBatchConfigs)
-	}
+	defer func() {
+		f.mu.Lock()
+		f.pings.leave()
+		f.mu.Unlock()
+	}()
+
 	if fn != nil {
 		return fn(ctx, req)
 	}
 	out := make([]PingResult, len(req.Configs))
 	for i := range req.Configs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		out[i] = PingResult{
 			Success: true,
 			DelayMs: int64(25 + i*10),
@@ -191,8 +207,8 @@ func (f *FakeAdapter) RunXray(ctx context.Context, configJSON string, env map[st
 	defer f.mu.Unlock()
 	f.record("runXray")
 
-	if f.state == StateRunning {
-		return ErrXrayAlreadyRunning
+	if err := f.pings.waitAndClaimRun(ctx, &f.mu, &f.state); err != nil {
+		return err
 	}
 	if f.RunXrayErr != nil {
 		return f.RunXrayErr

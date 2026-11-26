@@ -114,8 +114,75 @@ type Adapter interface {
 type NativeAdapter struct {
 	mu          sync.Mutex
 	state       XrayState
+	pings       pingGuard
 	activeEnv   map[string]string
 	pingHandler func(ctx context.Context, req PingBatchRequest) ([]PingResult, error)
+}
+
+type pingGuard struct {
+	inFlight int
+	pending  int
+	doneCh   chan struct{}
+}
+
+func (g *pingGuard) enter() {
+	if g.inFlight == 0 {
+		g.doneCh = make(chan struct{})
+	}
+	g.inFlight++
+}
+
+func (g *pingGuard) leave() {
+	g.inFlight--
+	if g.inFlight == 0 && g.doneCh != nil {
+		close(g.doneCh)
+		g.doneCh = nil
+	}
+}
+
+func (g *pingGuard) waitAndClaimRun(ctx context.Context, mu *sync.Mutex, state *XrayState) error {
+	if *state == StateRunning {
+		return ErrXrayAlreadyRunning
+	}
+	g.pending++
+	defer func() { g.pending-- }()
+
+	for g.inFlight > 0 {
+		ch := g.doneCh
+		mu.Unlock()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			mu.Lock()
+			return ctx.Err()
+		}
+		mu.Lock()
+		if *state == StateRunning {
+			return ErrXrayAlreadyRunning
+		}
+	}
+	return nil
+}
+
+func validatePingBatchRequest(req PingBatchRequest) error {
+	if len(req.Configs) == 0 || len(req.Configs) > MaxPingBatchConfigs {
+		return fmt.Errorf("%w: configs count must be between 1 and %d", ErrInvalidInput, MaxPingBatchConfigs)
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		return fmt.Errorf("%w: probe url is required", ErrInvalidInput)
+	}
+	if req.Timeout <= 0 {
+		return fmt.Errorf("%w: timeout must be positive", ErrInvalidInput)
+	}
+	for i, cfg := range req.Configs {
+		if len(cfg) > MaxEnvelopeBytes {
+			return ErrEnvelopeTooLarge
+		}
+		if !json.Valid([]byte(cfg)) {
+			return fmt.Errorf("%w: invalid JSON in config[%d]", ErrInvalidInput, i)
+		}
+	}
+	return nil
 }
 
 // NewNativeAdapter constructs a NativeAdapter in the stopped state.
@@ -571,31 +638,28 @@ func (a *NativeAdapter) CountGeoData(geoDir string, name string) (GeoDataCount, 
 
 // PingBatch probes up to 5 probeConfig JSON payloads. Rejected while runXray is active.
 func (a *NativeAdapter) PingBatch(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	a.mu.Lock()
-	if a.state == StateRunning {
+	if a.state == StateRunning || a.pings.pending > 0 {
 		a.mu.Unlock()
 		return nil, ErrXrayRunning
 	}
+	if err := validatePingBatchRequest(req); err != nil {
+		a.mu.Unlock()
+		return nil, err
+	}
+	a.pings.enter()
 	handler := a.pingHandler
 	a.mu.Unlock()
 
-	if len(req.Configs) == 0 || len(req.Configs) > MaxPingBatchConfigs {
-		return nil, fmt.Errorf("%w: configs count must be between 1 and %d", ErrInvalidInput, MaxPingBatchConfigs)
-	}
-	if strings.TrimSpace(req.URL) == "" {
-		return nil, fmt.Errorf("%w: probe url is required", ErrInvalidInput)
-	}
-	if req.Timeout <= 0 {
-		return nil, fmt.Errorf("%w: timeout must be positive", ErrInvalidInput)
-	}
-	for i, cfg := range req.Configs {
-		if len(cfg) > MaxEnvelopeBytes {
-			return nil, ErrEnvelopeTooLarge
-		}
-		if !json.Valid([]byte(cfg)) {
-			return nil, fmt.Errorf("%w: invalid JSON in config[%d]", ErrInvalidInput, i)
-		}
-	}
+	defer func() {
+		a.mu.Lock()
+		a.pings.leave()
+		a.mu.Unlock()
+	}()
 
 	if handler != nil {
 		return handler(ctx, req)
@@ -642,8 +706,8 @@ func (a *NativeAdapter) RunXray(ctx context.Context, configJSON string, env map[
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if a.state == StateRunning {
-		return ErrXrayAlreadyRunning
+	if err := a.pings.waitAndClaimRun(ctx, &a.mu, &a.state); err != nil {
+		return err
 	}
 	a.state = StateRunning
 	if len(env) > 0 {

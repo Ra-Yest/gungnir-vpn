@@ -460,3 +460,197 @@ func TestConcurrencyRaceSafety(t *testing.T) {
 		_ = adapter.StopXray()
 	}
 }
+
+func TestFakeAdapterPingBatchValidationParity(t *testing.T) {
+	fake := NewFakeAdapter()
+	validCfg := `{"outbounds":[{"tag":"proxy","protocol":"freedom"}]}`
+	ctx := context.Background()
+
+	cancelledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := fake.PingBatch(cancelledCtx, PingBatchRequest{
+		Configs: []string{validCfg},
+		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: time.Second,
+	}); !errors.Is(err, context.Canceled) {
+		t.Errorf("expected context.Canceled, got %v", err)
+	}
+
+	if _, err := fake.PingBatch(ctx, PingBatchRequest{
+		Configs: []string{validCfg},
+		URL:     "   ",
+		Timeout: time.Second,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("expected ErrInvalidInput for empty URL, got %v", err)
+	}
+
+	if _, err := fake.PingBatch(ctx, PingBatchRequest{
+		Configs: []string{validCfg},
+		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: 0,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("expected ErrInvalidInput for non-positive Timeout, got %v", err)
+	}
+
+	if _, err := fake.PingBatch(ctx, PingBatchRequest{
+		Configs: []string{"{bad-json"},
+		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: time.Second,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("expected ErrInvalidInput for invalid JSON config, got %v", err)
+	}
+
+	oversized := strings.Repeat(" ", MaxEnvelopeBytes+1)
+	if _, err := fake.PingBatch(ctx, PingBatchRequest{
+		Configs: []string{oversized},
+		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: time.Second,
+	}); !errors.Is(err, ErrEnvelopeTooLarge) {
+		t.Errorf("expected ErrEnvelopeTooLarge, got %v", err)
+	}
+}
+
+func TestRunXrayCannotEnterRunningWhilePingBatchInFlight(t *testing.T) {
+	validCfg := `{"outbounds":[{"tag":"proxy","protocol":"freedom"}]}`
+	pingReq := PingBatchRequest{
+		Configs: []string{validCfg},
+		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: time.Second,
+	}
+
+	runGateTest := func(t *testing.T, name string, setup func(onEnter func(context.Context)) Adapter) {
+		t.Helper()
+		t.Run(name+"_gate", func(t *testing.T) {
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			var once sync.Once
+			adapter := setup(func(ctx context.Context) {
+				once.Do(func() { close(entered) })
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+			})
+
+			pingErrCh := make(chan error, 1)
+			go func() {
+				_, err := adapter.PingBatch(context.Background(), pingReq)
+				pingErrCh <- err
+			}()
+
+			<-entered
+
+			// While PingBatch is in-flight, RunXray with a short deadline must NOT enter StateRunning.
+			shortCtx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+			defer cancel()
+			if err := adapter.RunXray(shortCtx, validCfg, nil); !errors.Is(err, context.DeadlineExceeded) {
+				close(release)
+				t.Fatalf("expected RunXray to wait and hit context.DeadlineExceeded while PingBatch in-flight, got %v", err)
+			}
+			if got := adapter.GetXrayState(); got != StateStopped {
+				close(release)
+				t.Fatalf("state transitioned to %s while PingBatch was in-flight", got)
+			}
+
+			// A RunXray waiting on background ctx must wait until PingBatch finishes, then transition.
+			runErrCh := make(chan error, 1)
+			go func() {
+				runErrCh <- adapter.RunXray(context.Background(), validCfg, nil)
+			}()
+			time.Sleep(20 * time.Millisecond)
+			if got := adapter.GetXrayState(); got != StateStopped {
+				close(release)
+				t.Fatalf("state became %s before PingBatch completed", got)
+			}
+
+			close(release)
+			if err := <-pingErrCh; err != nil {
+				t.Fatalf("PingBatch failed: %v", err)
+			}
+			if err := <-runErrCh; err != nil {
+				t.Fatalf("RunXray after PingBatch failed: %v", err)
+			}
+			if got := adapter.GetXrayState(); got != StateRunning {
+				t.Fatalf("expected StateRunning after RunXray completed, got %s", got)
+			}
+			_ = adapter.StopXray()
+		})
+	}
+
+	runGateTest(t, "native", func(onEnter func(context.Context)) Adapter {
+		n := NewNativeAdapter()
+		n.pingHandler = func(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+			onEnter(ctx)
+			return []PingResult{{Success: true, DelayMs: 10}}, nil
+		}
+		return n
+	})
+	runGateTest(t, "fake", func(onEnter func(context.Context)) Adapter {
+		f := NewFakeAdapter()
+		f.PingBatchFn = func(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+			onEnter(ctx)
+			return []PingResult{{Success: true, DelayMs: 10}}, nil
+		}
+		return f
+	})
+
+	// Stress race check: verify PingBatch never observes StateRunning while executing.
+	for _, tc := range []struct {
+		name  string
+		build func(onStep func()) Adapter
+	}{
+		{
+			name: "native_stress",
+			build: func(onStep func()) Adapter {
+				n := NewNativeAdapter()
+				n.pingHandler = func(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+					onStep()
+					time.Sleep(2 * time.Millisecond)
+					onStep()
+					return []PingResult{{Success: true, DelayMs: 15}}, nil
+				}
+				return n
+			},
+		},
+		{
+			name: "fake_stress",
+			build: func(onStep func()) Adapter {
+				f := NewFakeAdapter()
+				f.PingBatchFn = func(ctx context.Context, req PingBatchRequest) ([]PingResult, error) {
+					onStep()
+					time.Sleep(2 * time.Millisecond)
+					onStep()
+					return []PingResult{{Success: true, DelayMs: 15}}, nil
+				}
+				return f
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var adapter Adapter
+			adapter = tc.build(func() {
+				if adapter.GetXrayState() == StateRunning {
+					t.Errorf("RunXray entered StateRunning concurrently with in-flight PingBatch")
+				}
+			})
+
+			var wg sync.WaitGroup
+			for i := 0; i < 6; i++ {
+				wg.Add(1)
+				go func(id int) {
+					defer wg.Done()
+					for j := 0; j < 20; j++ {
+						if (id+j)%2 == 0 {
+							_, _ = adapter.PingBatch(context.Background(), pingReq)
+						} else {
+							_ = adapter.RunXray(context.Background(), validCfg, nil)
+							_ = adapter.StopXray()
+						}
+					}
+				}(i)
+			}
+			wg.Wait()
+			_ = adapter.StopXray()
+		})
+	}
+}

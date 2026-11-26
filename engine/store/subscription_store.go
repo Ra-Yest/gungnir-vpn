@@ -180,17 +180,45 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 		return fmt.Errorf("%w: nil parsed subscription", ErrInvalidStoreArgument)
 	}
 
-	m := mergeStoredFromParsed(sub, parsed)
-	appListBytes, err := json.Marshal(nonNilSlice(m.ProviderAppList))
-	if err != nil {
-		return fmt.Errorf("store: marshal provider_app_list: %w", err)
-	}
-
 	tx, err := ss.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin SaveSubscription tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if isAssessmentOnlyResponse(parsed) {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO subscriptions (
+				id, title, url_secret_ref, x_hwid, hwid_active, hwid_limit,
+				hwid_max_devices_reached, hwid_not_supported, last_http_status
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET
+				hwid_active = excluded.hwid_active,
+				hwid_limit = excluded.hwid_limit,
+				hwid_max_devices_reached = excluded.hwid_max_devices_reached,
+				hwid_not_supported = excluded.hwid_not_supported,
+				last_http_status = excluded.last_http_status
+		`,
+			sub.ID, sub.Title, sub.URLSecretRef, sub.XHWID,
+			boolToInt(parsed.HTTPAssessment.HwidActive),
+			parsed.HTTPAssessment.HwidLimit,
+			boolToInt(parsed.HTTPAssessment.HwidMaxDevicesReached),
+			boolToInt(parsed.HTTPAssessment.HwidNotSupported),
+			parsed.HTTPAssessment.StatusCode,
+		); err != nil {
+			return fmt.Errorf("store: update HTTPAssessment for %q: %w", sub.ID, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("store: commit SaveSubscription assessment tx: %w", err)
+		}
+		return nil
+	}
+
+	m := mergeStoredFromParsed(sub, parsed)
+	appListBytes, err := json.Marshal(nonNilSlice(m.ProviderAppList))
+	if err != nil {
+		return fmt.Errorf("store: marshal provider_app_list: %w", err)
+	}
 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO subscriptions (
@@ -564,6 +592,14 @@ func (ss *SubscriptionStore) loadGeoCache(ctx context.Context, entryID string) (
 		return nil, err
 	}
 	return &g, nil
+}
+
+func isAssessmentOnlyResponse(parsed *subscription.ParsedSubscription) bool {
+	a := parsed.HTTPAssessment
+	if a.StatusCode != 0 && (a.StatusCode < 200 || a.StatusCode >= 300) {
+		return true
+	}
+	return a.IsAttention && len(parsed.Entries) == 0
 }
 
 func mergeStoredFromParsed(sub StoredSubscription, parsed *subscription.ParsedSubscription) StoredSubscription {

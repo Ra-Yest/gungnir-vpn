@@ -66,10 +66,13 @@ func BuildHWIDHeaders(hwid, deviceOS, verOS, deviceModel string) (http.Header, e
 func AssessHTTPResponse(statusCode int, headers http.Header, _ []byte) HwidHeaderAssessment {
 	a := HwidHeaderAssessment{StatusCode: statusCode}
 	if headers != nil {
-		a.HwidActive = parseHeaderBool(headers.Get("x-hwid-active"))
-		a.HwidMaxDevicesReached = parseHeaderBool(headers.Get("x-hwid-max-devices-reached"))
-		a.HwidNotSupported = parseHeaderBool(headers.Get("x-hwid-not-supported"))
-		if limStr := strings.TrimSpace(headers.Get("x-hwid-limit")); limStr != "" {
+		lowerHeaders := make(map[string]string, len(headers))
+		overlayHTTPHeaders(headers, lowerHeaders)
+
+		a.HwidActive = parseHeaderBool(lowerHeaders["x-hwid-active"])
+		a.HwidMaxDevicesReached = parseHeaderBool(lowerHeaders["x-hwid-max-devices-reached"])
+		a.HwidNotSupported = parseHeaderBool(lowerHeaders["x-hwid-not-supported"])
+		if limStr := strings.TrimSpace(lowerHeaders["x-hwid-limit"]); limStr != "" {
 			if lim, err := strconv.ParseUint(limStr, 10, 32); err == nil {
 				a.HwidLimit = uint32(lim)
 			}
@@ -78,13 +81,17 @@ func AssessHTTPResponse(statusCode int, headers http.Header, _ []byte) HwidHeade
 
 	if statusCode == http.StatusNotFound {
 		switch {
-		case a.HwidMaxDevicesReached, a.HwidActive:
+		case a.HwidMaxDevicesReached:
 			a.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
 			a.ReasonCode = enginev1.ReasonCode_REASON_CODE_HWID_LIMIT
 			a.IsAttention = true
 		case a.HwidNotSupported:
 			a.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
 			a.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_STUB
+			a.IsAttention = true
+		case a.HwidActive:
+			a.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
+			a.ReasonCode = enginev1.ReasonCode_REASON_CODE_HWID_LIMIT
 			a.IsAttention = true
 		default:
 			a.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL

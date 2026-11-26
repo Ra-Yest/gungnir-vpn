@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/quick"
+	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/libxray"
@@ -392,6 +393,7 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 	if _, err := fake.PingBatch(context.Background(), libxray.PingBatchRequest{
 		Configs: []string{string(targetedProbe.JSON)},
 		URL:     "https://www.gstatic.com/generate_204",
+		Timeout: 5 * time.Second,
 	}); err != nil {
 		t.Fatalf("libxray.PingBatch rejected probeConfig: %v", err)
 	}
