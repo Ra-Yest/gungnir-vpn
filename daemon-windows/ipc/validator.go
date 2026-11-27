@@ -1,0 +1,340 @@
+//go:build windows
+
+package ipc
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"unicode"
+
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+)
+
+var (
+	strategyIDRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+	// DefaultAllowedZapretStrategies enumerates canonical Flowseal manifest strategy IDs.
+	// Downstream T-15 can update the active manifest set via Validator.SetAllowedStrategies.
+	DefaultAllowedZapretStrategies = []string{
+		"general",
+		"general-alt",
+		"general-alt2",
+		"general-alt3",
+		"general-alt4",
+		"general-alt5",
+		"general-alt6",
+		"general-fake-tls-auto",
+		"general-mgts",
+		"general-simple-fake",
+	}
+)
+
+// Validator enforces zero-trust validation on every incoming Protobuf request from
+// the unprivileged UI per TDD v3.5 ADR-005 and C-IPC-WIRE [WIRE-5].
+type Validator struct {
+	mu                sync.RWMutex
+	allowedStrategies map[string]struct{}
+}
+
+// NewValidator creates a zero-trust Validator seeded with allowedStrategies
+// (or DefaultAllowedZapretStrategies if nil/empty).
+func NewValidator(allowedStrategies []string) *Validator {
+	v := &Validator{}
+	if len(allowedStrategies) == 0 {
+		allowedStrategies = DefaultAllowedZapretStrategies
+	}
+	v.SetAllowedStrategies(allowedStrategies)
+	return v
+}
+
+// SetAllowedStrategies replaces the active Flowseal manifest strategy ID allowlist.
+func (v *Validator) SetAllowedStrategies(ids []string) {
+	next := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if trimmed != "" && strategyIDRegex.MatchString(trimmed) {
+			next[trimmed] = struct{}{}
+		}
+	}
+	v.mu.Lock()
+	v.allowedStrategies = next
+	v.mu.Unlock()
+}
+
+// ValidateEnvelope validates an incoming EngineEnvelope. If invalid, it returns a
+// ready-to-send error EngineEnvelope with ERROR_CODE_INVALID_ARGUMENT and the
+// caller's exact request_id preserved. Returns nil when valid.
+func (v *Validator) ValidateEnvelope(env *enginev1.EngineEnvelope) *enginev1.EngineEnvelope {
+	if env == nil {
+		return invalidArgEnvelope("", "nil envelope")
+	}
+	reqID := env.GetRequestId()
+	req := env.GetRequest()
+	if req == nil {
+		return invalidArgEnvelope(reqID, "missing request body")
+	}
+	if err := v.ValidateRequest(req); err != nil {
+		return invalidArgEnvelope(reqID, err.Error())
+	}
+	return nil
+}
+
+// ValidateRequest validates the typed EngineRequest payload against zero-trust rules.
+func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
+	if req == nil {
+		return errors.New("nil request")
+	}
+
+	switch m := req.Method.(type) {
+	case nil:
+		return errors.New("missing or unknown request method")
+	case *enginev1.EngineRequest_SetZapretConfig:
+		return v.validateSetZapretConfig(m.SetZapretConfig)
+	case *enginev1.EngineRequest_WriteZapretUserList:
+		return validateZapretUserList(m.WriteZapretUserList)
+	case *enginev1.EngineRequest_SetSettings:
+		return validateSettings(m.SetSettings)
+	case *enginev1.EngineRequest_AddSubscription:
+		return validateAddSubscription(m.AddSubscription)
+	case *enginev1.EngineRequest_Connect:
+		return validateConnect(m.Connect)
+	case *enginev1.EngineRequest_SelectServer:
+		return validateIdentifier("entry_id", m.SelectServer.GetEntryId(), true)
+	case *enginev1.EngineRequest_ToggleFavorite:
+		return validateIdentifier("entry_id", m.ToggleFavorite.GetEntryId(), true)
+	case *enginev1.EngineRequest_DeleteSubscription:
+		return validateIdentifier("subscription_id", m.DeleteSubscription.GetSubscriptionId(), true)
+	case *enginev1.EngineRequest_RefreshSubscription:
+		return validateIdentifier("subscription_id", m.RefreshSubscription.GetSubscriptionId(), false)
+	case *enginev1.EngineRequest_ResetHwid:
+		return validateIdentifier("subscription_id", m.ResetHwid.GetSubscriptionId(), false)
+	case *enginev1.EngineRequest_TestRoute:
+		return validateTestRoute(m.TestRoute)
+	case *enginev1.EngineRequest_PingServers:
+		for _, id := range m.PingServers.GetEntryIds() {
+			if err := validateIdentifier("entry_ids", id, true); err != nil {
+				return err
+			}
+		}
+	case *enginev1.EngineRequest_CancelPing:
+		return validateIdentifier("operation_id", m.CancelPing.GetOperationId(), false)
+	case *enginev1.EngineRequest_CancelStepOperation:
+		return validateIdentifier("operation_id", m.CancelStepOperation.GetOperationId(), false)
+	}
+	return nil
+}
+
+func (v *Validator) validateSetZapretConfig(req *enginev1.SetZapretConfigRequest) error {
+	if req == nil {
+		return errors.New("set_zapret_config request is required")
+	}
+	id := strings.TrimSpace(req.GetStrategyId())
+	if id == "" {
+		return errors.New("zapret.strategy_id is required")
+	}
+	if hasControlChars(id) || containsRawCLIFlags(id) || containsPathTraversal(id) {
+		return fmt.Errorf("zapret.strategy_id %q rejected by zero-trust validator", id)
+	}
+	if !strategyIDRegex.MatchString(id) {
+		return fmt.Errorf("zapret.strategy_id %q has invalid format", id)
+	}
+	v.mu.RLock()
+	_, allowed := v.allowedStrategies[id]
+	v.mu.RUnlock()
+	if !allowed {
+		return fmt.Errorf("zapret.strategy_id %q is not in Flowseal manifest", id)
+	}
+	return nil
+}
+
+func validateZapretUserList(req *enginev1.WriteZapretUserListRequest) error {
+	if req == nil {
+		return errors.New("write_zapret_user_list request is required")
+	}
+	for i, line := range req.GetLines() {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if hasControlChars(trimmed) || containsRawCLIFlags(trimmed) || containsShellMeta(trimmed) {
+			return fmt.Errorf("zapret user list line %d rejected: invalid characters or CLI flags", i+1)
+		}
+		if err := validateDomainOrCIDRToken(trimmed); err != nil {
+			return fmt.Errorf("zapret user list line %d rejected: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func validateSettings(req *enginev1.SetSettingsRequest) error {
+	if req == nil || req.GetSettings() == nil {
+		return errors.New("settings payload is required")
+	}
+	s := req.GetSettings()
+	if mtu := s.GetMtu(); mtu != 0 && (mtu < 576 || mtu > 9000) {
+		return fmt.Errorf("settings.mtu %d out of range [576, 9000]", mtu)
+	}
+	if dns := strings.TrimSpace(s.GetBootstrapDns()); dns != "" {
+		if hasControlChars(dns) || containsRawCLIFlags(dns) || containsShellMeta(dns) {
+			return errors.New("settings.bootstrap_dns rejected by zero-trust validator")
+		}
+		if _, err := netip.ParseAddr(dns); err != nil {
+			u, uErr := url.Parse(dns)
+			if uErr != nil || (u.Scheme != "https" && u.Scheme != "tls") || u.Host == "" {
+				return fmt.Errorf("settings.bootstrap_dns %q must be an IP or https/tls URL", dns)
+			}
+		}
+	}
+	if rules := s.GetRules(); rules != nil {
+		for i, app := range rules.GetAppRules() {
+			trimmed := strings.TrimSpace(app)
+			if trimmed == "" {
+				return fmt.Errorf("settings.rules.app_rules[%d] is empty", i)
+			}
+			if hasControlChars(trimmed) || containsRawCLIFlags(trimmed) || containsPathTraversal(trimmed) || containsShellMeta(trimmed) {
+				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator", i, trimmed)
+			}
+		}
+		for i, dr := range rules.GetDomainRules() {
+			pattern := strings.TrimSpace(dr.GetPattern())
+			if pattern == "" {
+				return fmt.Errorf("settings.rules.domain_rules[%d] pattern is empty", i)
+			}
+			if hasControlChars(pattern) || containsRawCLIFlags(pattern) || containsShellMeta(pattern) {
+				return fmt.Errorf("settings.rules.domain_rules[%d] %q rejected by zero-trust validator", i, pattern)
+			}
+			if err := validateDomainOrCIDRToken(pattern); err != nil {
+				return fmt.Errorf("settings.rules.domain_rules[%d] %q rejected: %w", i, pattern, err)
+			}
+		}
+	}
+	return nil
+}
+
+func validateAddSubscription(req *enginev1.AddSubscriptionRequest) error {
+	if req == nil {
+		return errors.New("add_subscription request is required")
+	}
+	rawURL := strings.TrimSpace(req.GetUrl())
+	if rawURL == "" {
+		return errors.New("subscription url is required")
+	}
+	if hasControlChars(rawURL) || strings.ContainsAny(rawURL, " \t") {
+		return errors.New("subscription url contains invalid characters")
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return errors.New("subscription url must be a valid http/https URL")
+	}
+	return nil
+}
+
+func validateConnect(req *enginev1.ConnectRequest) error {
+	if req == nil {
+		return nil
+	}
+	if err := validateIdentifier("entry_id", req.GetEntryId(), false); err != nil {
+		return err
+	}
+	return validateIdentifier("target_tag", req.GetTargetTag(), false)
+}
+
+func validateTestRoute(req *enginev1.TestRouteRequest) error {
+	if req == nil {
+		return errors.New("test_route request is required")
+	}
+	if proc := strings.TrimSpace(req.GetProcessName()); proc != "" {
+		if hasControlChars(proc) || containsRawCLIFlags(proc) || containsPathTraversal(proc) || containsShellMeta(proc) {
+			return errors.New("test_route.process_name rejected by zero-trust validator")
+		}
+	}
+	if dom := strings.TrimSpace(req.GetDomain()); dom != "" {
+		if hasControlChars(dom) || containsRawCLIFlags(dom) || containsPathTraversal(dom) || containsShellMeta(dom) {
+			return errors.New("test_route.domain rejected by zero-trust validator")
+		}
+	}
+	if ipStr := strings.TrimSpace(req.GetIp()); ipStr != "" {
+		if _, err := netip.ParseAddr(ipStr); err != nil {
+			return fmt.Errorf("test_route.ip %q is not a valid IP address", ipStr)
+		}
+	}
+	return nil
+}
+
+func validateIdentifier(field, value string, required bool) error {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		if required {
+			return fmt.Errorf("%s is required", field)
+		}
+		return nil
+	}
+	if hasControlChars(trimmed) || containsPathTraversal(trimmed) || containsRawCLIFlags(trimmed) {
+		return fmt.Errorf("%s rejected by zero-trust validator", field)
+	}
+	return nil
+}
+
+// validateDomainOrCIDRToken rejects '..' and '\' unconditionally and allows '/'
+// ONLY when the token parses as a valid IPv4/IPv6 CIDR via netip.ParsePrefix.
+func validateDomainOrCIDRToken(token string) error {
+	if strings.Contains(token, "..") || strings.ContainsRune(token, '\\') {
+		return errors.New("path traversal sequence forbidden")
+	}
+	if strings.ContainsAny(token, " \t") {
+		return errors.New("whitespace forbidden in domain/CIDR entry")
+	}
+	if strings.ContainsRune(token, '/') {
+		if _, err := netip.ParsePrefix(token); err != nil {
+			return errors.New("slash is only allowed in valid IPv4/IPv6 CIDR notation")
+		}
+	}
+	return nil
+}
+
+func containsPathTraversal(s string) bool {
+	return strings.Contains(s, "..") || strings.ContainsAny(s, `/\`)
+}
+
+func containsRawCLIFlags(s string) bool {
+	if strings.HasPrefix(s, "-") || strings.Contains(s, "--") {
+		return true
+	}
+	if strings.Contains(s, " -") || strings.Contains(s, "\t-") {
+		return true
+	}
+	return false
+}
+
+func containsShellMeta(s string) bool {
+	return strings.ContainsAny(s, "|&;<>`$\"'")
+}
+
+func hasControlChars(s string) bool {
+	for _, r := range s {
+		if r == 0 || unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func invalidArgEnvelope(requestID, message string) *enginev1.EngineEnvelope {
+	return &enginev1.EngineEnvelope{
+		RequestId: requestID,
+		Body: &enginev1.EngineEnvelope_Response{
+			Response: &enginev1.EngineResponse{
+				Result: &enginev1.EngineResponse_Error{
+					Error: &enginev1.RpcError{
+						Code:    enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
+						Message: message,
+					},
+				},
+			},
+		},
+	}
+}
