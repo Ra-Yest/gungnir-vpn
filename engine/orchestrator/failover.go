@@ -425,19 +425,13 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 		if sig.EntryID != "" && st.activeEntryID != "" && sig.EntryID != st.activeEntryID {
 			return
 		}
-		stopTimer(&st.phase2Timer, &st.phase2C)
-		stopTimer(&st.rollbackTimer, &st.rollbackC)
-		stopTimer(&st.offlineTimer, &st.offlineC)
-		stopTimer(&st.failoverTimer, &st.failoverC)
-		stopTimer(&st.driftTimer, &st.driftC)
-		cancelFn(&st.opCancel)
-		cancelFn(&st.phase2Cancel)
-
 		detail := sig.Detail
 		if detail == "" {
 			detail = "watchdog confirmed network down"
 		}
 		if _, err := a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, detail); err == nil {
+			stopTransientTimersAndWorkers(st)
+			st.generation++
 			st.watchdogActive = false
 			if a.cfg.watchdog != nil {
 				a.cfg.watchdog.OnTunnelStopped()
@@ -801,6 +795,12 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 	cancelFn(&st.opCancel)
 	opCtx, cancel := context.WithCancel(a.ctx)
 	st.opCancel = cancel
+	st.coreExited = nil
+	st.activePatch = nil
+	st.watchdogActive = false
+	if a.cfg.watchdog != nil {
+		a.cfg.watchdog.OnTunnelStopped()
+	}
 	settings := cloneSettings(st.settings)
 	mode := st.mode
 	transport := st.network.Transport
@@ -866,7 +866,6 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 				cur.overrideActive = true
 			}
 			if a.cfg.watchdog != nil {
-				a.cfg.watchdog.OnTunnelStopped()
 				if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
 					EntryID:     cur.activeEntryID,
 					OutboundTag: nextNode,
@@ -1041,6 +1040,10 @@ func serverTransportPriority(srv store.StoredServer, transport enginev1.NetworkT
 }
 
 func (a *Actor) armDriftTimer(st *actorState) {
+	if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline || st.state == StateSuspended || st.state == StateAttention || st.state == StateFault {
+		stopTimer(&st.driftTimer, &st.driftC)
+		return
+	}
 	if !st.overrideActive && !st.quarantine.HasActivePrefix("node:", a.cfg.now()) && !st.quarantine.HasActivePrefix("entry:", a.cfg.now()) {
 		stopTimer(&st.driftTimer, &st.driftC)
 		return

@@ -534,7 +534,11 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		if outcome.CountryCode != "" {
 			st.exitCountryCode = outcome.CountryCode
 		}
-		if _, err := a.transition(st, EventPhase2Passed, GuardContext{}, st.reason, "phase 2 verified"); err != nil {
+		nextReason := enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		if st.reason == enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED {
+			nextReason = enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED
+		}
+		if _, err := a.transition(st, EventPhase2Passed, GuardContext{}, nextReason, "phase 2 verified"); err != nil {
 			return
 		}
 		a.armDriftTimer(st)
@@ -796,14 +800,33 @@ func (a *Actor) ReportChannelDegraded(ctx context.Context, reason enginev1.Reaso
 	return err
 }
 
+func stopTransientTimersAndWorkers(st *actorState) {
+	stopTimer(&st.phase2Timer, &st.phase2C)
+	stopTimer(&st.rollbackTimer, &st.rollbackC)
+	stopTimer(&st.offlineTimer, &st.offlineC)
+	stopTimer(&st.failoverTimer, &st.failoverC)
+	stopTimer(&st.driftTimer, &st.driftC)
+	cancelFn(&st.opCancel)
+	cancelFn(&st.phase2Cancel)
+	st.fromApplying = false
+	st.fromNetSwap = false
+}
+
 // ReportNetworkLost immediately applies TR-16 (e.g. from netwatch 3s-debounced EventOffline).
 func (a *Actor) ReportNetworkLost(ctx context.Context) error {
 	err, callErr := callActor(a, ctx, func(st *actorState) error {
 		stopTimer(&st.offlineTimer, &st.offlineC)
+		if st.state == StateOffline || st.state == StateAttention || st.state == StateFault {
+			return nil
+		}
 		_, err := a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, "network lost for >= 3s")
-		if err == nil && a.cfg.watchdog != nil {
+		if err == nil {
+			stopTransientTimersAndWorkers(st)
+			st.generation++
 			st.watchdogActive = false
-			a.cfg.watchdog.OnTunnelStopped()
+			if a.cfg.watchdog != nil {
+				a.cfg.watchdog.OnTunnelStopped()
+			}
 		}
 		return err
 	})
@@ -816,7 +839,7 @@ func (a *Actor) ReportNetworkLost(ctx context.Context) error {
 // NotifyRawNetworkDown starts the 3s offline debounce timer inside the actor.
 func (a *Actor) NotifyRawNetworkDown(ctx context.Context) error {
 	return a.do(ctx, func(st *actorState) {
-		if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline {
+		if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline || st.state == StateAttention || st.state == StateFault {
 			return
 		}
 		if st.offlineTimer == nil {
@@ -826,10 +849,14 @@ func (a *Actor) NotifyRawNetworkDown(ctx context.Context) error {
 }
 
 func (a *Actor) handleOfflineTimeout(st *actorState) {
-	if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline {
+	if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline || st.state == StateAttention || st.state == StateFault {
 		return
 	}
-	_, _ = a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, "offline 3s debounce elapsed")
+	if _, err := a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, "offline 3s debounce elapsed"); err != nil {
+		return
+	}
+	stopTransientTimersAndWorkers(st)
+	st.generation++
 	st.watchdogActive = false
 	if a.cfg.watchdog != nil {
 		a.cfg.watchdog.OnTunnelStopped()
@@ -839,11 +866,18 @@ func (a *Actor) handleOfflineTimeout(st *actorState) {
 // ReportOsSuspend transitions active/non-idle states into Suspended (TR-17).
 func (a *Actor) ReportOsSuspend(ctx context.Context) error {
 	err, callErr := callActor(a, ctx, func(st *actorState) error {
-		st.watchdogActive = false
-		if a.cfg.watchdog != nil {
-			a.cfg.watchdog.OnTunnelStopped()
+		if st.state == StateAttention || st.state == StateFault {
+			return nil
 		}
 		_, err := a.transition(st, EventOsSuspend, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "OS suspended")
+		if err == nil {
+			stopTransientTimersAndWorkers(st)
+			st.generation++
+			st.watchdogActive = false
+			if a.cfg.watchdog != nil {
+				a.cfg.watchdog.OnTunnelStopped()
+			}
+		}
 		return err
 	})
 	if callErr != nil {
@@ -885,6 +919,9 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 		if st.state == StateIdle || st.state == StateStopping || st.state == StateAttention || st.state == StateFault {
 			return netSwapAction{}
 		}
+
+		stopTransientTimersAndWorkers(st)
+		st.consecutiveStartFailures = 0
 
 		balancerTag := st.pinnedBalancerTag
 		if balancerTag == "" {
