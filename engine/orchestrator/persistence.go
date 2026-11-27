@@ -306,6 +306,36 @@ func updateServerLatency(ctx context.Context, st *store.Store, entryID string, l
 	return err
 }
 
+func updateServerQuarantine(ctx context.Context, st *store.Store, entryID string, untilUnix int64) error {
+	if st == nil || entryID == "" {
+		return nil
+	}
+	_, err := st.DB().ExecContext(ctx, `
+		UPDATE servers SET quarantine_until_unix = ? WHERE entry_id = ?
+	`, untilUnix, entryID)
+	return err
+}
+
+func clearAllServerQuarantines(ctx context.Context, st *store.Store, subID string) error {
+	if st == nil {
+		return nil
+	}
+	if strings.TrimSpace(subID) != "" {
+		_, err := st.DB().ExecContext(ctx, `UPDATE servers SET quarantine_until_unix = 0 WHERE subscription_id = ?`, subID)
+		return err
+	}
+	_, err := st.DB().ExecContext(ctx, `UPDATE servers SET quarantine_until_unix = 0`)
+	return err
+}
+
+func updateServerActiveTag(ctx context.Context, st *store.Store, entryID, tag string) error {
+	if st == nil || entryID == "" {
+		return nil
+	}
+	_, err := st.DB().ExecContext(ctx, `UPDATE servers SET active_outbound_tag = ? WHERE entry_id = ?`, tag, entryID)
+	return err
+}
+
 type timelineRing struct {
 	cap   int
 	items []*enginev1.TimelineEntry
@@ -356,10 +386,16 @@ func (r *timelineRing) list(limit uint32, beforeID uint64) []*enginev1.TimelineE
 }
 
 // evaluatePatchedRoute matches req against a patched Xray config's routing.rules.
-func evaluatePatchedRoute(cfg map[string]any, req *enginev1.TestRouteRequest) *enginev1.TestRouteResponse {
+// activeTargetTag optionally resolves a matched balancerTag to its currently active node tag.
+func evaluatePatchedRoute(cfg map[string]any, req *enginev1.TestRouteRequest, activeTargetTag ...string) *enginev1.TestRouteResponse {
 	if req == nil {
 		return &enginev1.TestRouteResponse{}
 	}
+	var resolvedTarget string
+	if len(activeTargetTag) > 0 {
+		resolvedTarget = strings.TrimSpace(activeTargetTag[0])
+	}
+
 	outboundProtos := make(map[string]string)
 	var firstTag string
 	if outbounds, ok := cfg["outbounds"].([]any); ok {
@@ -403,24 +439,40 @@ func evaluatePatchedRoute(cfg map[string]any, req *enginev1.TestRouteRequest) *e
 					continue
 				}
 				target, _ := r["outboundTag"].(string)
-				if target == "" {
-					target, _ = r["balancerTag"].(string)
+				bTag, _ := r["balancerTag"].(string)
+				if target != "" {
+					return &enginev1.TestRouteResponse{
+						OutboundTag: target,
+						MatchedRule: fmt.Sprintf("rule[%d]: %s", i, matchedDesc),
+						Explanation: fmt.Sprintf("Matched routing rule #%d (%s) -> outbound %q", i, matchedDesc, target),
+						ViaVpn:      isViaVPN(target),
+					}
+				}
+				effective := bTag
+				expl := fmt.Sprintf("Matched routing rule #%d (%s) -> balancer %q", i, matchedDesc, bTag)
+				if resolvedTarget != "" && resolvedTarget != bTag {
+					effective = resolvedTarget
+					expl = fmt.Sprintf("Matched routing rule #%d (%s) -> balancer %q (active outbound %q)", i, matchedDesc, bTag, resolvedTarget)
 				}
 				return &enginev1.TestRouteResponse{
-					OutboundTag: target,
+					OutboundTag: effective,
 					MatchedRule: fmt.Sprintf("rule[%d]: %s", i, matchedDesc),
-					Explanation: fmt.Sprintf("Matched routing rule #%d (%s) -> outbound %q", i, matchedDesc, target),
-					ViaVpn:      isViaVPN(target),
+					Explanation: expl,
+					ViaVpn:      isViaVPN(effective),
 				}
 			}
 		}
 	}
 
+	defaultTag := firstTag
+	if resolvedTarget != "" && outboundProtos[resolvedTarget] != "" {
+		defaultTag = resolvedTarget
+	}
 	return &enginev1.TestRouteResponse{
-		OutboundTag: firstTag,
+		OutboundTag: defaultTag,
 		MatchedRule: "default",
-		Explanation: fmt.Sprintf("No explicit rule matched; routed to default outbound %q", firstTag),
-		ViaVpn:      isViaVPN(firstTag),
+		Explanation: fmt.Sprintf("No explicit rule matched; routed to default outbound %q", defaultTag),
+		ViaVpn:      isViaVPN(defaultTag),
 	}
 }
 
@@ -564,6 +616,12 @@ func matchIPList(patterns []string, rawIP string) (string, bool) {
 	addr = addr.Unmap()
 	for _, raw := range patterns {
 		p := strings.TrimSpace(raw)
+		if strings.EqualFold(p, "geoip:private") {
+			if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() {
+				return raw, true
+			}
+			continue
+		}
 		if pfx, err := netip.ParsePrefix(p); err == nil {
 			if pfx.Contains(addr) {
 				return raw, true

@@ -205,6 +205,9 @@ type Timers struct {
 	FlapGuardSwitches                int
 	FlapGuardWindow                  time.Duration
 	ConsecutiveStartFailuresForFault int
+	BalancerDriftCheckInterval       time.Duration
+	BackoffInitial                   time.Duration
+	BackoffMax                       time.Duration
 }
 
 // DefaultTimers returns the canonical TDD v3.5 timer values from fsm_transitions_v3_5.json.
@@ -223,6 +226,9 @@ func DefaultTimers() Timers {
 		FlapGuardSwitches:                3,
 		FlapGuardWindow:                  120 * time.Second,
 		ConsecutiveStartFailuresForFault: 3,
+		BalancerDriftCheckInterval:       5 * time.Second,
+		BackoffInitial:                   100 * time.Millisecond,
+		BackoffMax:                       30 * time.Second,
 	}
 }
 

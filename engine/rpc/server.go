@@ -646,7 +646,11 @@ func (s *Server) handleTestRoute(ctx context.Context, req *enginev1.EngineReques
 	if s.actor == nil {
 		return errResp(enginev1.ErrorCode_ERROR_CODE_UNAVAILABLE, "actor unavailable", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
-	res, err := s.actor.TestRoute(ctx, req.GetTestRoute())
+	trReq := req.GetTestRoute()
+	if trReq == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "test_route request is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	res, err := s.actor.TestRoute(ctx, trReq)
 	if err != nil {
 		return mapErrResp(err)
 	}

@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -44,6 +46,16 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.mode = mode
 	st.fromNetSwap = false
+	st.overrideActive = false
+	st.pinnedBalancerTag = ""
+	st.pinnedNodeTag = ""
+	st.activeBalancerTag = ""
+	if st.backoff != nil {
+		st.backoff.Reset()
+	}
+	if st.flapGuard != nil {
+		st.flapGuard.Reset()
+	}
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.generation++
 	gen := st.generation
@@ -158,7 +170,7 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 		}
 		var probes []candidateProbe
 		for _, srv := range candidates {
-			pc, err := patcher.BuildProbeConfig(srv.RawJSON, pickServerTargetTag(srv, requestedTag))
+			pc, err := patcher.BuildProbeConfig(srv.RawJSON, pickProbeTargetTag(srv, requestedTag))
 			if err != nil {
 				continue
 			}
@@ -260,6 +272,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 	st.opCancel = cancel
 
 	settings := cloneSettings(st.settings)
+	transport := st.network.Transport
 	prewarm := a.cfg.prewarm
 	zapretDir := a.cfg.zapretDir
 
@@ -273,7 +286,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 				return
 			}
 
-			patchRes, err := a.preparePatchedConfig(srv, settings, mode, targetTag, zapretDir, prewarm)
+			patchRes, err := a.preparePatchedConfigWithTransport(srv, settings, mode, targetTag, transport, zapretDir, prewarm)
 			if err != nil {
 				lastErr = err
 				lastReason = enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID
@@ -375,6 +388,10 @@ func (a *Actor) onCoreStarted(
 	st.activePatch = patchRes
 	st.activeEntryID = srv.EntryID
 	st.activeTag = targetTag
+	st.activeBalancerTag = ""
+	if len(srv.BalancerTags) > 0 {
+		st.activeBalancerTag = srv.BalancerTags[0]
+	}
 	st.mode = mode
 	st.connectedSince = a.cfg.now().Unix()
 	st.coreExited = a.cfg.runner.Exited()
@@ -425,6 +442,17 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 	cancelFn(&st.phase2Cancel)
 	resetTimer(&st.phase2Timer, &st.phase2C, a.cfg.timers.Phase2VerifyTimeout)
 	st.fromNetSwap = isAfterNetSwap
+
+	if st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.runner != nil && !a.cfg.runner.IsRunning() {
+		a.post(func(cur *actorState) {
+			a.handlePhase2Result(cur, gen, Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+				Detail:     "xray core is not running",
+			})
+		})
+		return
+	}
 
 	verifier := a.cfg.phase2
 	if verifier == nil || (st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.activePatch == nil) {
@@ -487,6 +515,9 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		st.fromApplying = false
 		st.fromNetSwap = false
 		st.consecutiveStartFailures = 0
+		if st.backoff != nil {
+			st.backoff.Reset()
+		}
 		if !outcome.FirstByteAt.IsZero() {
 			st.timing.TFirstByte = outcome.FirstByteAt
 		}
@@ -506,6 +537,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		if _, err := a.transition(st, EventPhase2Passed, GuardContext{}, st.reason, "phase 2 verified"); err != nil {
 			return
 		}
+		a.armDriftTimer(st)
 		if a.cfg.subStore != nil && st.activeEntryID != "" {
 			nowUnix := a.cfg.now().Unix()
 			if st.network.FingerprintID != "" {
@@ -563,7 +595,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 	if !isDegradeReasonAllowed(degradeReason) {
 		degradeReason = enginev1.ReasonCode_REASON_CODE_DEAD_PIPE
 	}
-	_, _ = a.transition(st, EventChannelDegraded, GuardContext{DegradeReason: degradeReason}, degradeReason, outcome.Detail)
+	a.onChannelDegraded(st, degradeReason, outcome.Detail)
 }
 
 func (a *Actor) handleApplyTimeout(st *actorState) {
@@ -579,6 +611,8 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	st.fromNetSwap = false
 	st.consecutiveStartFailures = 0
 	stopTimer(&st.phase2Timer, &st.phase2C)
+	stopTimer(&st.failoverTimer, &st.failoverC)
+	stopTimer(&st.driftTimer, &st.driftC)
 	cancelFn(&st.opCancel)
 	cancelFn(&st.phase2Cancel)
 
@@ -613,16 +647,17 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	restarted := false
 	if a.cfg.subStore != nil && st.activeEntryID != "" {
 		if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
-			if patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
-				_ = a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON))
-				if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
-					ConfigJSON:               string(patchRes.ConfigJSON),
-					TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
-					RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
-				}); rErr == nil {
-					st.activePatch = patchRes
-					st.coreExited = a.cfg.runner.Exited()
-					restarted = true
+			if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
+				if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr == nil {
+					if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
+						ConfigJSON:               string(patchRes.ConfigJSON),
+						TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+						RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+					}); rErr == nil {
+						st.activePatch = patchRes
+						st.coreExited = a.cfg.runner.Exited()
+						restarted = true
+					}
 				}
 			}
 		}
@@ -667,7 +702,7 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 	}
 	// From ConnectedVerified/ConnectedUnverified: never jump straight to Fault (forbidden); go through Degraded.
 	if st.state == StateConnectedUnverified || st.state == StateConnectedVerified {
-		_, _ = a.transition(st, EventChannelDegraded, GuardContext{DegradeReason: enginev1.ReasonCode_REASON_CODE_DEAD_PIPE}, reason, info.Detail)
+		a.onChannelDegraded(st, enginev1.ReasonCode_REASON_CODE_DEAD_PIPE, info.Detail)
 	}
 }
 
@@ -686,11 +721,23 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 	stopTimer(&st.phase2Timer, &st.phase2C)
 	stopTimer(&st.rollbackTimer, &st.rollbackC)
 	stopTimer(&st.offlineTimer, &st.offlineC)
+	stopTimer(&st.failoverTimer, &st.failoverC)
+	stopTimer(&st.driftTimer, &st.driftC)
 	cancelFn(&st.opCancel)
 	cancelFn(&st.phase2Cancel)
 	st.coreExited = nil
 	st.fromApplying = false
 	st.fromNetSwap = false
+	st.overrideActive = false
+	st.pinnedNodeTag = ""
+	st.pinnedBalancerTag = ""
+	st.activeBalancerTag = ""
+	if st.flapGuard != nil {
+		st.flapGuard.Reset()
+	}
+	if st.backoff != nil {
+		st.backoff.Reset()
+	}
 
 	if _, err := a.transition(st, EventDisconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "stopping core"); err != nil {
 		reply <- connectOutcome{status: a.buildStatus(st), err: err}
@@ -736,6 +783,10 @@ func callActor[T any](a *Actor, ctx context.Context, fn func(*actorState) T) (T,
 // ReportChannelDegraded notifies the actor of channel degradation (TR-06).
 func (a *Actor) ReportChannelDegraded(ctx context.Context, reason enginev1.ReasonCode, detail string) error {
 	err, callErr := callActor(a, ctx, func(st *actorState) error {
+		if st.state == StateConnectedUnverified || st.state == StateConnectedVerified {
+			a.onChannelDegraded(st, reason, detail)
+			return nil
+		}
 		_, err := a.transition(st, EventChannelDegraded, GuardContext{DegradeReason: reason}, reason, detail)
 		return err
 	})
@@ -803,46 +854,182 @@ func (a *Actor) ReportOsSuspend(ctx context.Context) error {
 
 // ReportNetChanged handles NetChanged (TR-18 -> Switching -> TR-19 -> Verifying).
 func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEvent) error {
-	err, callErr := callActor(a, ctx, func(st *actorState) error {
+	type netSwapAction struct {
+		err               error
+		gen               uint64
+		apiPort           int
+		balancerTag       string
+		needClearOverride bool
+	}
+	res, callErr := callActor(a, ctx, func(st *actorState) netSwapAction {
 		stopTimer(&st.offlineTimer, &st.offlineC)
+		stopTimer(&st.failoverTimer, &st.failoverC)
+		stopTimer(&st.driftTimer, &st.driftC)
 		st.network = ev.Fingerprint
 		a.emitEvent(&enginev1.EngineEvent{
 			Payload: &enginev1.EngineEvent_NetChanged{
 				NetChanged: &enginev1.NetChangedEvent{Network: ev.Fingerprint.ToProto()},
 			},
 		})
+		if st.quarantine != nil {
+			st.quarantine.ResetAll()
+		}
+		_ = clearAllServerQuarantines(a.ctx, a.cfg.store, st.activeSubID)
+		if st.flapGuard != nil {
+			st.flapGuard.Reset()
+		}
+		if st.backoff != nil {
+			st.backoff.Reset()
+		}
+
 		if st.state == StateIdle || st.state == StateStopping || st.state == StateAttention || st.state == StateFault {
-			return nil
+			return netSwapAction{}
 		}
+
+		balancerTag := st.pinnedBalancerTag
+		if balancerTag == "" {
+			balancerTag = st.activeBalancerTag
+		}
+		shouldClearOverride := balancerTag != ""
+		st.overrideActive = false
+		st.pinnedNodeTag = ""
+		st.pinnedBalancerTag = ""
+		if st.activeBalancerTag != "" {
+			st.activeTag = st.activeBalancerTag
+		}
+
 		if _, err := a.transition(st, EventNetChanged, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "network changed: "+ev.Fingerprint.FingerprintID); err != nil {
-			return err
-		}
-		if a.cfg.watchdog != nil {
-			if !st.watchdogActive && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
-				if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
-					EntryID:     st.activeEntryID,
-					OutboundTag: st.activeTag,
-					Ports:       st.activePatch.Ports,
-					ProbeAuth:   st.activePatch.ProbeAuth,
-					Profile:     st.settings.GetWatchdogProfile(),
-				}); wErr == nil {
-					st.watchdogActive = true
-				}
-			}
-			a.cfg.watchdog.OnNetChanged(a.cfg.timers.NetChangedSoftStart)
-		}
-		st.timing.TSwitchDone = a.cfg.now()
-		if _, err := a.transition(st, EventNetSwitchReady, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "verifying tunnel after network change"); err != nil {
-			return err
+			return netSwapAction{err: err}
 		}
 		st.generation++
-		a.beginPhase2(st, st.generation, false, true)
-		return nil
+		gen := st.generation
+
+		var apiPort int
+		var restarted bool
+		var startErr error
+		if st.activePatch != nil {
+			apiPort = st.activePatch.Ports.APIPort
+			if updatedPatch, uErr := clonePatchResultWithTransportCosts(st.activePatch, st.network.Transport); uErr == nil && updatedPatch != st.activePatch {
+				if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+					if a.cfg.watchdog != nil && st.watchdogActive {
+						st.watchdogActive = false
+						a.cfg.watchdog.OnTunnelStopped()
+					}
+					_ = a.cfg.runner.Stop(context.Background())
+					st.coreExited = nil
+					st.activePatch = nil
+					if tErr := a.cfg.adapter.TestXray(a.ctx, string(updatedPatch.TrimmedTestJSON)); tErr != nil {
+						startErr = tErr
+					} else if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
+						ConfigJSON:               string(updatedPatch.ConfigJSON),
+						TrimmedTestJSON:          string(updatedPatch.TrimmedTestJSON),
+						RequireSystemDNSFallback: updatedPatch.RequireSystemDNSFallback,
+					}); rErr != nil {
+						startErr = rErr
+					} else {
+						st.activePatch = updatedPatch
+						apiPort = updatedPatch.Ports.APIPort
+						st.coreExited = a.cfg.runner.Exited()
+						restarted = true
+					}
+				} else {
+					st.activePatch = updatedPatch
+				}
+			}
+		}
+		if startErr == nil && a.cfg.runner != nil && !a.cfg.runner.IsRunning() && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.subStore != nil && st.activeEntryID != "" {
+			if srv, sErr := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); sErr == nil {
+				if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr != nil {
+					startErr = pErr
+				} else if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr != nil {
+					startErr = tErr
+				} else if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
+					ConfigJSON:               string(patchRes.ConfigJSON),
+					TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+					RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+				}); rErr != nil {
+					startErr = rErr
+				} else {
+					st.activePatch = patchRes
+					apiPort = patchRes.Ports.APIPort
+					st.coreExited = a.cfg.runner.Exited()
+					restarted = true
+				}
+			}
+		}
+
+		needClearOverride := startErr == nil && shouldClearOverride && !restarted && a.cfg.routing != nil && apiPort > 0 && balancerTag != ""
+		if needClearOverride {
+			return netSwapAction{
+				gen:               gen,
+				apiPort:           apiPort,
+				balancerTag:       balancerTag,
+				needClearOverride: true,
+			}
+		}
+
+		if err := a.finishNetChanged(st, gen, startErr); err != nil {
+			return netSwapAction{err: err}
+		}
+		return netSwapAction{gen: gen}
 	})
 	if callErr != nil {
 		return callErr
 	}
-	return err
+	if res.err != nil {
+		return res.err
+	}
+	if res.needClearOverride {
+		clearCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+		_ = a.cfg.routing.OverrideBalancerTarget(clearCtx, res.apiPort, res.balancerTag, "")
+		cancel()
+
+		finErr, finCallErr := callActor(a, a.ctx, func(st *actorState) error {
+			return a.finishNetChanged(st, res.gen, nil)
+		})
+		if finCallErr != nil {
+			return finCallErr
+		}
+		if finErr != nil {
+			return finErr
+		}
+		return ctx.Err()
+	}
+	return nil
+}
+
+func (a *Actor) finishNetChanged(st *actorState, gen uint64, startErr error) error {
+	if st.generation != gen || st.state != StateSwitching {
+		return nil
+	}
+	if a.cfg.watchdog != nil {
+		if !st.watchdogActive && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+			if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
+				EntryID:     st.activeEntryID,
+				OutboundTag: st.activeTag,
+				Ports:       st.activePatch.Ports,
+				ProbeAuth:   st.activePatch.ProbeAuth,
+				Profile:     st.settings.GetWatchdogProfile(),
+			}); wErr == nil {
+				st.watchdogActive = true
+			}
+		}
+		a.cfg.watchdog.OnNetChanged(a.cfg.timers.NetChangedSoftStart)
+	}
+	st.timing.TSwitchDone = a.cfg.now()
+	if _, err := a.transition(st, EventNetSwitchReady, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "verifying tunnel after network change"); err != nil {
+		return err
+	}
+	if startErr != nil {
+		a.handlePhase2Result(st, gen, Phase2Outcome{
+			Passed:     false,
+			ReasonCode: ClassifyCoreError(startErr.Error()),
+			Detail:     startErr.Error(),
+		})
+		return nil
+	}
+	a.beginPhase2(st, gen, false, true)
+	return nil
 }
 
 // ReportAttention moves the FSM into Attention (TR-20) and stops any active core.
@@ -851,6 +1038,8 @@ func (a *Actor) ReportAttention(ctx context.Context, reason enginev1.ReasonCode,
 		stopTimer(&st.phase2Timer, &st.phase2C)
 		stopTimer(&st.rollbackTimer, &st.rollbackC)
 		stopTimer(&st.offlineTimer, &st.offlineC)
+		stopTimer(&st.failoverTimer, &st.failoverC)
+		stopTimer(&st.driftTimer, &st.driftC)
 		cancelFn(&st.opCancel)
 		cancelFn(&st.phase2Cancel)
 		st.coreExited = nil
@@ -960,7 +1149,28 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		st.consecutiveStartFailures = 0
 		st.fromNetSwap = false
 		stopTimer(&st.phase2Timer, &st.phase2C)
+		stopTimer(&st.failoverTimer, &st.failoverC)
 		cancelFn(&st.phase2Cancel)
+		prevPatch := st.activePatch
+
+		var srv *store.StoredServer
+		if a.cfg.subStore != nil && st.activeEntryID != "" {
+			srv, _ = a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
+		}
+
+		if srv != nil &&
+			settingsCanHotApplyViaAddRule(prev, normalized) &&
+			prevPatch != nil &&
+			prevPatch.Ports.APIPort > 0 &&
+			a.cfg.runner != nil &&
+			a.cfg.runner.IsRunning() &&
+			a.cfg.routing != nil &&
+			normalized.GetDefaultMode() != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+			resetTimer(&st.rollbackTimer, &st.rollbackC, a.cfg.timers.ApplyingRollbackTimeout)
+			a.launchApplyRulesWorker(st, gen, *srv, prevPatch, normalized, normalized.GetDefaultMode(), st.activeTag, st.network.Transport)
+			return settingsRes{saved: cloneSettings(st.settings), hotApplied: true}
+		}
+
 		st.coreExited = nil
 		st.activePatch = nil
 		st.watchdogActive = false
@@ -971,10 +1181,6 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 
 		resetTimer(&st.rollbackTimer, &st.rollbackC, a.cfg.timers.ApplyingRollbackTimeout)
 
-		var srv *store.StoredServer
-		if a.cfg.subStore != nil && st.activeEntryID != "" {
-			srv, _ = a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
-		}
 		if srv != nil {
 			a.launchStartWorker(st, gen, *srv, normalized.GetDefaultMode(), st.activeTag, true)
 		} else {
@@ -1252,7 +1458,8 @@ func (a *Actor) preparePatchedConfig(
 	zapretDir string,
 	cache *PrewarmCache,
 ) (*patcher.PatchResult, error) {
-	key := ComputePrewarmKey(srv.RawJSON, settings, mode, targetTag)
+	probeTarget := pickProbeTargetTag(srv, targetTag)
+	key := ComputePrewarmKey(srv.RawJSON, settings, mode, probeTarget)
 	if cache != nil {
 		if art, ok := cache.Get(key); ok && art.PatchResult != nil {
 			return art.PatchResult, nil
@@ -1264,7 +1471,7 @@ func (a *Actor) preparePatchedConfig(
 		MTU:            settings.GetMtu(),
 		BootstrapDNS:   settings.GetBootstrapDns(),
 		ZapretDir:      zapretDir,
-		TargetProbeTag: targetTag,
+		TargetProbeTag: probeTarget,
 	})
 	if err != nil {
 		return nil, err
@@ -1464,7 +1671,7 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 		}
 		var list []item
 		for _, s := range targets {
-			if pc, err := patcher.BuildProbeConfig(s.RawJSON, pickServerTargetTag(s, "")); err == nil {
+			if pc, err := patcher.BuildProbeConfig(s.RawJSON, pickProbeTargetTag(s, "")); err == nil {
 				list = append(list, item{entryID: s.EntryID, probeCfg: pc})
 			}
 		}
@@ -1583,24 +1790,50 @@ func (a *Actor) ResetHwid(ctx context.Context, req *enginev1.ResetHwidRequest) (
 
 // TestRoute evaluates which outbound would handle a target domain/IP/process/port.
 func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (*enginev1.TestRouteResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("%w: test_route request is required", ErrInvalidArgument)
+	}
+	domain := strings.TrimSpace(req.GetDomain())
+	rawIP := strings.TrimSpace(req.GetIp())
+	proc := strings.TrimSpace(req.GetProcessName())
+	protoName := strings.TrimSpace(req.GetProtocol())
+	port := req.GetPort()
+	if domain == "" && rawIP == "" && proc == "" && protoName == "" && port == 0 {
+		return nil, fmt.Errorf("%w: at least one route criterion (domain, ip, process_name, port, protocol) is required", ErrInvalidArgument)
+	}
+	if rawIP != "" {
+		if _, err := netip.ParseAddr(rawIP); err != nil {
+			return nil, fmt.Errorf("%w: invalid ip %q", ErrInvalidArgument, rawIP)
+		}
+	}
+	if port > 65535 {
+		return nil, fmt.Errorf("%w: port %d out of range", ErrInvalidArgument, port)
+	}
+
 	type routeSnap struct {
-		cfg      map[string]any
-		mode     enginev1.ConnectionMode
-		settings *enginev1.Settings
-		entryID  string
-		subID    string
+		cfg          map[string]any
+		mode         enginev1.ConnectionMode
+		settings     *enginev1.Settings
+		entryID      string
+		subID        string
+		activeTarget string
 	}
 	snap, err := callActor(a, ctx, func(st *actorState) routeSnap {
 		var cfg map[string]any
 		if st.activePatch != nil {
 			cfg = st.activePatch.Config
 		}
+		activeTarget := st.pinnedNodeTag
+		if activeTarget == "" && st.activeTag != st.activeBalancerTag {
+			activeTarget = st.activeTag
+		}
 		return routeSnap{
-			cfg:      cfg,
-			mode:     st.mode,
-			settings: cloneSettings(st.settings),
-			entryID:  st.activeEntryID,
-			subID:    st.activeSubID,
+			cfg:          cfg,
+			mode:         st.mode,
+			settings:     cloneSettings(st.settings),
+			entryID:      st.activeEntryID,
+			subID:        st.activeSubID,
+			activeTarget: activeTarget,
 		}
 	})
 	if err != nil {
@@ -1646,6 +1879,21 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 	}
 
 	if cfg == nil {
+		const syntheticProxyJSON = `{"outbounds":[{"tag":"proxy","protocol":"socks","settings":{"servers":[{"address":"198.51.100.1","port":443}]}}]}`
+		if res, pErr := a.cfg.patcher.Patch([]byte(syntheticProxyJSON), patcher.PatchOptions{
+			Mode:         snap.mode,
+			Rules:        snap.settings.GetRules(),
+			MTU:          snap.settings.GetMtu(),
+			BootstrapDNS: snap.settings.GetBootstrapDns(),
+			ZapretDir:    a.cfg.zapretDir,
+			FixedPorts:   &patcher.AllocatedPorts{ProbePort: 28001, MetricsPort: 28002, APIPort: 28003},
+			ProbeAuth:    &patcher.ProbeAuth{Username: "test", Password: "test"},
+		}); pErr == nil {
+			cfg = res.Config
+		}
+	}
+
+	if cfg == nil {
 		return &enginev1.TestRouteResponse{
 			OutboundTag: "proxy",
 			MatchedRule: "default",
@@ -1653,7 +1901,7 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 			ViaVpn:      true,
 		}, nil
 	}
-	return evaluatePatchedRoute(cfg, req), nil
+	return evaluatePatchedRoute(cfg, req, snap.activeTarget), nil
 }
 
 // Snapshot builds a secret-free GetSnapshotResponse from the actor and SQLite store.
@@ -1788,6 +2036,20 @@ func pickServerTargetTag(srv store.StoredServer, override string) string {
 	}
 	if len(srv.Nodes) > 0 {
 		return srv.Nodes[0].Tag
+	}
+	return ""
+}
+
+func pickProbeTargetTag(srv store.StoredServer, targetTag string) string {
+	t := strings.TrimSpace(targetTag)
+	if t != "" {
+		if slices.Contains(srv.BalancerTags, t) {
+			return ""
+		}
+		return t
+	}
+	if srv.ActiveOutboundTag != "" && !slices.Contains(srv.BalancerTags, srv.ActiveOutboundTag) {
+		return srv.ActiveOutboundTag
 	}
 	return ""
 }

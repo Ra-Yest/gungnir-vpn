@@ -13,6 +13,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/store"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/subscription"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
 )
 
 const defaultPingURL = "https://www.gstatic.com/generate_204"
@@ -99,6 +100,9 @@ type actorConfig struct {
 	parser      *subscription.Parser
 	phase2      Phase2Verifier
 	watchdog    WatchdogHooks
+	wd          *watchdog.Watchdog
+	wdSignals   <-chan watchdog.Signal
+	routing     RoutingClient
 	zapret      ZapretHooks
 	timers      Timers
 	now         func() time.Time
@@ -127,7 +131,12 @@ func WithFetcher(f *netwatch.Fetcher) Option          { return func(c *actorConf
 func WithParser(p *subscription.Parser) Option        { return func(c *actorConfig) { c.parser = p } }
 func WithPhase2Verifier(v Phase2Verifier) Option      { return func(c *actorConfig) { c.phase2 = v } }
 func WithWatchdogHooks(w WatchdogHooks) Option        { return func(c *actorConfig) { c.watchdog = w } }
-func WithZapretHooks(z ZapretHooks) Option            { return func(c *actorConfig) { c.zapret = z } }
+func WithWatchdog(w *watchdog.Watchdog) Option        { return func(c *actorConfig) { c.wd = w } }
+func WithWatchdogSignals(ch <-chan watchdog.Signal) Option {
+	return func(c *actorConfig) { c.wdSignals = ch }
+}
+func WithRoutingClient(r RoutingClient) Option { return func(c *actorConfig) { c.routing = r } }
+func WithZapretHooks(z ZapretHooks) Option     { return func(c *actorConfig) { c.zapret = z } }
 func WithTimers(t Timers) Option                      { return func(c *actorConfig) { c.timers = t } }
 func WithClock(now func() time.Time) Option           { return func(c *actorConfig) { c.now = now } }
 func WithPrewarmCache(p *PrewarmCache) Option         { return func(c *actorConfig) { c.prewarm = p } }
@@ -170,6 +179,10 @@ type actorState struct {
 	prevWorkingEntryID       string
 	prevWorkingTag           string
 	activePatch              *patcher.PatchResult
+	activeBalancerTag        string
+	pinnedBalancerTag        string
+	pinnedNodeTag            string
+	overrideActive           bool
 	fromApplying             bool
 	fromNetSwap              bool
 	watchdogActive           bool
@@ -177,6 +190,9 @@ type actorState struct {
 	generation               uint64
 	timing                   SessionTiming
 	ring                     *timelineRing
+	quarantine               *QuarantineTracker
+	flapGuard                *FlapGuard
+	backoff                  *ExponentialBackoff
 
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
@@ -184,6 +200,10 @@ type actorState struct {
 	rollbackC     <-chan time.Time
 	offlineTimer  *time.Timer
 	offlineC      <-chan time.Time
+	failoverTimer *time.Timer
+	failoverC     <-chan time.Time
+	driftTimer    *time.Timer
+	driftC        <-chan time.Time
 
 	coreExited <-chan CoreExitInfo
 
@@ -243,6 +263,21 @@ func NewActor(opts ...Option) (*Actor, error) {
 	}
 	if cfg.runner == nil {
 		cfg.runner = NewInProcRunner(cfg.adapter)
+	}
+	if cfg.routing == nil {
+		cfg.routing = NewGRPCRoutingClient(nil)
+	}
+	if cfg.wd != nil {
+		wa := NewWatchdogAdapter(cfg.wd)
+		if cfg.watchdog == nil {
+			cfg.watchdog = wa
+		}
+		if cfg.phase2 == nil {
+			cfg.phase2 = wa
+		}
+		if cfg.wdSignals == nil {
+			cfg.wdSignals = cfg.wd.Signals()
+		}
 	}
 	if cfg.store != nil {
 		if cfg.subStore == nil {
@@ -312,11 +347,17 @@ func NewActor(opts ...Option) (*Actor, error) {
 		settings:      sess.Settings,
 		network:       initFP,
 		ring:          ring,
+		quarantine:    NewQuarantineTracker(cfg.timers.QuarantineBackoff),
+		flapGuard:     NewFlapGuard(cfg.timers.MinSwitchInterval, cfg.timers.FlapGuardSwitches, cfg.timers.FlapGuardWindow),
+		backoff:       NewExponentialBackoff(cfg.timers.BackoffInitial, cfg.timers.BackoffMax),
 	}
 
 	go a.runLoop(initial)
 	if cfg.netwatch != nil {
 		go a.bridgeNetwatch(cfg.netwatch.Events())
+	}
+	if cfg.wdSignals != nil {
+		go a.bridgeWatchdog(cfg.wdSignals)
 	}
 	return a, nil
 }
@@ -392,6 +433,8 @@ func (a *Actor) runLoop(st *actorState) {
 		stopTimer(&st.phase2Timer, &st.phase2C)
 		stopTimer(&st.rollbackTimer, &st.rollbackC)
 		stopTimer(&st.offlineTimer, &st.offlineC)
+		stopTimer(&st.failoverTimer, &st.failoverC)
+		stopTimer(&st.driftTimer, &st.driftC)
 		cancelFn(&st.opCancel)
 		cancelFn(&st.phase2Cancel)
 		cancelFn(&st.pingCancel)
@@ -437,6 +480,20 @@ func (a *Actor) runLoop(st *actorState) {
 			st.offlineTimer = nil
 			st.offlineC = nil
 			a.handleOfflineTimeout(st)
+
+		case <-st.failoverC:
+			st.failoverTimer = nil
+			st.failoverC = nil
+			a.handleFailoverTick(st)
+
+		case <-st.driftC:
+			st.driftTimer = nil
+			st.driftC = nil
+			go func() {
+				dCtx, dCancel := context.WithTimeout(a.ctx, 2*time.Second)
+				defer dCancel()
+				_ = a.CheckBalancerDrift(dCtx)
+			}()
 		}
 	}
 }
