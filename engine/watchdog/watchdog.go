@@ -33,6 +33,7 @@ const (
 // Signal is an immutable event emitted by Watchdog to its consumer channel.
 type Signal struct {
 	Kind        SignalKind
+	SessionID   uint64
 	EntryID     string
 	OutboundTag string
 	ReasonCode  enginev1.ReasonCode
@@ -76,6 +77,7 @@ type Config struct {
 }
 
 type activeSession struct {
+	id       uint64
 	cfg      SessionConfig
 	stats    StatsSource
 	detector *Detector
@@ -103,10 +105,11 @@ type Watchdog struct {
 	lifeCtx      context.Context
 	lifeCancel   context.CancelFunc
 
-	mu      sync.Mutex
-	closed  bool
-	session *activeSession
-	geoWG   sync.WaitGroup
+	mu        sync.Mutex
+	closed    bool
+	sessionID uint64
+	session   *activeSession
+	geoWG     sync.WaitGroup
 }
 
 // New constructs a Watchdog with sane defaults for any omitted dependencies.
@@ -160,10 +163,27 @@ func (w *Watchdog) Signals() <-chan Signal {
 	return w.signals
 }
 
+func (w *Watchdog) canEmitPhase2(startSession *activeSession, startSessionID uint64) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return false
+	}
+	if startSession != nil {
+		return w.session == startSession && w.sessionID == startSessionID
+	}
+	return w.session == nil && w.sessionID == startSessionID
+}
+
 // VerifyPhase2 executes Phase 2 verification (64 KiB Normal / 16 KiB Economy across
 // 3 neutral URLs majority) and launches async GET locationUrl (<=64 KiB) strictly
 // through the local probe-inbound proxy, persisting exit geolocation to SQLite.
 func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2Result {
+	w.mu.Lock()
+	startSession := w.session
+	startSessionID := w.sessionID
+	w.mu.Unlock()
+
 	if len(target.URLs) == 0 && len(w.phase2URLs) > 0 {
 		target.URLs = append([]string(nil), w.phase2URLs...)
 	}
@@ -181,12 +201,15 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 		}
 		w.mu.Unlock()
 		if canSpawn {
-			go func(ep ProbeEndpoint, entryID, locURL string) {
+			go func(ep ProbeEndpoint, entryID, locURL string, origSess *activeSession, origSessID uint64) {
 				defer w.geoWG.Done()
 				locCtx, cancel := context.WithTimeout(w.lifeCtx, defaultLocationTimeout)
 				defer cancel()
 				geo, err := w.prober.FetchLocation(locCtx, ep, locURL)
 				if err != nil || locCtx.Err() != nil {
+					return
+				}
+				if !w.canEmitPhase2(origSess, origSessID) {
 					return
 				}
 				geo.EntryID = entryID
@@ -203,6 +226,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 				}
 				w.emit(Signal{
 					Kind:        SignalGeoUpdated,
+					SessionID:   origSessID,
 					EntryID:     entryID,
 					ExitIP:      geo.ExitIP,
 					CountryCode: geo.CountryCode,
@@ -213,7 +237,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 				case locCh <- geo:
 				default:
 				}
-			}(target.Endpoint, target.EntryID, target.LocationURL)
+			}(target.Endpoint, target.EntryID, target.LocationURL, startSession, startSessionID)
 		}
 	}
 
@@ -227,9 +251,14 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 	default:
 	}
 
+	if !w.canEmitPhase2(startSession, startSessionID) {
+		return res
+	}
+
 	if res.Passed {
 		w.emit(Signal{
 			Kind:        SignalPhase2Verified,
+			SessionID:   startSessionID,
 			EntryID:     target.EntryID,
 			ExitIP:      res.ExitIP,
 			CountryCode: res.CountryCode,
@@ -240,6 +269,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 	} else {
 		w.emit(Signal{
 			Kind:       SignalDegraded,
+			SessionID:  startSessionID,
 			EntryID:    target.EntryID,
 			ReasonCode: res.ReasonCode,
 			Detail:     res.Detail,
@@ -312,6 +342,8 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 	}
 
 	w.mu.Lock()
+	w.sessionID++
+	sess.id = w.sessionID
 	w.session = sess
 	w.mu.Unlock()
 
@@ -398,6 +430,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 	if dec.Speed != nil {
 		w.emit(Signal{
 			Kind:        SignalSpeed,
+			SessionID:   sess.id,
 			EntryID:     sess.cfg.EntryID,
 			OutboundTag: sess.cfg.OutboundTag,
 			Speed:       dec.Speed,
@@ -409,6 +442,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 	case ActionEmitDegraded:
 		w.emit(Signal{
 			Kind:        SignalDegraded,
+			SessionID:   sess.id,
 			EntryID:     sess.cfg.EntryID,
 			OutboundTag: sess.cfg.OutboundTag,
 			ReasonCode:  dec.ReasonCode,
@@ -420,6 +454,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 	case ActionEmitNetDown:
 		w.emit(Signal{
 			Kind:        SignalNetDown,
+			SessionID:   sess.id,
 			EntryID:     sess.cfg.EntryID,
 			OutboundTag: sess.cfg.OutboundTag,
 			ReasonCode:  dec.ReasonCode,
@@ -456,6 +491,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 		case ActionEmitDegraded:
 			w.emit(Signal{
 				Kind:        SignalDegraded,
+				SessionID:   sess.id,
 				EntryID:     sess.cfg.EntryID,
 				OutboundTag: sess.cfg.OutboundTag,
 				ReasonCode:  probeDec.ReasonCode,
@@ -465,6 +501,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 		case ActionEmitNetDown:
 			w.emit(Signal{
 				Kind:        SignalNetDown,
+				SessionID:   sess.id,
 				EntryID:     sess.cfg.EntryID,
 				OutboundTag: sess.cfg.OutboundTag,
 				ReasonCode:  probeDec.ReasonCode,

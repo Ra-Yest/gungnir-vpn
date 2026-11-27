@@ -171,6 +171,8 @@ type actorState struct {
 	prevWorkingTag           string
 	activePatch              *patcher.PatchResult
 	fromApplying             bool
+	fromNetSwap              bool
+	watchdogActive           bool
 	consecutiveStartFailures int
 	generation               uint64
 	timing                   SessionTiming
@@ -697,6 +699,7 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 		}
 		st.consecutiveStartFailures = 0
 		st.fromApplying = false
+		st.fromNetSwap = false
 		reply <- connectOutcome{status: a.buildStatus(st)}
 	}); err != nil {
 		return nil, err

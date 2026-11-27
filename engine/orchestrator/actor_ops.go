@@ -43,6 +43,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 		mode = enginev1.ConnectionMode_CONNECTION_MODE_VPN
 	}
 	st.mode = mode
+	st.fromNetSwap = false
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.generation++
 	gen := st.generation
@@ -122,6 +123,10 @@ func (a *Actor) startZapretOnly(st *actorState, gen uint64, reply chan<- connect
 		reply <- connectOutcome{status: a.buildStatus(st), err: err}
 		return
 	}
+	st.activePatch = nil
+	st.activeEntryID = ""
+	st.activeTag = ""
+	st.watchdogActive = false
 	st.timing.TCoreSpawn = a.cfg.now()
 	if a.cfg.zapret != nil {
 		if err := a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
@@ -136,7 +141,7 @@ func (a *Actor) startZapretOnly(st *actorState, gen uint64, reply chan<- connect
 	st.timing.TCoreReady = a.cfg.now()
 	_, _ = a.transition(st, EventCoreStarted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "zapret started")
 	st.connectedSince = a.cfg.now().Unix()
-	a.beginPhase2(st, gen, false)
+	a.beginPhase2(st, gen, false, false)
 	reply <- connectOutcome{status: a.buildStatus(st)}
 }
 
@@ -394,17 +399,19 @@ func (a *Actor) onCoreStarted(
 	}, a.cfg.now())
 
 	if a.cfg.watchdog != nil {
-		_ = a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
+		if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
 			EntryID:     srv.EntryID,
 			OutboundTag: targetTag,
 			Ports:       patchRes.Ports,
 			ProbeAuth:   patchRes.ProbeAuth,
 			Profile:     st.settings.GetWatchdogProfile(),
-		})
+		}); wErr == nil {
+			st.watchdogActive = true
+		}
 	}
 
 	a.resolvePendingConnect(st, nil)
-	a.beginPhase2(st, gen, isApply)
+	a.beginPhase2(st, gen, isApply, false)
 }
 
 func (a *Actor) resolvePendingConnect(st *actorState, err error) {
@@ -414,12 +421,13 @@ func (a *Actor) resolvePendingConnect(st *actorState, err error) {
 	}
 }
 
-func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply bool) {
+func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNetSwap bool) {
 	cancelFn(&st.phase2Cancel)
 	resetTimer(&st.phase2Timer, &st.phase2C, a.cfg.timers.Phase2VerifyTimeout)
+	st.fromNetSwap = isAfterNetSwap
 
 	verifier := a.cfg.phase2
-	if verifier == nil {
+	if verifier == nil || (st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.activePatch == nil) {
 		a.post(func(cur *actorState) {
 			a.handlePhase2Result(cur, gen, Phase2Outcome{
 				Passed:      true,
@@ -440,13 +448,14 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply bool) {
 		probeAuth = st.activePatch.ProbeAuth
 	}
 	params := Phase2Params{
-		EntryID:      st.activeEntryID,
-		OutboundTag:  st.activeTag,
-		ProbePort:    probePort,
-		ProbeAuth:    probeAuth,
-		Profile:      st.settings.GetWatchdogProfile(),
-		Timeout:      a.cfg.timers.Phase2VerifyTimeout,
-		IsAfterApply: isAfterApply,
+		EntryID:        st.activeEntryID,
+		OutboundTag:    st.activeTag,
+		ProbePort:      probePort,
+		ProbeAuth:      probeAuth,
+		Profile:        st.settings.GetWatchdogProfile(),
+		Timeout:        a.cfg.timers.Phase2VerifyTimeout,
+		IsAfterApply:   isAfterApply,
+		IsAfterNetSwap: isAfterNetSwap,
 	}
 
 	go func() {
@@ -476,6 +485,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 	if outcome.Passed {
 		stopTimer(&st.rollbackTimer, &st.rollbackC)
 		st.fromApplying = false
+		st.fromNetSwap = false
 		st.consecutiveStartFailures = 0
 		if !outcome.FirstByteAt.IsZero() {
 			st.timing.TFirstByte = outcome.FirstByteAt
@@ -530,11 +540,12 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 	if st.state == StateVerifying {
 		st.consecutiveStartFailures++
 		if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
+			st.fromNetSwap = false
 			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, outcome.Detail)
 			return
 		}
 		// Retry verification if below fault threshold.
-		go func(retryGen uint64) {
+		go func(retryGen uint64, netSwap bool) {
 			select {
 			case <-a.ctx.Done():
 				return
@@ -542,13 +553,17 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 			}
 			a.post(func(cur *actorState) {
 				if cur.generation == retryGen && cur.state == StateVerifying {
-					a.beginPhase2(cur, retryGen, false)
+					a.beginPhase2(cur, retryGen, false, netSwap)
 				}
 			})
-		}(gen)
+		}(gen, st.fromNetSwap)
 		return
 	}
-	_, _ = a.transition(st, EventChannelDegraded, GuardContext{DegradeReason: reason}, reason, outcome.Detail)
+	degradeReason := reason
+	if !isDegradeReasonAllowed(degradeReason) {
+		degradeReason = enginev1.ReasonCode_REASON_CODE_DEAD_PIPE
+	}
+	_, _ = a.transition(st, EventChannelDegraded, GuardContext{DegradeReason: degradeReason}, degradeReason, outcome.Detail)
 }
 
 func (a *Actor) handleApplyTimeout(st *actorState) {
@@ -561,6 +576,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	}
 	st.generation++
 	st.fromApplying = false
+	st.fromNetSwap = false
 	st.consecutiveStartFailures = 0
 	stopTimer(&st.phase2Timer, &st.phase2C)
 	cancelFn(&st.opCancel)
@@ -587,11 +603,14 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 
 	// Restart core with restored settings if possible, then transition Rollback -> Verifying (TR-15).
 	st.coreExited = nil
+	st.activePatch = nil
+	st.watchdogActive = false
 	if a.cfg.watchdog != nil {
 		a.cfg.watchdog.OnTunnelStopped()
 	}
 	_ = a.cfg.runner.Stop(context.Background())
 
+	restarted := false
 	if a.cfg.subStore != nil && st.activeEntryID != "" {
 		if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
 			if patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
@@ -603,6 +622,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 				}); rErr == nil {
 					st.activePatch = patchRes
 					st.coreExited = a.cfg.runner.Exited()
+					restarted = true
 				}
 			}
 		}
@@ -611,10 +631,22 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	if _, err := a.transition(st, EventRollbackRestored, GuardContext{}, enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED, "restored previous working config"); err != nil {
 		return
 	}
-	a.beginPhase2(st, st.generation, false)
+	if restarted && a.cfg.watchdog != nil && st.activePatch != nil {
+		if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
+			EntryID:     st.activeEntryID,
+			OutboundTag: st.activeTag,
+			Ports:       st.activePatch.Ports,
+			ProbeAuth:   st.activePatch.ProbeAuth,
+			Profile:     st.settings.GetWatchdogProfile(),
+		}); wErr == nil {
+			st.watchdogActive = true
+		}
+	}
+	a.beginPhase2(st, st.generation, false, false)
 }
 
 func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
+	st.watchdogActive = false
 	if a.cfg.watchdog != nil {
 		a.cfg.watchdog.OnTunnelStopped()
 	}
@@ -658,12 +690,14 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 	cancelFn(&st.phase2Cancel)
 	st.coreExited = nil
 	st.fromApplying = false
+	st.fromNetSwap = false
 
 	if _, err := a.transition(st, EventDisconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "stopping core"); err != nil {
 		reply <- connectOutcome{status: a.buildStatus(st), err: err}
 		return
 	}
 
+	st.watchdogActive = false
 	if a.cfg.watchdog != nil {
 		a.cfg.watchdog.OnTunnelStopped()
 	}
@@ -717,6 +751,7 @@ func (a *Actor) ReportNetworkLost(ctx context.Context) error {
 		stopTimer(&st.offlineTimer, &st.offlineC)
 		_, err := a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, "network lost for >= 3s")
 		if err == nil && a.cfg.watchdog != nil {
+			st.watchdogActive = false
 			a.cfg.watchdog.OnTunnelStopped()
 		}
 		return err
@@ -744,6 +779,7 @@ func (a *Actor) handleOfflineTimeout(st *actorState) {
 		return
 	}
 	_, _ = a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, "offline 3s debounce elapsed")
+	st.watchdogActive = false
 	if a.cfg.watchdog != nil {
 		a.cfg.watchdog.OnTunnelStopped()
 	}
@@ -752,6 +788,7 @@ func (a *Actor) handleOfflineTimeout(st *actorState) {
 // ReportOsSuspend transitions active/non-idle states into Suspended (TR-17).
 func (a *Actor) ReportOsSuspend(ctx context.Context) error {
 	err, callErr := callActor(a, ctx, func(st *actorState) error {
+		st.watchdogActive = false
 		if a.cfg.watchdog != nil {
 			a.cfg.watchdog.OnTunnelStopped()
 		}
@@ -781,6 +818,17 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 			return err
 		}
 		if a.cfg.watchdog != nil {
+			if !st.watchdogActive && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+				if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
+					EntryID:     st.activeEntryID,
+					OutboundTag: st.activeTag,
+					Ports:       st.activePatch.Ports,
+					ProbeAuth:   st.activePatch.ProbeAuth,
+					Profile:     st.settings.GetWatchdogProfile(),
+				}); wErr == nil {
+					st.watchdogActive = true
+				}
+			}
 			a.cfg.watchdog.OnNetChanged(a.cfg.timers.NetChangedSoftStart)
 		}
 		st.timing.TSwitchDone = a.cfg.now()
@@ -788,7 +836,7 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 			return err
 		}
 		st.generation++
-		a.beginPhase2(st, st.generation, false)
+		a.beginPhase2(st, st.generation, false, true)
 		return nil
 	})
 	if callErr != nil {
@@ -809,6 +857,7 @@ func (a *Actor) ReportAttention(ctx context.Context, reason enginev1.ReasonCode,
 		if _, err := a.transition(st, EventAttentionRequired, GuardContext{AttentionReason: reason}, reason, detail); err != nil {
 			return err
 		}
+		st.watchdogActive = false
 		if a.cfg.watchdog != nil {
 			a.cfg.watchdog.OnTunnelStopped()
 		}
@@ -909,9 +958,12 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		st.generation++
 		gen := st.generation
 		st.consecutiveStartFailures = 0
+		st.fromNetSwap = false
 		stopTimer(&st.phase2Timer, &st.phase2C)
 		cancelFn(&st.phase2Cancel)
 		st.coreExited = nil
+		st.activePatch = nil
+		st.watchdogActive = false
 		if a.cfg.watchdog != nil {
 			a.cfg.watchdog.OnTunnelStopped()
 		}
@@ -928,7 +980,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		} else {
 			// No active Xray server (e.g. Zapret mode): submit immediately and verify.
 			_, _ = a.transition(st, EventApplySubmitted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "settings applied")
-			a.beginPhase2(st, gen, true)
+			a.beginPhase2(st, gen, true, false)
 		}
 
 		return settingsRes{saved: cloneSettings(st.settings), hotApplied: true}
