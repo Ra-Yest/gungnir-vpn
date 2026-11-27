@@ -1,0 +1,171 @@
+{
+  "@@locale": "ru",
+  "appTitle": "Gungnir VPN",
+  "@appTitle": {
+    "description": "Application title"
+  },
+  "navHome": "Главная",
+  "@navHome": {
+    "description": "Navigation label for Home screen"
+  },
+  "navServers": "Серверы",
+  "@navServers": {
+    "description": "Navigation label for Servers screen"
+  },
+  "navRules": "Правила",
+  "@navRules": {
+    "description": "Navigation label for Rules screen"
+  },
+  "navZapret": "Zapret",
+  "@navZapret": {
+    "description": "Navigation label for Zapret screen (Windows)"
+  },
+  "navDiagnostics": "Проверка",
+  "@navDiagnostics": {
+    "description": "Navigation label for Diagnostics and Timeline screen"
+  },
+  "navSettings": "Настройки",
+  "@navSettings": {
+    "description": "Navigation label for Settings screen"
+  },
+  "actionConnect": "Подключить",
+  "@actionConnect": {
+    "description": "Primary CTA button label when VPN is idle"
+  },
+  "actionDisconnect": "Отключить",
+  "@actionDisconnect": {
+    "description": "Primary CTA button label when VPN is active"
+  },
+  "actionCancel": "Отмена",
+  "@actionCancel": {
+    "description": "Cancel action button label"
+  },
+  "actionRetry": "Повторить",
+  "@actionRetry": {
+    "description": "Retry action button label"
+  },
+  "actionConfirm": "Подтвердить",
+  "@actionConfirm": {
+    "description": "Confirm action button label"
+  },
+  "actionClose": "Закрыть",
+  "@actionClose": {
+    "description": "Close action button label"
+  },
+  "actionDetails": "Подробнее",
+  "@actionDetails": {
+    "description": "Show details action label"
+  },
+  "actionRenew": "Продлить",
+  "@actionRenew": {
+    "description": "Renew subscription button label"
+  },
+  "actionRefresh": "Обновить",
+  "@actionRefresh": {
+    "description": "Refresh subscription or data button label"
+  },
+  "statusVpnOn": "VPN включён",
+  "@statusVpnOn": {
+    "description": "Status title when tunnel is verified"
+  },
+  "statusVpnOff": "VPN выключен",
+  "@statusVpnOff": {
+    "description": "Status title when VPN is idle"
+  },
+  "statusConnecting": "Подключаюсь…",
+  "@statusConnecting": {
+    "description": "Status title while starting tunnel"
+  },
+  "statusConnectedUnverified": "Подключено",
+  "@statusConnectedUnverified": {
+    "description": "Status title before Phase 2 channel check finishes"
+  },
+  "statusCheckingChannel": "Проверяю канал…",
+  "@statusCheckingChannel": {
+    "description": "Subtitle while Phase 2 channel verification runs"
+  },
+  "statusApplying": "Применяю настройки…",
+  "@statusApplying": {
+    "description": "Status title while applying new configuration"
+  },
+  "statusDegraded": "Связь нестабильна",
+  "@statusDegraded": {
+    "description": "Status title when connection is degraded"
+  },
+  "statusSwitching": "Меняю сервер",
+  "@statusSwitching": {
+    "description": "Status title while switching server"
+  },
+  "statusOffline": "Нет сети",
+  "@statusOffline": {
+    "description": "Status title when device is offline"
+  },
+  "statusSuspended": "Пауза",
+  "@statusSuspended": {
+    "description": "Status title when system is suspended"
+  },
+  "statusStopping": "Отключаюсь…",
+  "@statusStopping": {
+    "description": "Status title while stopping tunnel"
+  },
+  "statusFault": "Не удалось запустить",
+  "@statusFault": {
+    "description": "Status title on core fault"
+  },
+  "trayShowWindow": "Открыть окно",
+  "@trayShowWindow": {
+    "description": "Tray menu item to show main window"
+  },
+  "trayExitUi": "Выход из UI",
+  "@trayExitUi": {
+    "description": "Tray menu item to exit UI while keeping service running"
+  },
+  "routePlaceholder": "Раздел «{route}» скоро появится",
+  "@routePlaceholder": {
+    "description": "Fallback placeholder text for an unconfigured route",
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "daysRemaining": "{count, plural, =0{Истекает сегодня} one{Остался {count} день} few{Осталось {count} дня} many{Осталось {count} дней} other{Осталось {count} дней}}",
+  "@daysRemaining": {
+    "description": "Russian pluralized remaining subscription days",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serversCount": "{count, plural, =0{Нет серверов} one{{count} сервер} few{{count} сервера} many{{count} серверов} other{{count} серверов}}",
+  "@serversCount": {
+    "description": "Russian pluralized server count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "failoverProgress": "{checked, plural, one{Проверен {checked} из {total}} few{Проверено {checked} из {total}} many{Проверено {checked} из {total}} other{Проверено {checked} из {total}}}",
+  "@failoverProgress": {
+    "description": "Russian pluralized failover probe progress",
+    "placeholders": {
+      "checked": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "secondsCount": "{count, plural, one{{count} секунда} few{{count} секунды} many{{count} секунд} other{{count} секунд}}",
+  "@secondsCount": {
+    "description": "Russian pluralized seconds count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

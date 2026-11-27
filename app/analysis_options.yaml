@@ -1,0 +1,16 @@
+analyzer:
+  exclude:
+    - build/**
+    - windows/**
+  errors:
+    # Flutter 3.50+ marks package:flutter/material.dart and flutter gen-l10n's
+    # GlobalMaterialLocalizations/GlobalCupertinoLocalizations as deprecated.
+    deprecated_member_use: ignore
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    avoid_print: true
+    use_super_parameters: true

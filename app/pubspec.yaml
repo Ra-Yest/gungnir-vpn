@@ -1,0 +1,33 @@
+name: gungnir_vpn
+description: Gungnir VPN Windows desktop client.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  fixnum: ^1.1.0
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.8.1
+  gungnir_api:
+    path: ../api/gen/dart
+  intl: any
+  local_notifier: ^0.1.6
+  protobuf: ^6.0.0
+  tray_manager: ^0.2.4
+  win32: ^5.15.0
+  window_manager: ^0.4.3
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  generate: true
