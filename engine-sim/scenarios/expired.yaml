@@ -1,0 +1,46 @@
+name: expired
+description: Expired subscription based on HTTP Date header triggers Attention SUB_EXPIRED
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-expired
+  title: Gungnir Expired
+  upload_bytes: 1073741824
+  download_bytes: 2147483648
+  total_bytes: 10737418240
+  expire_unix: 1795521600
+  server_now_unix: 1795608000
+  is_expired: true
+  remaining_seconds: 0
+  days_remaining: 0
+  hours_remaining: 0
+  is_unlimited: false
+  is_quota_exceeded: false
+  usage_percent: 30
+  show_renew_button: true
+  expire_button_link: https://panel.example.invalid/renew
+  profile_web_page_url: https://panel.example.invalid/profile
+  last_updated_unix: 1795608000
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-expired
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_SINGLE
+    latency_ms: 45
+    node_count: 1
+connect_steps:
+  - transition_id: TR-20
+    from: Idle
+    event: AttentionRequired
+    to: Attention
+    reason_code: REASON_CODE_SUB_EXPIRED
+    delay_ms: 10
+    detail: "Subscription expired per HTTP Date header"
+reset_steps:
+  - transition_id: TR-24
+    from: Attention
+    event: UserResetOrReconnect
+    to: Idle
+    delay_ms: 10
+    detail: "Cleared expired notice"

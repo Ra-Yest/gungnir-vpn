@@ -1,0 +1,92 @@
+name: offline-flap
+description: Network drops into Offline for 3s then recovers via Switching and Verifying to ConnectedVerified
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-primary
+  title: Gungnir Primary
+  upload_bytes: 268435456
+  download_bytes: 1073741824
+  total_bytes: 10737418240
+  expire_unix: 1798200000
+  server_now_unix: 1795608000
+  days_remaining: 30
+  usage_percent: 12
+  last_updated_unix: 1795608000
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-primary
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_POOL
+    is_last_used: true
+    latency_ms: 42
+    exit_ip: 198.51.100.10
+    geo_country_code: DE
+    node_count: 2
+    active_outbound_tag: proxy-de-1
+connect_steps:
+  - transition_id: TR-01
+    from: Idle
+    event: Connect
+    to: Starting
+    delay_ms: 15
+    guard:
+      has_last_good: true
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    detail: "Starting tunnel"
+  - transition_id: TR-04
+    from: Starting
+    event: CoreStarted
+    to: ConnectedUnverified
+    delay_ms: 20
+    detail: "Core started"
+  - transition_id: TR-05
+    from: ConnectedUnverified
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 20
+    exit_ip: 198.51.100.10
+    exit_country_code: DE
+    active_latency_ms: 42
+    detail: "Verified on Wi-Fi"
+  - transition_id: TR-16
+    from: "*"
+    event: NetworkLost3s
+    to: Offline
+    reason_code: REASON_CODE_NET_DOWN
+    delay_ms: 25
+    detail: "Network lost for 3s"
+  - transition_id: TR-18
+    from: "*"
+    event: NetChanged
+    to: Switching
+    delay_ms: 25
+    detail: "Network restored on Ethernet, clearing OverrideBalancerTarget"
+  - transition_id: TR-19
+    from: Switching
+    event: NetSwitchReady
+    to: Verifying
+    delay_ms: 20
+    detail: "Verifying tunnel after network change"
+  - transition_id: TR-05
+    from: Verifying
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 20
+    exit_ip: 198.51.100.10
+    exit_country_code: DE
+    active_latency_ms: 38
+    detail: "Recovered after network flap"
+disconnect_steps:
+  - transition_id: TR-22
+    from: "*"
+    event: Disconnect
+    to: Stopping
+    delay_ms: 15
+  - transition_id: TR-23
+    from: Stopping
+    event: CoreStopped
+    to: Idle
+    delay_ms: 15

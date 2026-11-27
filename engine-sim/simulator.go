@@ -1,0 +1,1748 @@
+package enginesim
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
+	"google.golang.org/protobuf/proto"
+)
+
+const (
+	simEngineVersion  = "1.0.0-sim"
+	simXrayVersion    = "26.11.9-sim"
+	simLibXrayVersion = "v26.11.9"
+)
+
+// SimOption configures a Simulator instance.
+type SimOption func(*Simulator)
+
+// WithEventBus injects a custom rpc.EventBus (e.g. small buffer for overflow tests).
+func WithEventBus(b *rpc.EventBus) SimOption {
+	return func(s *Simulator) { s.bus = b }
+}
+
+// WithSubscriberBuffer sets the default EventBus subscriber buffer capacity.
+func WithSubscriberBuffer(cap int) SimOption {
+	return func(s *Simulator) { s.subBufCap = cap }
+}
+
+// WithStepScale scales YAML step delays (0 runs async steps without delay).
+func WithStepScale(scale float64) SimOption {
+	return func(s *Simulator) {
+		if scale < 0 {
+			scale = 0
+		}
+		s.stepScale = scale
+		s.stepScaleSet = true
+	}
+}
+
+// WithClock overrides the clock used by the simulator and EventBus.
+func WithClock(now func() time.Time) SimOption {
+	return func(s *Simulator) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
+type simHandlerFunc func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse
+
+// Simulator replays TDD v3.5 YAML scenarios over the canonical Protobuf IPC
+// wire protocol and enforces all rpc_wire_negative.json and FSM invariants.
+type Simulator struct {
+	scenario     *Scenario
+	bus          *rpc.EventBus
+	subBufCap    int
+	stepScale    float64
+	stepScaleSet bool
+	now          func() time.Time
+
+	handlers map[string]simHandlerFunc
+
+	mu             sync.Mutex
+	state          orchestrator.State
+	fromApplying   bool
+	status         *enginev1.EngineStatus
+	subscription   *enginev1.SubscriptionInfo
+	servers        []*enginev1.ServerSummary
+	settings       *enginev1.Settings
+	zapret         *enginev1.ZapretStatus
+	zapretUserList []string
+	timeline       []*enginev1.TimelineEntry
+	timelineSeq    uint64
+	replayCancel   context.CancelFunc
+	replayGen      uint64
+	pingCancel     context.CancelFunc
+	pingOpID       string
+	stepCancel     context.CancelFunc
+	stepOpID       string
+	stateCh        chan struct{}
+	closed         bool
+}
+
+// NewSimulator constructs a Simulator initialized from sc.
+func NewSimulator(sc *Scenario, opts ...SimOption) (*Simulator, error) {
+	if sc == nil {
+		return nil, errors.New("engine-sim: scenario is required")
+	}
+	if err := ValidateScenarioFSM(sc); err != nil {
+		return nil, err
+	}
+
+	s := &Simulator{
+		scenario:       sc,
+		stepScale:      1.0,
+		now:            time.Now,
+		handlers:       make(map[string]simHandlerFunc),
+		stateCh:        make(chan struct{}),
+		zapretUserList: []string{"youtube.com", "discord.com"},
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	if s.bus == nil {
+		s.bus = rpc.NewEventBus(s.subBufCap, s.now)
+	}
+
+	s.initFromScenario(sc)
+	s.registerHandlers()
+	return s, nil
+}
+
+func (s *Simulator) initFromScenario(sc *Scenario) {
+	initState := orchestrator.State(strings.TrimSpace(sc.InitialState))
+	mode := parseConnectionMode(sc.Mode)
+	s.state = initState
+
+	s.status = &enginev1.EngineStatus{
+		State: initState.ToProto(),
+		Mode:  mode,
+		Network: &enginev1.NetworkFingerprint{
+			FingerprintId: "fp-sim-wifi-01",
+			Transport:     enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI,
+			InterfaceName: "Wi-Fi",
+			SsidHint:      "SimNet",
+			CountryCode:   "RU",
+			Asn:           "AS64512",
+		},
+		Detail: sc.Description,
+	}
+
+	s.subscription = buildProtoSubscription(sc.Subscription)
+	s.servers = make([]*enginev1.ServerSummary, 0, len(sc.Servers))
+	for _, srv := range sc.Servers {
+		s.servers = append(s.servers, buildProtoServer(srv))
+	}
+	if len(s.servers) > 0 {
+		for _, srv := range s.servers {
+			if srv.GetIsLastUsed() {
+				s.status.ActiveEntryId = srv.GetEntryId()
+				s.status.ActiveOutboundTag = srv.GetActiveOutboundTag()
+				break
+			}
+		}
+	}
+
+	s.settings = orchestrator.DefaultSettings()
+	s.settings.DefaultMode = mode
+	s.zapret = buildProtoZapret(sc.Zapret)
+}
+
+func buildProtoSubscription(sc ScenarioSubscription) *enginev1.SubscriptionInfo {
+	if sc.ID == "" && sc.Title == "" && !sc.IsStub && !sc.IsExpired && sc.UsagePercent == 0 {
+		return &enginev1.SubscriptionInfo{
+			Id:    "sub-sim-default",
+			Title: "Gungnir Sim",
+			Hwid: &enginev1.HwidInfo{
+				MaskedHwid:  "WIN-9a8b****EF90",
+				DeviceModel: "Desktop",
+				DeviceOs:    "Windows 11",
+			},
+		}
+	}
+	return &enginev1.SubscriptionInfo{
+		Id:                  sc.ID,
+		Title:               sc.Title,
+		UploadBytes:         sc.UploadBytes,
+		DownloadBytes:       sc.DownloadBytes,
+		TotalBytes:          sc.TotalBytes,
+		ExpireUnix:          sc.ExpireUnix,
+		ServerNowUnix:       sc.ServerNowUnix,
+		IsExpired:           sc.IsExpired,
+		RemainingSeconds:    sc.RemainingSeconds,
+		DaysRemaining:       sc.DaysRemaining,
+		HoursRemaining:      sc.HoursRemaining,
+		IsUnlimited:         sc.IsUnlimited,
+		IsQuotaExceeded:     sc.IsQuotaExceeded,
+		UsagePercent:        sc.UsagePercent,
+		ShowRenewButton:     sc.ShowRenewButton,
+		ExpireButtonLink:    sc.ExpireButtonLink,
+		ProfileWebPageUrl:   sc.ProfileWebPageURL,
+		SupportUrl:          sc.SupportURL,
+		UpdateIntervalHours: sc.UpdateIntervalHours,
+		AnnounceText:        sc.AnnounceText,
+		AnnounceSha256:      sc.AnnounceSHA256,
+		AnnounceUrl:         sc.AnnounceURL,
+		AlwaysHwidEnabled:   sc.AlwaysHwidEnabled,
+		AutoconnectEnabled:  sc.AutoconnectEnabled,
+		AutoconnectType:     sc.AutoconnectType,
+		NoLimitXhttp:        sc.NoLimitXHTTP,
+		LastUpdatedUnix:     sc.LastUpdatedUnix,
+		IsStub:              sc.IsStub,
+		Hwid: &enginev1.HwidInfo{
+			MaskedHwid:           sc.Hwid.MaskedHwid,
+			DeviceModel:          sc.Hwid.DeviceModel,
+			DeviceOs:             sc.Hwid.DeviceOS,
+			HwidActive:           sc.Hwid.HwidActive,
+			HwidLimit:            sc.Hwid.HwidLimit,
+			HwidMaxDevicesReached: sc.Hwid.HwidMaxDevicesReached,
+			HwidNotSupported:     sc.Hwid.HwidNotSupported,
+			LastHttpStatus:       sc.Hwid.LastHTTPStatus,
+		},
+	}
+}
+
+func buildProtoServer(sc ScenarioServer) *enginev1.ServerSummary {
+	return &enginev1.ServerSummary{
+		EntryId:             sc.EntryID,
+		SubscriptionId:      sc.SubscriptionID,
+		Remarks:             sc.Remarks,
+		Description:         sc.Description,
+		CountryCode:         sc.CountryCode,
+		ServerClass:         parseServerClass(sc.ServerClass),
+		NetworkTags:         append([]string(nil), sc.NetworkTags...),
+		IsFavorite:          sc.IsFavorite,
+		IsLastUsed:          sc.IsLastUsed,
+		LatencyMs:           sc.LatencyMs,
+		PingCachedAtUnix:    sc.PingCachedAtUnix,
+		ExitIp:              sc.ExitIP,
+		GeoCountryCode:      sc.GeoCountryCode,
+		QuarantineUntilUnix: sc.QuarantineUntilUnix,
+		NodeCount:           sc.NodeCount,
+		ActiveOutboundTag:   sc.ActiveOutboundTag,
+	}
+}
+
+func buildProtoZapret(sc ScenarioZapret) *enginev1.ZapretStatus {
+	strategies := make([]*enginev1.ZapretStrategy, 0, len(sc.Strategies))
+	for _, st := range sc.Strategies {
+		strategies = append(strategies, &enginev1.ZapretStrategy{
+			Id:          st.ID,
+			DisplayName: st.DisplayName,
+			Description: st.Description,
+			Recommended: st.Recommended,
+		})
+	}
+	if len(strategies) == 0 {
+		strategies = []*enginev1.ZapretStrategy{
+			{
+				Id:          "general_alt",
+				DisplayName: "General ALT",
+				Description: "Recommended balanced DPI bypass",
+				Recommended: true,
+			},
+			{
+				Id:          "general_mgts",
+				DisplayName: "General MGTS",
+				Description: "Profile for strict ISP filtering",
+				Recommended: false,
+			},
+		}
+	}
+	activeID := sc.ActiveStrategyID
+	if activeID == "" {
+		activeID = strategies[0].Id
+	}
+	version := sc.Version
+	if version == "" {
+		version = "v1.10.4"
+	}
+	return &enginev1.ZapretStatus{
+		Installed:         sc.Installed,
+		Version:           version,
+		PreviousVersion:   sc.PreviousVersion,
+		RollbackAvailable: sc.RollbackAvailable,
+		Running:           sc.Running,
+		ActiveStrategyId:  activeID,
+		Strategies:        strategies,
+		GameFilterMode:    parseGameFilterMode(sc.GameFilterMode),
+		IpsetMode:         parseIpsetMode(sc.IpsetMode),
+		LastError:         sc.LastError,
+	}
+}
+
+// Bus returns the simulator's rpc.EventBus.
+func (s *Simulator) Bus() *rpc.EventBus {
+	return s.bus
+}
+
+// Close cancels active scenario replay workers.
+func (s *Simulator) Close() {
+	s.mu.Lock()
+	s.closed = true
+	if s.replayCancel != nil {
+		s.replayCancel()
+		s.replayCancel = nil
+	}
+	if s.pingCancel != nil {
+		s.pingCancel()
+		s.pingCancel = nil
+	}
+	if s.stepCancel != nil {
+		s.stepCancel()
+		s.stepCancel = nil
+	}
+	s.mu.Unlock()
+}
+
+// Status returns a cloned snapshot of the current EngineStatus.
+func (s *Simulator) Status() *enginev1.EngineStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return proto.Clone(s.status).(*enginev1.EngineStatus)
+}
+
+// WaitForState blocks until the simulator enters target state or ctx expires.
+func (s *Simulator) WaitForState(ctx context.Context, target orchestrator.State) error {
+	for {
+		s.mu.Lock()
+		cur := s.state
+		ch := s.stateCh
+		s.mu.Unlock()
+		if cur == target {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ch:
+		}
+	}
+}
+
+// ListenAndServe binds pipeName via ListenPipe, invokes onReady(pipeName),
+// and serves concurrent client connections until ctx is cancelled.
+func (s *Simulator) ListenAndServe(ctx context.Context, pipeName string, onReady func(string)) error {
+	ln, err := ListenPipe(pipeName)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ln.Close() }()
+
+	if onReady != nil {
+		onReady(ln.Addr())
+	}
+
+	stopLn := context.AfterFunc(ctx, func() {
+		_ = ln.Close()
+	})
+	defer stopLn()
+
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	for {
+		conn, err := ln.Accept(ctx)
+		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, ErrListenerClosed) {
+				return nil
+			}
+			return err
+		}
+		wg.Add(1)
+		go func(c io.ReadWriteCloser) {
+			defer wg.Done()
+			defer func() { _ = c.Close() }()
+			_ = s.ServeConn(ctx, c)
+		}(conn)
+	}
+}
+
+var simMethodOneofDesc = (&enginev1.EngineRequest{}).ProtoReflect().Descriptor().Oneofs().ByName("method")
+
+// HandleEnvelope dispatches a single EngineEnvelope and always echoes request_id.
+func (s *Simulator) HandleEnvelope(ctx context.Context, env *enginev1.EngineEnvelope) *enginev1.EngineEnvelope {
+	if env == nil {
+		return simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "nil envelope", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	reqID := env.GetRequestId()
+	req := env.GetRequest()
+	if req == nil {
+		return simErrorEnvelope(reqID, enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "missing request body", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	which := req.ProtoReflect().WhichOneof(simMethodOneofDesc)
+	if which == nil {
+		return simErrorEnvelope(reqID, enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "missing or unknown request method", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	h, ok := s.handlers[string(which.Name())]
+	if !ok {
+		return simErrorEnvelope(reqID, enginev1.ErrorCode_ERROR_CODE_UNKNOWN_METHOD, "method not registered: "+string(which.Name()), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	resp := h(ctx, req)
+	if resp == nil {
+		return simErrorEnvelope(reqID, enginev1.ErrorCode_ERROR_CODE_INTERNAL, "handler returned nil response", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	return &enginev1.EngineEnvelope{
+		RequestId: reqID,
+		Body:      &enginev1.EngineEnvelope_Response{Response: resp},
+	}
+}
+
+// HandleBytes processes a single raw Protobuf EngineEnvelope payload (<= 256 KiB).
+func (s *Simulator) HandleBytes(ctx context.Context, payload []byte) ([]byte, error) {
+	if len(payload) == 0 {
+		return nil, rpc.ErrEmptyFrame
+	}
+	if uint32(len(payload)) > rpc.MaxFrameBytes {
+		return nil, rpc.ErrFrameTooLarge
+	}
+	var env enginev1.EngineEnvelope
+	if err := proto.Unmarshal(payload, &env); err != nil {
+		return proto.Marshal(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "malformed protobuf envelope: "+err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))
+	}
+	return proto.Marshal(s.HandleEnvelope(ctx, &env))
+}
+
+// ServeConn serves length-prefixed binary Protobuf RPC requests and subscribed events.
+func (s *Simulator) ServeConn(ctx context.Context, rw io.ReadWriteCloser) error {
+	if rw == nil {
+		return io.ErrClosedPipe
+	}
+	connCtx, cancel := context.WithCancel(ctx)
+	stopCtxWatch := context.AfterFunc(ctx, func() {
+		_ = rw.Close()
+	})
+
+	writeCh := make(chan *enginev1.EngineEnvelope, 64)
+	writeDone := make(chan error, 1)
+	go func() {
+		defer close(writeDone)
+		for env := range writeCh {
+			if err := rpc.WriteEnvelope(rw, env); err != nil {
+				cancel()
+				_ = rw.Close()
+				writeDone <- err
+				return
+			}
+		}
+		writeDone <- nil
+	}()
+
+	var (
+		subMu   sync.Mutex
+		sub     *rpc.Subscriber
+		evStop  context.CancelFunc
+		subDone chan struct{}
+	)
+	stopSub := func() {
+		subMu.Lock()
+		stop := evStop
+		evStop = nil
+		oldSub := sub
+		sub = nil
+		done := subDone
+		subDone = nil
+		subMu.Unlock()
+
+		if stop != nil {
+			stop()
+		}
+		if oldSub != nil {
+			s.bus.Unsubscribe(oldSub)
+		}
+		if done != nil {
+			<-done
+		}
+	}
+	defer func() {
+		stopCtxWatch()
+		cancel()
+		stopSub()
+		close(writeCh)
+		<-writeDone
+	}()
+
+	sendEnv := func(env *enginev1.EngineEnvelope) bool {
+		if connCtx.Err() != nil {
+			return false
+		}
+		select {
+		case <-connCtx.Done():
+			return false
+		case writeCh <- env:
+			return true
+		}
+	}
+
+	startSub := func(lastSeenSeq uint64) (uint64, bool) {
+		stopSub()
+		newSub, curSeq, snapReq := s.bus.Subscribe(lastSeenSeq, 0)
+		evCtx, evCancel := context.WithCancel(connCtx)
+		done := make(chan struct{})
+		subMu.Lock()
+		sub = newSub
+		evStop = evCancel
+		subDone = done
+		subMu.Unlock()
+
+		go func() {
+			defer close(done)
+			for {
+				for {
+					ev, ok := newSub.TryNext()
+					if !ok {
+						break
+					}
+					if !sendEnv(&enginev1.EngineEnvelope{
+						Body: &enginev1.EngineEnvelope_Event{Event: ev},
+					}) {
+						return
+					}
+				}
+				select {
+				case <-evCtx.Done():
+					return
+				case _, ok := <-newSub.Notify():
+					if !ok {
+						return
+					}
+				}
+			}
+		}()
+		return curSeq, snapReq
+	}
+
+	for {
+		frame, err := rpc.ReadFrame(rw)
+		if err != nil {
+			switch {
+			case errors.Is(err, rpc.ErrEmptyFrame):
+				sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_EMPTY_FRAME, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))
+				return err
+			case errors.Is(err, rpc.ErrFrameTooLarge):
+				sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_FRAME_TOO_LARGE, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))
+				return err
+			case errors.Is(err, io.EOF):
+				return nil
+			default:
+				return err
+			}
+		}
+
+		var env enginev1.EngineEnvelope
+		if uErr := proto.Unmarshal(frame, &env); uErr != nil {
+			if !sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "malformed protobuf envelope: "+uErr.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)) {
+				return connCtx.Err()
+			}
+			continue
+		}
+
+		if subReq := env.GetRequest().GetSubscribeEvents(); subReq != nil {
+			curSeq, snapReq := startSub(subReq.GetLastSeenSeq())
+			resp := &enginev1.EngineEnvelope{
+				RequestId: env.GetRequestId(),
+				Body: &enginev1.EngineEnvelope_Response{
+					Response: &enginev1.EngineResponse{
+						Result: &enginev1.EngineResponse_SubscribeEvents{
+							SubscribeEvents: &enginev1.SubscribeEventsResponse{
+								CurrentSeq:       curSeq,
+								SnapshotRequired: snapReq,
+							},
+						},
+					},
+				},
+			}
+			if !sendEnv(resp) {
+				return connCtx.Err()
+			}
+			continue
+		}
+
+		respEnv := s.HandleEnvelope(connCtx, &env)
+		if !sendEnv(respEnv) {
+			return connCtx.Err()
+		}
+	}
+}
+
+func (s *Simulator) registerHandlers() {
+	s.handlers[rpc.MethodHello] = s.handleHello
+	s.handlers[rpc.MethodGetSnapshot] = s.handleGetSnapshot
+	s.handlers[rpc.MethodConnect] = s.handleConnect
+	s.handlers[rpc.MethodDisconnect] = s.handleDisconnect
+	s.handlers[rpc.MethodResetError] = s.handleResetError
+	s.handlers[rpc.MethodSubscribeEvents] = s.handleSubscribeEvents
+	s.handlers[rpc.MethodAddSubscription] = s.handleAddSubscription
+	s.handlers[rpc.MethodRefreshSubscription] = s.handleRefreshSubscription
+	s.handlers[rpc.MethodDeleteSubscription] = s.handleDeleteSubscription
+	s.handlers[rpc.MethodListServers] = s.handleListServers
+	s.handlers[rpc.MethodSelectServer] = s.handleSelectServer
+	s.handlers[rpc.MethodToggleFavorite] = s.handleToggleFavorite
+	s.handlers[rpc.MethodPingServers] = s.handlePingServers
+	s.handlers[rpc.MethodCancelPing] = s.handleCancelPing
+	s.handlers[rpc.MethodGetSettings] = s.handleGetSettings
+	s.handlers[rpc.MethodSetSettings] = s.handleSetSettings
+	s.handlers[rpc.MethodResetHwid] = s.handleResetHwid
+	s.handlers[rpc.MethodTestRoute] = s.handleTestRoute
+	s.handlers[rpc.MethodGetZapretStatus] = s.handleGetZapretStatus
+	s.handlers[rpc.MethodSetZapretConfig] = s.handleSetZapretConfig
+	s.handlers[rpc.MethodInstallOrUpdateZap] = s.handleInstallOrUpdateZapret
+	s.handlers[rpc.MethodRollbackZapret] = s.handleRollbackZapret
+	s.handlers[rpc.MethodReadZapretUserList] = s.handleReadZapretUserList
+	s.handlers[rpc.MethodWriteZapretUserList] = s.handleWriteZapretUserList
+	s.handlers[rpc.MethodStartZapretAutoProbe] = s.handleStartZapretAutoProbe
+	s.handlers[rpc.MethodCancelStepOperation] = s.handleCancelStepOperation
+	s.handlers[rpc.MethodClearDiscordCache] = s.handleClearDiscordCache
+	s.handlers[rpc.MethodStartDiagnostics] = s.handleStartDiagnostics
+	s.handlers[rpc.MethodGetTimeline] = s.handleGetTimeline
+	s.handlers[rpc.MethodResetNetwork] = s.handleResetNetwork
+	s.handlers[rpc.MethodExportDiagnostics] = s.handleExportDiagnostics
+	s.handlers[rpc.MethodCheckUpdate] = s.handleCheckUpdate
+}
+
+func (s *Simulator) handleHello(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	h := req.GetHello()
+	compatible := h.GetProtocolVersion() == 0 || h.GetProtocolVersion() == rpc.ProtocolVersion
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_Hello{
+			Hello: &enginev1.HelloResponse{
+				ProtocolVersion: rpc.ProtocolVersion,
+				Compatible:      compatible,
+				EngineVersion:   simEngineVersion,
+				XrayVersion:     simXrayVersion,
+				LibxrayVersion:  simLibXrayVersion,
+				Features:        append([]string(nil), rpc.DefaultFeatures...),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleGetSnapshot(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	gs := req.GetGetSnapshot()
+	snap := &enginev1.GetSnapshotResponse{
+		CurrentSeq:   s.bus.CurrentSeq(),
+		Status:       proto.Clone(s.status).(*enginev1.EngineStatus),
+		Subscription: proto.Clone(s.subscription).(*enginev1.SubscriptionInfo),
+		Settings:     proto.Clone(s.settings).(*enginev1.Settings),
+		Zapret:       proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+	}
+	if gs.GetIncludeServers() {
+		snap.Servers = make([]*enginev1.ServerSummary, 0, len(s.servers))
+		for _, srv := range s.servers {
+			snap.Servers = append(snap.Servers, proto.Clone(srv).(*enginev1.ServerSummary))
+		}
+	}
+	if gs.GetIncludeTimeline() {
+		snap.RecentTimeline = s.copyTimelineLocked(50, 0)
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_GetSnapshot{GetSnapshot: snap},
+	}
+}
+
+func (s *Simulator) handleConnect(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	if s.state == orchestrator.StateAttention || s.state == orchestrator.StateFault {
+		cur := s.state
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, fmt.Sprintf("must call ResetError before Connect from %s", cur), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if s.state != orchestrator.StateIdle {
+		cur := s.state
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, fmt.Sprintf("cannot Connect from %s", cur), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	cReq := req.GetConnect()
+	mode := normalizeEnum(cReq.GetMode(), enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
+	if mode != enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
+		s.status.Mode = mode
+	}
+	if entryID := strings.TrimSpace(cReq.GetEntryId()); entryID != "" {
+		s.status.ActiveEntryId = entryID
+	}
+	if tag := strings.TrimSpace(cReq.GetTargetTag()); tag != "" {
+		s.status.ActiveOutboundTag = tag
+	}
+
+	steps := s.scenario.ConnectSteps
+	if len(steps) == 0 {
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INTERNAL, "scenario has no connect_steps", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	if err := s.applyStepLocked(steps[0]); err != nil {
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+
+	if len(steps) > 1 {
+		s.launchReplayLocked(steps[1:])
+	}
+	s.mu.Unlock()
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_Connect{
+			Connect: &enginev1.ConnectResponse{Status: statusCopy},
+		},
+	}
+}
+
+func (s *Simulator) handleDisconnect(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	if s.state == orchestrator.StateIdle || s.state == orchestrator.StateStopping {
+		statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+		s.mu.Unlock()
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_Disconnect{
+				Disconnect: &enginev1.DisconnectResponse{Status: statusCopy},
+			},
+		}
+	}
+	if !orchestrator.IsActiveState(s.state) {
+		cur := s.state
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, fmt.Sprintf("cannot Disconnect from %s", cur), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if s.replayCancel != nil {
+		s.replayCancel()
+		s.replayCancel = nil
+	}
+
+	steps := s.scenario.DisconnectSteps
+	if len(steps) == 0 {
+		steps = []ScenarioStep{
+			{TransitionID: "TR-22", From: "*", Event: string(orchestrator.EventDisconnect), To: string(orchestrator.StateStopping), DelayMs: 10},
+			{TransitionID: "TR-23", From: string(orchestrator.StateStopping), Event: string(orchestrator.EventCoreStopped), To: string(orchestrator.StateIdle), DelayMs: 10},
+		}
+	}
+
+	if err := s.applyStepLocked(steps[0]); err != nil {
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+	if len(steps) > 1 {
+		s.launchReplayLocked(steps[1:])
+	}
+	s.mu.Unlock()
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_Disconnect{
+			Disconnect: &enginev1.DisconnectResponse{Status: statusCopy},
+		},
+	}
+}
+
+func (s *Simulator) handleResetError(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	if s.state != orchestrator.StateAttention && s.state != orchestrator.StateFault {
+		statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+		s.mu.Unlock()
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_ResetError{
+				ResetError: &enginev1.ResetErrorResponse{Status: statusCopy},
+			},
+		}
+	}
+	steps := s.scenario.ResetSteps
+	if len(steps) == 0 {
+		steps = []ScenarioStep{
+			{TransitionID: "TR-24", From: string(s.state), Event: string(orchestrator.EventUserResetOrReconnect), To: string(orchestrator.StateIdle), Detail: "Reset terminal state"},
+		}
+	}
+	for _, st := range steps {
+		if err := s.applyStepLocked(st); err != nil {
+			s.mu.Unlock()
+			return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+		}
+	}
+	statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+	s.mu.Unlock()
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ResetError{
+			ResetError: &enginev1.ResetErrorResponse{Status: statusCopy},
+		},
+	}
+}
+
+func (s *Simulator) handleSubscribeEvents(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	subReq := req.GetSubscribeEvents()
+	sub, curSeq, snapReq := s.bus.Subscribe(subReq.GetLastSeenSeq(), 0)
+	s.bus.Unsubscribe(sub)
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_SubscribeEvents{
+			SubscribeEvents: &enginev1.SubscribeEventsResponse{
+				CurrentSeq:       curSeq,
+				SnapshotRequired: snapReq,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleAddSubscription(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	add := req.GetAddSubscription()
+	if add == nil || strings.TrimSpace(add.GetUrl()) == "" {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "subscription url is required", enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.TrimSpace(add.GetTitleOverride()) != "" {
+		s.subscription.Title = strings.TrimSpace(add.GetTitleOverride())
+	}
+	s.subscription.LastUpdatedUnix = s.now().Unix()
+	srvCopies := make([]*enginev1.ServerSummary, 0, len(s.servers))
+	for _, srv := range s.servers {
+		srvCopies = append(srvCopies, proto.Clone(srv).(*enginev1.ServerSummary))
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_AddSubscription{
+			AddSubscription: &enginev1.AddSubscriptionResponse{
+				Subscription: proto.Clone(s.subscription).(*enginev1.SubscriptionInfo),
+				Servers:      srvCopies,
+				ReasonCode:   s.status.GetReasonCode(),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleRefreshSubscription(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.subscription.LastUpdatedUnix = s.now().Unix()
+	srvCopies := make([]*enginev1.ServerSummary, 0, len(s.servers))
+	for _, srv := range s.servers {
+		srvCopies = append(srvCopies, proto.Clone(srv).(*enginev1.ServerSummary))
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_RefreshSubscription{
+			RefreshSubscription: &enginev1.RefreshSubscriptionResponse{
+				Subscription: proto.Clone(s.subscription).(*enginev1.SubscriptionInfo),
+				Servers:      srvCopies,
+				ReasonCode:   s.status.GetReasonCode(),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleDeleteSubscription(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	del := req.GetDeleteSubscription()
+	if del == nil || strings.TrimSpace(del.GetSubscriptionId()) == "" {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "subscription_id is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.subscription.GetId() != del.GetSubscriptionId() {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "subscription not found", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	s.servers = nil
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_DeleteSubscription{
+			DeleteSubscription: &enginev1.DeleteSubscriptionResponse{Deleted: true},
+		},
+	}
+}
+
+func (s *Simulator) handleListServers(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ls := req.GetListServers()
+	subFilter := strings.TrimSpace(ls.GetSubscriptionId())
+	favOnly := ls.GetFavoritesOnly()
+	query := strings.ToLower(strings.TrimSpace(ls.GetQuery()))
+
+	out := make([]*enginev1.ServerSummary, 0, len(s.servers))
+	lastGoodID := ""
+	for _, srv := range s.servers {
+		if srv.GetIsLastUsed() && lastGoodID == "" {
+			lastGoodID = srv.GetEntryId()
+		}
+		if subFilter != "" && srv.GetSubscriptionId() != subFilter {
+			continue
+		}
+		if favOnly && !srv.GetIsFavorite() {
+			continue
+		}
+		if query != "" {
+			hay := strings.ToLower(srv.GetRemarks() + " " + srv.GetDescription() + " " + srv.GetCountryCode())
+			if !strings.Contains(hay, query) {
+				continue
+			}
+		}
+		out = append(out, proto.Clone(srv).(*enginev1.ServerSummary))
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ListServers{
+			ListServers: &enginev1.ListServersResponse{
+				Servers:         out,
+				ActiveEntryId:   s.status.GetActiveEntryId(),
+				LastGoodEntryId: lastGoodID,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleSelectServer(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	sel := req.GetSelectServer()
+	entryID := strings.TrimSpace(sel.GetEntryId())
+	if entryID == "" {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "entry_id is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var found *enginev1.ServerSummary
+	for _, srv := range s.servers {
+		if srv.GetEntryId() == entryID {
+			found = srv
+			break
+		}
+	}
+	if found == nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "server not found: "+entryID, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	for _, srv := range s.servers {
+		srv.IsLastUsed = srv.GetEntryId() == entryID
+	}
+	s.status.ActiveEntryId = entryID
+	s.status.ActiveOutboundTag = found.GetActiveOutboundTag()
+	if sel.GetReconnectIfActive() && found.GetExitIp() != "" {
+		s.status.ExitIp = found.GetExitIp()
+		s.status.ExitCountryCode = found.GetCountryCode()
+		s.status.ActiveLatencyMs = found.GetLatencyMs()
+	}
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_SelectServer{
+			SelectServer: &enginev1.SelectServerResponse{
+				ActiveEntryId: entryID,
+				Status:        proto.Clone(s.status).(*enginev1.EngineStatus),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleToggleFavorite(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	tf := req.GetToggleFavorite()
+	entryID := strings.TrimSpace(tf.GetEntryId())
+	if entryID == "" {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "entry_id is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, srv := range s.servers {
+		if srv.GetEntryId() == entryID {
+			srv.IsFavorite = tf.GetIsFavorite()
+			return &enginev1.EngineResponse{
+				Result: &enginev1.EngineResponse_ToggleFavorite{
+					ToggleFavorite: &enginev1.ToggleFavoriteResponse{
+						EntryId:    entryID,
+						IsFavorite: srv.GetIsFavorite(),
+					},
+				},
+			}
+		}
+	}
+	return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "server not found: "+entryID, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+}
+
+func (s *Simulator) handlePingServers(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	pr := req.GetPingServers()
+	s.mu.Lock()
+	if s.pingCancel != nil {
+		s.pingCancel()
+	}
+	var targets []*enginev1.ServerSummary
+	if pr.GetAllServers() || len(pr.GetEntryIds()) == 0 {
+		for _, srv := range s.servers {
+			if srv.GetServerClass() != enginev1.ServerClass_SERVER_CLASS_STUB {
+				targets = append(targets, proto.Clone(srv).(*enginev1.ServerSummary))
+			}
+		}
+	} else {
+		want := make(map[string]struct{}, len(pr.GetEntryIds()))
+		for _, id := range pr.GetEntryIds() {
+			want[id] = struct{}{}
+		}
+		for _, srv := range s.servers {
+			if _, ok := want[srv.GetEntryId()]; ok {
+				targets = append(targets, proto.Clone(srv).(*enginev1.ServerSummary))
+			}
+		}
+	}
+	opID := fmt.Sprintf("ping-%d", s.now().UnixNano())
+	pCtx, cancel := context.WithCancel(context.Background())
+	s.pingCancel = cancel
+	s.pingOpID = opID
+	total := uint32(len(targets))
+	s.mu.Unlock()
+
+	go func() {
+		for i, srv := range targets {
+			if pCtx.Err() != nil {
+				s.bus.Publish(&enginev1.EngineEvent{
+					Payload: &enginev1.EngineEvent_PingProgress{
+						PingProgress: &enginev1.PingProgressEvent{
+							OperationId: opID,
+							Completed:   uint32(i),
+							Total:       total,
+							Finished:    true,
+							Cancelled:   true,
+						},
+					},
+				})
+				return
+			}
+			lat := srv.GetLatencyMs()
+			if lat <= 0 {
+				lat = 45
+			}
+			s.bus.Publish(&enginev1.EngineEvent{
+				Payload: &enginev1.EngineEvent_PingProgress{
+					PingProgress: &enginev1.PingProgressEvent{
+						OperationId: opID,
+						EntryId:     srv.GetEntryId(),
+						LatencyMs:   lat,
+						Success:     true,
+						Completed:   uint32(i + 1),
+						Total:       total,
+						Finished:    i+1 == len(targets),
+					},
+				},
+			})
+		}
+	}()
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_PingServers{
+			PingServers: &enginev1.PingServersResponse{
+				OperationId: opID,
+				Total:       total,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleCancelPing(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	opID := strings.TrimSpace(req.GetCancelPing().GetOperationId())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pingCancel != nil && (opID == "" || opID == s.pingOpID) {
+		s.pingCancel()
+		s.pingCancel = nil
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_CancelPing{CancelPing: &enginev1.CancelPingResponse{Cancelled: true}},
+		}
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_CancelPing{CancelPing: &enginev1.CancelPingResponse{Cancelled: false}},
+	}
+}
+
+func (s *Simulator) handleGetSettings(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_GetSettings{
+			GetSettings: &enginev1.GetSettingsResponse{
+				Settings: proto.Clone(s.settings).(*enginev1.Settings),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleSetSettings(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	next := req.GetSetSettings().GetSettings()
+	if err := validateSimSettings(next); err != nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	normalized := normalizeSimSettings(next)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := proto.Clone(s.settings).(*enginev1.Settings)
+	s.settings = normalized
+
+	liveChanged := prev.GetDefaultMode() != normalized.GetDefaultMode() ||
+		prev.GetMtu() != normalized.GetMtu() ||
+		prev.GetIpv6Policy() != normalized.GetIpv6Policy() ||
+		prev.GetBootstrapDns() != normalized.GetBootstrapDns() ||
+		!proto.Equal(prev.GetRules(), normalized.GetRules())
+
+	hotApplied := false
+	if liveChanged && (s.state == orchestrator.StateConnectedVerified || s.state == orchestrator.StateConnectedUnverified || s.state == orchestrator.StateDegraded) {
+		hotApplied = true
+		if len(s.scenario.ApplySteps) > 0 && s.state == orchestrator.StateConnectedVerified {
+			if err := s.applyStepLocked(s.scenario.ApplySteps[0]); err == nil && len(s.scenario.ApplySteps) > 1 {
+				s.launchReplayLocked(s.scenario.ApplySteps[1:])
+			}
+		}
+	}
+
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_SetSettings{
+			SetSettings: &enginev1.SetSettingsResponse{
+				Settings:   proto.Clone(s.settings).(*enginev1.Settings),
+				HotApplied: hotApplied,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleResetHwid(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	rh := req.GetResetHwid()
+	if rh == nil || !rh.GetConfirmed() {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "reset_hwid confirmation required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.subscription.GetAlwaysHwidEnabled() {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_PERMISSION_DENIED, "subscription enforces always_hwid_enabled", enginev1.ReasonCode_REASON_CODE_HWID_LIMIT)
+	}
+	if s.subscription.Hwid == nil {
+		s.subscription.Hwid = &enginev1.HwidInfo{}
+	}
+	s.subscription.Hwid.MaskedHwid = "WIN-1111****9999"
+	s.subscription.Hwid.HwidMaxDevicesReached = false
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ResetHwid{
+			ResetHwid: &enginev1.ResetHwidResponse{
+				Hwid: proto.Clone(s.subscription.GetHwid()).(*enginev1.HwidInfo),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleTestRoute(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	tr := req.GetTestRoute()
+	if tr == nil || (strings.TrimSpace(tr.GetDomain()) == "" && strings.TrimSpace(tr.GetIp()) == "" && strings.TrimSpace(tr.GetProcessName()) == "" && strings.TrimSpace(tr.GetProtocol()) == "" && tr.GetPort() == 0) {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "at least one route criterion is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if rawIP := strings.TrimSpace(tr.GetIp()); rawIP != "" {
+		if _, err := netip.ParseAddr(rawIP); err != nil {
+			return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "invalid ip: "+rawIP, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+		}
+	}
+	if tr.GetPort() > 65535 {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "port out of range", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	s.mu.Lock()
+	mode := s.status.GetMode()
+	tag := s.status.GetActiveOutboundTag()
+	rules := s.settings.GetRules()
+	s.mu.Unlock()
+
+	if tag == "" {
+		tag = "proxy"
+	}
+	if mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_TestRoute{
+				TestRoute: &enginev1.TestRouteResponse{
+					OutboundTag: "direct",
+					MatchedRule: "mode:zapret",
+					Explanation: "Zapret mode routes directly without VPN tunnel",
+					ViaVpn:      false,
+				},
+			},
+		}
+	}
+	domain := strings.ToLower(strings.TrimSpace(tr.GetDomain()))
+	if rules != nil && rules.GetDirectRuPresetEnabled() && (strings.HasSuffix(domain, ".ru") || strings.HasSuffix(domain, ".xn--p1ai")) {
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_TestRoute{
+				TestRoute: &enginev1.TestRouteResponse{
+					OutboundTag: "direct",
+					MatchedRule: "domain:ru-preset",
+					Explanation: "Matched Russian direct preset",
+					ViaVpn:      false,
+				},
+			},
+		}
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_TestRoute{
+			TestRoute: &enginev1.TestRouteResponse{
+				OutboundTag: tag,
+				MatchedRule: "default",
+				Explanation: "Routed through active VPN outbound",
+				ViaVpn:      true,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleGetZapretStatus(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_GetZapretStatus{
+			GetZapretStatus: &enginev1.GetZapretStatusResponse{
+				Status: proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleSetZapretConfig(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	cfg := req.GetSetZapretConfig()
+	if cfg == nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "set_zapret_config request is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stratID := strings.TrimSpace(cfg.GetStrategyId())
+	if err := validateZapretStrategyID(stratID, s.zapret.GetStrategies()); err != nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	s.zapret.ActiveStrategyId = stratID
+	s.zapret.GameFilterMode = normalizeEnum(cfg.GetGameFilterMode(), enginev1.ZapretGameFilterMode_name, enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED)
+	s.zapret.IpsetMode = normalizeEnum(cfg.GetIpsetMode(), enginev1.ZapretIpsetMode_name, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED)
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_SetZapretConfig{
+			SetZapretConfig: &enginev1.SetZapretConfigResponse{
+				Status: proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleInstallOrUpdateZapret(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.zapret.Installed = true
+	if s.zapret.Version == "" {
+		s.zapret.Version = "v1.10.4"
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_InstallOrUpdateZapret{
+			InstallOrUpdateZapret: &enginev1.InstallOrUpdateZapretResponse{
+				OperationId: fmt.Sprintf("zapret-install-%d", s.now().Unix()),
+				Status:      proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleRollbackZapret(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.zapret.GetRollbackAvailable() || s.zapret.GetPreviousVersion() == "" {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "no previous zapret version available", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	s.zapret.Version, s.zapret.PreviousVersion = s.zapret.PreviousVersion, s.zapret.Version
+	s.zapret.RollbackAvailable = false
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_RollbackZapret{
+			RollbackZapret: &enginev1.RollbackZapretResponse{
+				Status: proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleReadZapretUserList(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lines := append([]string(nil), s.zapretUserList...)
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ReadZapretUserList{
+			ReadZapretUserList: &enginev1.ReadZapretUserListResponse{
+				Lines:   lines,
+				RawText: strings.Join(lines, "\n"),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleWriteZapretUserList(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	wReq := req.GetWriteZapretUserList()
+	if wReq == nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "write_zapret_user_list request is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	cleaned := make([]string, 0, len(wReq.GetLines()))
+	for _, line := range wReq.GetLines() {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "-") || strings.ContainsAny(trimmed, "\x00;|&$`") {
+			return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "invalid user list line: "+trimmed, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+		}
+		cleaned = append(cleaned, trimmed)
+	}
+	s.mu.Lock()
+	s.zapretUserList = cleaned
+	s.mu.Unlock()
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_WriteZapretUserList{
+			WriteZapretUserList: &enginev1.WriteZapretUserListResponse{
+				LineCount: uint32(len(cleaned)),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleStartZapretAutoProbe(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	opID := s.startStepOperation(enginev1.StepTaskKind_STEP_TASK_KIND_ZAPRET_AUTO_PROBE, []string{"general_alt", "general_mgts"})
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_StartZapretAutoProbe{
+			StartZapretAutoProbe: &enginev1.StartZapretAutoProbeResponse{
+				OperationId: opID,
+				TotalSteps:  2,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleStartDiagnostics(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	steps := []string{"dns", "tcp", "tls", "xray_core", "tun", "zapret"}
+	opID := s.startStepOperation(enginev1.StepTaskKind_STEP_TASK_KIND_DIAGNOSTICS, steps)
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_StartDiagnostics{
+			StartDiagnostics: &enginev1.StartDiagnosticsResponse{
+				OperationId: opID,
+				TotalSteps:  uint32(len(steps)),
+			},
+		},
+	}
+}
+
+func (s *Simulator) startStepOperation(kind enginev1.StepTaskKind, stepIDs []string) string {
+	s.mu.Lock()
+	if s.stepCancel != nil {
+		s.stepCancel()
+	}
+	opID := fmt.Sprintf("step-%d", s.now().UnixNano())
+	opCtx, cancel := context.WithCancel(context.Background())
+	s.stepCancel = cancel
+	s.stepOpID = opID
+	s.mu.Unlock()
+
+	total := uint32(len(stepIDs))
+	go func() {
+		for i, id := range stepIDs {
+			if opCtx.Err() != nil {
+				s.bus.Publish(&enginev1.EngineEvent{
+					Payload: &enginev1.EngineEvent_StepProgress{
+						StepProgress: &enginev1.StepProgressEvent{
+							OperationId: opID,
+							TaskKind:    kind,
+							StepIndex:   uint32(i + 1),
+							TotalSteps:  total,
+							StepId:      id,
+							Title:       id,
+							Status:      enginev1.StepStatus_STEP_STATUS_CANCELLED,
+							Finished:    true,
+							Cancelled:   true,
+						},
+					},
+				})
+				return
+			}
+			s.bus.Publish(&enginev1.EngineEvent{
+				Payload: &enginev1.EngineEvent_StepProgress{
+					StepProgress: &enginev1.StepProgressEvent{
+						OperationId: opID,
+						TaskKind:    kind,
+						StepIndex:   uint32(i + 1),
+						TotalSteps:  total,
+						StepId:      id,
+						Title:       id,
+						Status:      enginev1.StepStatus_STEP_STATUS_PASSED,
+						ElapsedMs:   15,
+						Finished:    i+1 == len(stepIDs),
+					},
+				},
+			})
+		}
+	}()
+	return opID
+}
+
+func (s *Simulator) handleCancelStepOperation(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	opID := strings.TrimSpace(req.GetCancelStepOperation().GetOperationId())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stepCancel != nil && (opID == "" || opID == s.stepOpID) {
+		s.stepCancel()
+		s.stepCancel = nil
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_CancelStepOperation{
+				CancelStepOperation: &enginev1.CancelStepOperationResponse{Cancelled: true},
+			},
+		}
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_CancelStepOperation{
+			CancelStepOperation: &enginev1.CancelStepOperationResponse{Cancelled: false},
+		},
+	}
+}
+
+func (s *Simulator) handleClearDiscordCache(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ClearDiscordCache{
+			ClearDiscordCache: &enginev1.ClearDiscordCacheResponse{
+				ClearedBranches: []string{"discord"},
+				FreedBytes:      1048576,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleGetTimeline(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	gt := req.GetGetTimeline()
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_GetTimeline{
+			GetTimeline: &enginev1.GetTimelineResponse{
+				Entries: s.copyTimelineLocked(gt.GetLimit(), gt.GetBeforeId()),
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleResetNetwork(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	if !req.GetResetNetwork().GetConfirmed() {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "reset_network confirmation required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ResetNetwork{
+			ResetNetwork: &enginev1.ResetNetworkResponse{
+				Succeeded: true,
+				Summary:   "Simulated network stack reset complete",
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleExportDiagnostics(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_ExportDiagnostics{
+			ExportDiagnostics: &enginev1.ExportDiagnosticsResponse{
+				OutputPath:    filepath.Join("C:\\ProgramData\\GungnirVPN\\diag", "gungnir-sim-diag.zip"),
+				SizeBytes:     4096,
+				SecretsMasked: true,
+			},
+		},
+	}
+}
+
+func (s *Simulator) handleCheckUpdate(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_CheckUpdate{
+			CheckUpdate: &enginev1.CheckUpdateResponse{
+				UpdateAvailable: false,
+				CurrentVersion:  simEngineVersion,
+				LatestVersion:   simEngineVersion,
+			},
+		},
+	}
+}
+
+func (s *Simulator) launchReplayLocked(steps []ScenarioStep) {
+	if s.closed {
+		return
+	}
+	if s.replayCancel != nil {
+		s.replayCancel()
+	}
+	s.replayGen++
+	gen := s.replayGen
+	ctx, cancel := context.WithCancel(context.Background())
+	s.replayCancel = cancel
+	stepsCopy := slices.Clone(steps)
+
+	go func() {
+		for _, step := range stepsCopy {
+			if ctx.Err() != nil {
+				return
+			}
+			delay := s.effectiveDelay(step.DelayMs)
+			if delay > 0 {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+			}
+			s.mu.Lock()
+			if s.closed || s.replayGen != gen || ctx.Err() != nil {
+				s.mu.Unlock()
+				return
+			}
+			_ = s.applyStepLocked(step)
+			s.mu.Unlock()
+		}
+	}()
+}
+
+func (s *Simulator) effectiveDelay(delayMs int) time.Duration {
+	if delayMs <= 0 || s.stepScale == 0 {
+		return 0
+	}
+	return time.Duration(float64(delayMs)*s.stepScale) * time.Millisecond
+}
+
+func (s *Simulator) applyStepLocked(step ScenarioStep) error {
+	target := orchestrator.State(strings.TrimSpace(step.To))
+	reason := parseReasonCode(step.ReasonCode)
+	gctx := orchestrator.GuardContext{
+		HasLastGood:         step.Guard.HasLastGood,
+		HasLiveCandidate:    step.Guard.HasLiveCandidate,
+		LiveConfigChanged:   step.Guard.LiveConfigChanged,
+		FromApplying:        step.Guard.FromApplying || s.fromApplying,
+		ConsecutiveFailures: step.Guard.ConsecutiveFailures,
+	}
+	switch orchestrator.Event(step.Event) {
+	case orchestrator.EventChannelDegraded:
+		gctx.DegradeReason = reason
+	case orchestrator.EventAttentionRequired:
+		gctx.AttentionReason = reason
+	}
+
+	res, err := orchestrator.EvaluateTransition(s.state, orchestrator.Event(step.Event), gctx)
+	if err != nil {
+		return err
+	}
+	if res.To != target {
+		return fmt.Errorf("FSM produced %s, step requested %s", res.To, target)
+	}
+	if err := orchestrator.ValidateDirectTransition(s.state, target); err != nil {
+		return err
+	}
+
+	prev := s.state
+	s.state = target
+	if target == orchestrator.StateApplying {
+		s.fromApplying = true
+	} else if target == orchestrator.StateConnectedVerified || target == orchestrator.StateIdle || target == orchestrator.StateAttention || target == orchestrator.StateFault {
+		s.fromApplying = false
+	}
+
+	s.status.State = target.ToProto()
+	s.status.ReasonCode = reason
+	if step.ActiveEntryID != "" {
+		s.status.ActiveEntryId = step.ActiveEntryID
+	}
+	if step.ActiveOutboundTag != "" {
+		s.status.ActiveOutboundTag = step.ActiveOutboundTag
+	}
+	if step.ExitIP != "" {
+		s.status.ExitIp = step.ExitIP
+	}
+	if step.ExitCountryCode != "" {
+		s.status.ExitCountryCode = step.ExitCountryCode
+	}
+	if step.PreviousExitIP != "" {
+		s.status.PreviousExitIp = step.PreviousExitIP
+	}
+	if step.ActiveLatencyMs != 0 {
+		s.status.ActiveLatencyMs = step.ActiveLatencyMs
+	}
+	if step.ProbeTotal > 0 {
+		s.status.ProbeTotal = step.ProbeTotal
+		s.status.ProbeCompleted = step.ProbeCompleted
+	}
+	if step.Detail != "" {
+		s.status.Detail = step.Detail
+	}
+	if target == orchestrator.StateConnectedVerified && s.status.ConnectedSinceUnix == 0 {
+		s.status.ConnectedSinceUnix = s.now().Unix()
+	}
+	if target == orchestrator.StateIdle {
+		s.status.ConnectedSinceUnix = 0
+		s.status.ProbeCompleted = 0
+		s.status.ProbeTotal = 0
+	}
+
+	s.timelineSeq++
+	entry := &enginev1.TimelineEntry{
+		Id:              s.timelineSeq,
+		TimestampUnixMs: s.now().UnixMilli(),
+		FromState:       prev.ToProto(),
+		ToState:         target.ToProto(),
+		ReasonCode:      reason,
+		TransitionId:    res.TransitionID,
+		Summary:         step.Detail,
+	}
+	s.timeline = append(s.timeline, entry)
+	if len(s.timeline) > 256 {
+		s.timeline = s.timeline[len(s.timeline)-256:]
+	}
+
+	statusSnap := proto.Clone(s.status).(*enginev1.EngineStatus)
+	s.bus.Publish(&enginev1.EngineEvent{
+		Payload: &enginev1.EngineEvent_StateChanged{
+			StateChanged: &enginev1.StateChangedEvent{
+				PreviousState: prev.ToProto(),
+				CurrentState:  target.ToProto(),
+				ReasonCode:    reason,
+				TransitionId:  res.TransitionID,
+				Status:        statusSnap,
+			},
+		},
+	})
+	s.bus.Publish(&enginev1.EngineEvent{
+		Payload: &enginev1.EngineEvent_TimelineEvent{
+			TimelineEvent: &enginev1.TimelineEvent{Entry: proto.Clone(entry).(*enginev1.TimelineEntry)},
+		},
+	})
+	if step.Speed != nil {
+		s.bus.Publish(&enginev1.EngineEvent{
+			Payload: &enginev1.EngineEvent_Speed{
+				Speed: &enginev1.SpeedEvent{
+					VpnDownBps:      step.Speed.VpnDownBps,
+					VpnUpBps:        step.Speed.VpnUpBps,
+					DirectDownBps:   step.Speed.DirectDownBps,
+					DirectUpBps:     step.Speed.DirectUpBps,
+					VpnTotalRxBytes: step.Speed.VpnTotalRxBytes,
+					VpnTotalTxBytes: step.Speed.VpnTotalTxBytes,
+				},
+			},
+		})
+	}
+
+	close(s.stateCh)
+	s.stateCh = make(chan struct{})
+	return nil
+}
+
+func (s *Simulator) copyTimelineLocked(limit uint32, beforeID uint64) []*enginev1.TimelineEntry {
+	if limit == 0 {
+		limit = 50
+	}
+	out := make([]*enginev1.TimelineEntry, 0, min(int(limit), len(s.timeline)))
+	for i := len(s.timeline) - 1; i >= 0; i-- {
+		e := s.timeline[i]
+		if beforeID > 0 && e.GetId() >= beforeID {
+			continue
+		}
+		out = append(out, proto.Clone(e).(*enginev1.TimelineEntry))
+		if uint32(len(out)) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+func validateZapretStrategyID(id string, manifest []*enginev1.ZapretStrategy) error {
+	if id == "" {
+		return errors.New("strategy_id is required")
+	}
+	if strings.HasPrefix(id, "-") ||
+		strings.Contains(id, "..") ||
+		strings.ContainsAny(id, `/\ ;&|$`+"`"+`"'\n\r\t`) {
+		return fmt.Errorf("invalid strategy_id %q: raw CLI flags or path traversal forbidden", id)
+	}
+	for _, st := range manifest {
+		if st.GetId() == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown zapret strategy_id %q", id)
+}
+
+func validateSimSettings(s *enginev1.Settings) error {
+	if s == nil {
+		return errors.New("settings payload is required")
+	}
+	if s.GetMtu() != 0 && (s.GetMtu() < 576 || s.GetMtu() > 9000) {
+		return fmt.Errorf("invalid mtu %d", s.GetMtu())
+	}
+	if dns := strings.TrimSpace(s.GetBootstrapDns()); dns != "" {
+		if _, err := netip.ParseAddr(dns); err != nil {
+			return fmt.Errorf("invalid bootstrap_dns %q: %w", dns, err)
+		}
+	}
+	if rules := s.GetRules(); rules != nil {
+		for _, rule := range rules.GetAppRules() {
+			trimmed := strings.TrimSpace(rule)
+			if trimmed == "" ||
+				strings.HasPrefix(trimmed, "-") ||
+				strings.Contains(trimmed, "..") ||
+				strings.ContainsAny(trimmed, `/\;&|$`+"`") {
+				return fmt.Errorf("invalid app_rule %q", rule)
+			}
+		}
+	}
+	return nil
+}
+
+func normalizeSimSettings(s *enginev1.Settings) *enginev1.Settings {
+	cp := proto.Clone(s).(*enginev1.Settings)
+	cp.DefaultMode = normalizeEnum(cp.DefaultMode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_VPN)
+	cp.WatchdogProfile = normalizeEnum(cp.WatchdogProfile, enginev1.WatchdogPowerProfile_name, enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_UNSPECIFIED)
+	cp.Ipv6Policy = normalizeEnum(cp.Ipv6Policy, enginev1.Ipv6Policy_name, enginev1.Ipv6Policy_IPV6_POLICY_UNSPECIFIED)
+	if cp.Mtu == 0 {
+		cp.Mtu = 1420
+	}
+	if cp.Rules != nil {
+		cp.Rules.Mode = normalizeEnum(cp.Rules.Mode, enginev1.RulesMode_name, enginev1.RulesMode_RULES_MODE_UNSPECIFIED)
+		cp.Rules.AppPolicy = normalizeEnum(cp.Rules.AppPolicy, enginev1.AppRoutingPolicy_name, enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_UNSPECIFIED)
+		for _, dr := range cp.Rules.DomainRules {
+			if dr != nil {
+				dr.Action = normalizeEnum(dr.Action, enginev1.DomainRuleAction_name, enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_UNSPECIFIED)
+			}
+		}
+	}
+	return cp
+}
+
+func normalizeEnum[E ~int32](v E, names map[int32]string, fallback E) E {
+	if _, ok := names[int32(v)]; !ok {
+		return fallback
+	}
+	return v
+}
+
+func simErrResp(code enginev1.ErrorCode, msg string, reason enginev1.ReasonCode) *enginev1.EngineResponse {
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_Error{
+			Error: &enginev1.RpcError{
+				Code:       code,
+				Message:    msg,
+				ReasonCode: reason,
+			},
+		},
+	}
+}
+
+func simErrorEnvelope(requestID string, code enginev1.ErrorCode, msg string, reason enginev1.ReasonCode) *enginev1.EngineEnvelope {
+	return &enginev1.EngineEnvelope{
+		RequestId: requestID,
+		Body: &enginev1.EngineEnvelope_Response{
+			Response: simErrResp(code, msg, reason),
+		},
+	}
+}

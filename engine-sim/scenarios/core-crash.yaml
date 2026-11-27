@@ -1,0 +1,49 @@
+name: core-crash
+description: Three consecutive Xray start failures transition Starting to Fault with CORE_CRASH
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-primary
+  title: Gungnir Primary
+  expire_unix: 1798200000
+  server_now_unix: 1795608000
+  days_remaining: 30
+  usage_percent: 10
+  last_updated_unix: 1795608000
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-primary
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_SINGLE
+    is_last_used: true
+    latency_ms: 42
+    node_count: 1
+    active_outbound_tag: proxy-de-1
+connect_steps:
+  - transition_id: TR-01
+    from: Idle
+    event: Connect
+    to: Starting
+    delay_ms: 15
+    guard:
+      has_last_good: true
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    detail: "Attempting core launch"
+  - transition_id: TR-21
+    from: Starting
+    event: CoreStartFailed
+    to: Fault
+    reason_code: REASON_CODE_CORE_CRASH
+    delay_ms: 20
+    guard:
+      consecutive_failures: 3
+    detail: "xray.exe exited 3 times consecutively; see ExportDiagnostics"
+reset_steps:
+  - transition_id: TR-24
+    from: Fault
+    event: UserResetOrReconnect
+    to: Idle
+    delay_ms: 10
+    detail: "Cleared Fault state"

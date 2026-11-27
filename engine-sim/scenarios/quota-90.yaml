@@ -1,0 +1,71 @@
+name: quota-90
+description: Subscription at 90 percent traffic quota connects cleanly with warning metric
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-quota90
+  title: Gungnir 10GB Plan
+  upload_bytes: 2147483648
+  download_bytes: 7516192768
+  total_bytes: 10737418240
+  expire_unix: 1796817600
+  server_now_unix: 1795608000
+  is_expired: false
+  remaining_seconds: 1209600
+  days_remaining: 14
+  hours_remaining: 336
+  is_unlimited: false
+  is_quota_exceeded: false
+  usage_percent: 90
+  show_renew_button: true
+  expire_button_link: https://panel.example.invalid/renew
+  last_updated_unix: 1795608000
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-quota90
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_SINGLE
+    is_last_used: true
+    latency_ms: 40
+    exit_ip: 198.51.100.40
+    geo_country_code: DE
+    node_count: 1
+    active_outbound_tag: proxy-de-1
+connect_steps:
+  - transition_id: TR-01
+    from: Idle
+    event: Connect
+    to: Starting
+    delay_ms: 15
+    guard:
+      has_last_good: true
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    detail: "Connecting with 90% quota used"
+  - transition_id: TR-04
+    from: Starting
+    event: CoreStarted
+    to: ConnectedUnverified
+    delay_ms: 20
+    detail: "Core started"
+  - transition_id: TR-05
+    from: ConnectedUnverified
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 20
+    exit_ip: 198.51.100.40
+    exit_country_code: DE
+    active_latency_ms: 40
+    detail: "Connected at 90% quota usage"
+disconnect_steps:
+  - transition_id: TR-22
+    from: "*"
+    event: Disconnect
+    to: Stopping
+    delay_ms: 15
+  - transition_id: TR-23
+    from: Stopping
+    event: CoreStopped
+    to: Idle
+    delay_ms: 15

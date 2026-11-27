@@ -1,0 +1,111 @@
+name: stall-16kb
+description: Detects 16 KiB DPI stall, quarantines active node, switches to backup node, and verifies
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-primary
+  title: Gungnir Primary
+  upload_bytes: 536870912
+  download_bytes: 1073741824
+  total_bytes: 10737418240
+  expire_unix: 1798200000
+  server_now_unix: 1795608000
+  days_remaining: 30
+  usage_percent: 15
+  last_updated_unix: 1795608000
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-primary
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_POOL
+    is_last_used: true
+    latency_ms: 42
+    exit_ip: 198.51.100.10
+    geo_country_code: DE
+    node_count: 2
+    active_outbound_tag: proxy-de-1
+  - entry_id: entry-fi-02
+    subscription_id: sub-primary
+    remarks: "FI Helsinki #2"
+    country_code: FI
+    server_class: SERVER_CLASS_SINGLE
+    latency_ms: 55
+    exit_ip: 198.51.100.20
+    geo_country_code: FI
+    node_count: 1
+    active_outbound_tag: proxy-fi-1
+connect_steps:
+  - transition_id: TR-01
+    from: Idle
+    event: Connect
+    to: Starting
+    delay_ms: 15
+    guard:
+      has_last_good: true
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    detail: "Instant connect via lastGood"
+  - transition_id: TR-04
+    from: Starting
+    event: CoreStarted
+    to: ConnectedUnverified
+    delay_ms: 20
+    detail: "Core started, running Phase 2"
+  - transition_id: TR-05
+    from: ConnectedUnverified
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 20
+    exit_ip: 198.51.100.10
+    exit_country_code: DE
+    active_latency_ms: 42
+    detail: "Verified on proxy-de-1"
+  - transition_id: TR-06
+    from: ConnectedVerified
+    event: ChannelDegraded
+    to: Degraded
+    reason_code: REASON_CODE_NODE_STALL_16KB
+    delay_ms: 25
+    detail: "Detected 16 KiB stall on proxy-de-1"
+  - transition_id: TR-07
+    from: Degraded
+    event: SwitchNode
+    to: Switching
+    reason_code: REASON_CODE_NODE_STALL_16KB
+    delay_ms: 25
+    guard:
+      has_live_candidate: true
+    previous_exit_ip: 198.51.100.10
+    active_outbound_tag: proxy-de-2
+    detail: "Switching to proxy-de-2"
+  - transition_id: TR-08
+    from: Switching
+    event: SwitchCompleted
+    to: ConnectedUnverified
+    delay_ms: 20
+    active_outbound_tag: proxy-de-2
+    detail: "Verifying switched node proxy-de-2"
+  - transition_id: TR-05
+    from: ConnectedUnverified
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 20
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-2
+    exit_ip: 198.51.100.11
+    exit_country_code: DE
+    previous_exit_ip: 198.51.100.10
+    active_latency_ms: 49
+    detail: "Recovered after 16 KiB stall"
+disconnect_steps:
+  - transition_id: TR-22
+    from: "*"
+    event: Disconnect
+    to: Stopping
+    delay_ms: 15
+  - transition_id: TR-23
+    from: Stopping
+    event: CoreStopped
+    to: Idle
+    delay_ms: 15

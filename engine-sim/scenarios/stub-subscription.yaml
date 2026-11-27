@@ -1,0 +1,37 @@
+name: stub-subscription
+description: Provider returned only stub entries, triggering Attention with SUB_STUB
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-stub
+  title: Provider Notice
+  is_stub: true
+  support_url: https://panel.example.invalid/support
+  last_updated_unix: 1795608000
+  hwid:
+    masked_hwid: WIN-9a8b****EF90
+    hwid_not_supported: true
+    last_http_status: 404
+servers:
+  - entry_id: entry-stub-01
+    subscription_id: sub-stub
+    remarks: "App not supported"
+    description: "Provider returned stub entry"
+    country_code: ""
+    server_class: SERVER_CLASS_STUB
+    node_count: 1
+connect_steps:
+  - transition_id: TR-20
+    from: Idle
+    event: AttentionRequired
+    to: Attention
+    reason_code: REASON_CODE_SUB_STUB
+    delay_ms: 10
+    detail: "Subscription contains only stub entries"
+reset_steps:
+  - transition_id: TR-24
+    from: Attention
+    event: UserResetOrReconnect
+    to: Idle
+    delay_ms: 10
+    detail: "Cleared attention state"

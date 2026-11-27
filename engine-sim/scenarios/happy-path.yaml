@@ -1,0 +1,146 @@
+name: happy-path
+description: Clean connection with probing, Phase 2 verification, and steady speed telemetry
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-primary
+  title: Gungnir Primary
+  upload_bytes: 536870912
+  download_bytes: 2147483648
+  total_bytes: 10737418240
+  expire_unix: 1798200000
+  server_now_unix: 1795608000
+  is_expired: false
+  remaining_seconds: 2592000
+  days_remaining: 30
+  hours_remaining: 720
+  is_unlimited: false
+  is_quota_exceeded: false
+  usage_percent: 25
+  profile_web_page_url: https://panel.example.invalid/profile
+  support_url: https://panel.example.invalid/support
+  update_interval_hours: 12
+  last_updated_unix: 1795608000
+  hwid:
+    masked_hwid: WIN-9a8b****EF90
+    device_model: Desktop
+    device_os: Windows 11
+    hwid_active: true
+    hwid_limit: 5
+    last_http_status: 200
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-primary
+    remarks: "DE Frankfurt #1"
+    description: "Low-latency Wire/Reality"
+    country_code: DE
+    server_class: SERVER_CLASS_POOL
+    network_tags: ["wifi", "ethernet"]
+    is_favorite: true
+    is_last_used: true
+    latency_ms: 42
+    exit_ip: 198.51.100.10
+    geo_country_code: DE
+    node_count: 3
+    active_outbound_tag: proxy-de-1
+  - entry_id: entry-fi-02
+    subscription_id: sub-primary
+    remarks: "FI Helsinki #2"
+    description: "Nordic fallback"
+    country_code: FI
+    server_class: SERVER_CLASS_SINGLE
+    network_tags: ["wifi"]
+    latency_ms: 58
+    exit_ip: 198.51.100.20
+    geo_country_code: FI
+    node_count: 1
+    active_outbound_tag: proxy-fi-1
+  - entry_id: entry-nl-03
+    subscription_id: sub-primary
+    remarks: "NL Amsterdam #3"
+    description: "High throughput"
+    country_code: NL
+    server_class: SERVER_CLASS_POOL
+    network_tags: ["ethernet"]
+    latency_ms: 64
+    exit_ip: 198.51.100.30
+    geo_country_code: NL
+    node_count: 2
+    active_outbound_tag: proxy-nl-1
+zapret:
+  installed: true
+  version: v1.10.4
+  active_strategy_id: general_alt
+  game_filter_mode: ZAPRET_GAME_FILTER_MODE_RTMP_SAFE
+  ipset_mode: ZAPRET_IPSET_MODE_LIST
+  strategies:
+    - id: general_alt
+      display_name: "General ALT"
+      description: "Recommended balanced DPI bypass"
+      recommended: true
+    - id: general_mgts
+      display_name: "General MGTS"
+      description: "Profile for strict ISP filtering"
+      recommended: false
+connect_steps:
+  - transition_id: TR-02
+    from: Idle
+    event: Connect
+    to: Probing
+    delay_ms: 15
+    guard:
+      has_last_good: false
+    active_entry_id: entry-de-01
+    probe_completed: 1
+    probe_total: 3
+    detail: "Probing 3 servers"
+  - transition_id: TR-03
+    from: Probing
+    event: CandidateSelected
+    to: Starting
+    delay_ms: 25
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    active_latency_ms: 42
+    probe_completed: 3
+    probe_total: 3
+    detail: "Selected DE Frankfurt #1 (42 ms)"
+  - transition_id: TR-04
+    from: Starting
+    event: CoreStarted
+    to: ConnectedUnverified
+    delay_ms: 25
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    detail: "Running Phase 2 verification via probe-inbound"
+  - transition_id: TR-05
+    from: ConnectedUnverified
+    event: Phase2Passed
+    to: ConnectedVerified
+    delay_ms: 25
+    active_entry_id: entry-de-01
+    active_outbound_tag: proxy-de-1
+    exit_ip: 198.51.100.10
+    exit_country_code: DE
+    active_latency_ms: 42
+    detail: "Tunnel verified"
+    speed:
+      vpn_down_bps: 12500000
+      vpn_up_bps: 3200000
+      direct_down_bps: 850000
+      direct_up_bps: 120000
+      vpn_total_rx_bytes: 65536
+      vpn_total_tx_bytes: 16384
+disconnect_steps:
+  - transition_id: TR-22
+    from: "*"
+    event: Disconnect
+    to: Stopping
+    delay_ms: 15
+    detail: "Stopping core"
+  - transition_id: TR-23
+    from: Stopping
+    event: CoreStopped
+    to: Idle
+    delay_ms: 15
+    detail: "Disconnected"

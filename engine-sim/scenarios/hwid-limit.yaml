@@ -1,0 +1,41 @@
+name: hwid-limit
+description: Remnawave HTTP 404 with x-hwid-max-devices-reached=true triggers Attention HWID_LIMIT
+initial_state: Idle
+mode: CONNECTION_MODE_VPN
+subscription:
+  id: sub-hwid
+  title: Gungnir Primary
+  profile_web_page_url: https://panel.example.invalid/devices
+  support_url: https://panel.example.invalid/support
+  last_updated_unix: 1795608000
+  hwid:
+    masked_hwid: WIN-9a8b****EF90
+    device_model: Desktop
+    device_os: Windows 11
+    hwid_active: true
+    hwid_limit: 3
+    hwid_max_devices_reached: true
+    last_http_status: 404
+servers:
+  - entry_id: entry-de-01
+    subscription_id: sub-hwid
+    remarks: "DE Frankfurt #1"
+    country_code: DE
+    server_class: SERVER_CLASS_SINGLE
+    latency_ms: 44
+    node_count: 1
+connect_steps:
+  - transition_id: TR-20
+    from: Idle
+    event: AttentionRequired
+    to: Attention
+    reason_code: REASON_CODE_HWID_LIMIT
+    delay_ms: 10
+    detail: "Device limit 3 reached on panel"
+reset_steps:
+  - transition_id: TR-24
+    from: Attention
+    event: UserResetOrReconnect
+    to: Idle
+    delay_ms: 10
+    detail: "Cleared HWID limit notice"
