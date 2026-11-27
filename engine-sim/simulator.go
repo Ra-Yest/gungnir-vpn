@@ -71,14 +71,15 @@ type Simulator struct {
 
 	handlers map[string]simHandlerFunc
 
-	mu             sync.Mutex
-	state          orchestrator.State
-	fromApplying   bool
-	status         *enginev1.EngineStatus
-	subscription   *enginev1.SubscriptionInfo
-	servers        []*enginev1.ServerSummary
-	settings       *enginev1.Settings
-	zapret         *enginev1.ZapretStatus
+	mu                  sync.Mutex
+	state               orchestrator.State
+	fromApplying        bool
+	status              *enginev1.EngineStatus
+	subscription        *enginev1.SubscriptionInfo
+	servers             []*enginev1.ServerSummary
+	settings            *enginev1.Settings
+	prevWorkingSettings *enginev1.Settings
+	zapret              *enginev1.ZapretStatus
 	zapretUserList []string
 	timeline       []*enginev1.TimelineEntry
 	timelineSeq    uint64
@@ -720,6 +721,30 @@ func (s *Simulator) handleDisconnect(_ context.Context, _ *enginev1.EngineReques
 			},
 		}
 	}
+	if s.state == orchestrator.StateAttention || s.state == orchestrator.StateFault {
+		if s.replayCancel != nil {
+			s.replayCancel()
+			s.replayCancel = nil
+		}
+		step := ScenarioStep{
+			TransitionID: "TR-24",
+			From:         string(s.state),
+			Event:        string(orchestrator.EventUserResetOrReconnect),
+			To:           string(orchestrator.StateIdle),
+			Detail:       "disconnect cleared terminal state",
+		}
+		if err := s.applyStepLocked(step); err != nil {
+			s.mu.Unlock()
+			return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+		}
+		statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
+		s.mu.Unlock()
+		return &enginev1.EngineResponse{
+			Result: &enginev1.EngineResponse_Disconnect{
+				Disconnect: &enginev1.DisconnectResponse{Status: statusCopy},
+			},
+		}
+	}
 	if !orchestrator.IsActiveState(s.state) {
 		cur := s.state
 		s.mu.Unlock()
@@ -757,7 +782,7 @@ func (s *Simulator) handleDisconnect(_ context.Context, _ *enginev1.EngineReques
 
 func (s *Simulator) handleResetError(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
 	s.mu.Lock()
-	if s.state != orchestrator.StateAttention && s.state != orchestrator.StateFault {
+	if s.state == orchestrator.StateIdle {
 		statusCopy := proto.Clone(s.status).(*enginev1.EngineStatus)
 		s.mu.Unlock()
 		return &enginev1.EngineResponse{
@@ -765,6 +790,15 @@ func (s *Simulator) handleResetError(_ context.Context, _ *enginev1.EngineReques
 				ResetError: &enginev1.ResetErrorResponse{Status: statusCopy},
 			},
 		}
+	}
+	if s.state != orchestrator.StateAttention && s.state != orchestrator.StateFault {
+		cur := s.state
+		s.mu.Unlock()
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, fmt.Sprintf("cannot ResetError from %s", cur), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if s.replayCancel != nil {
+		s.replayCancel()
+		s.replayCancel = nil
 	}
 	steps := s.scenario.ResetSteps
 	if len(steps) == 0 {
@@ -1094,12 +1128,20 @@ func (s *Simulator) handleSetSettings(_ context.Context, req *enginev1.EngineReq
 		!proto.Equal(prev.GetRules(), normalized.GetRules())
 
 	hotApplied := false
-	if liveChanged && (s.state == orchestrator.StateConnectedVerified || s.state == orchestrator.StateConnectedUnverified || s.state == orchestrator.StateDegraded) {
-		hotApplied = true
-		if len(s.scenario.ApplySteps) > 0 && s.state == orchestrator.StateConnectedVerified {
-			if err := s.applyStepLocked(s.scenario.ApplySteps[0]); err == nil && len(s.scenario.ApplySteps) > 1 {
+	if liveChanged && len(s.scenario.ApplySteps) > 0 &&
+		(s.state == orchestrator.StateConnectedVerified || s.state == orchestrator.StateConnectedUnverified || s.state == orchestrator.StateDegraded) {
+		if s.replayCancel != nil {
+			s.replayCancel()
+			s.replayCancel = nil
+		}
+		s.prevWorkingSettings = prev
+		if err := s.applyStepLocked(s.scenario.ApplySteps[0]); err == nil && s.state == orchestrator.StateApplying {
+			hotApplied = true
+			if len(s.scenario.ApplySteps) > 1 {
 				s.launchReplayLocked(s.scenario.ApplySteps[1:])
 			}
+		} else {
+			s.prevWorkingSettings = nil
 		}
 	}
 
@@ -1516,7 +1558,10 @@ func (s *Simulator) effectiveDelay(delayMs int) time.Duration {
 
 func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	target := orchestrator.State(strings.TrimSpace(step.To))
-	reason := parseReasonCode(step.ReasonCode)
+	reason, err := parseReasonCode(step.ReasonCode)
+	if err != nil {
+		return err
+	}
 	gctx := orchestrator.GuardContext{
 		HasLastGood:         step.Guard.HasLastGood,
 		HasLiveCandidate:    step.Guard.HasLiveCandidate,
@@ -1546,8 +1591,18 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	s.state = target
 	if target == orchestrator.StateApplying {
 		s.fromApplying = true
+		if s.prevWorkingSettings == nil && s.settings != nil {
+			s.prevWorkingSettings = proto.Clone(s.settings).(*enginev1.Settings)
+		}
+	} else if res.TransitionID == "TR-14" || target == orchestrator.StateRollback {
+		s.fromApplying = false
+		if s.prevWorkingSettings != nil {
+			s.settings = proto.Clone(s.prevWorkingSettings).(*enginev1.Settings)
+			s.prevWorkingSettings = nil
+		}
 	} else if target == orchestrator.StateConnectedVerified || target == orchestrator.StateIdle || target == orchestrator.StateAttention || target == orchestrator.StateFault {
 		s.fromApplying = false
+		s.prevWorkingSettings = nil
 	}
 
 	s.status.State = target.ToProto()

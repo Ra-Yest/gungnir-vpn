@@ -310,7 +310,10 @@ func validateStepChain(scenarioName, chainName string, startState orchestrator.S
 			return "", fmt.Errorf("engine-sim: scenario %q %s[%d]: unknown target state %q", scenarioName, chainName, i, step.To)
 		}
 
-		reason := parseReasonCode(step.ReasonCode)
+		reason, err := parseReasonCode(step.ReasonCode)
+		if err != nil {
+			return "", fmt.Errorf("engine-sim: scenario %q %s[%d]: %w", scenarioName, chainName, i, err)
+		}
 		gctx := orchestrator.GuardContext{
 			HasLastGood:         step.Guard.HasLastGood,
 			HasLiveCandidate:    step.Guard.HasLiveCandidate,
@@ -459,18 +462,18 @@ func parseConnectionMode(raw string) enginev1.ConnectionMode {
 	}
 }
 
-func parseReasonCode(raw string) enginev1.ReasonCode {
+func parseReasonCode(raw string) (enginev1.ReasonCode, error) {
 	key := strings.ToUpper(strings.TrimSpace(raw))
 	if key == "" {
-		return enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		return enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil
 	}
 	if v, ok := enginev1.ReasonCode_value[key]; ok {
-		return enginev1.ReasonCode(v)
+		return enginev1.ReasonCode(v), nil
 	}
 	if v, ok := enginev1.ReasonCode_value["REASON_CODE_"+key]; ok {
-		return enginev1.ReasonCode(v)
+		return enginev1.ReasonCode(v), nil
 	}
-	return enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	return enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, fmt.Errorf("unknown reason_code %q", raw)
 }
 
 func parseServerClass(raw string) enginev1.ServerClass {

@@ -155,9 +155,10 @@ func TestRepeatedDisconnectWhileStoppingDoesNotWedge(t *testing.T) {
 	}
 }
 
-// TestDisconnectFromTerminalStatePreservesInvalidArgument verifies that
-// calling Disconnect from Attention returns INVALID_ARGUMENT (negative test).
-func TestDisconnectFromTerminalStatePreservesInvalidArgument(t *testing.T) {
+// TestDisconnectFromTerminalStateClearsToIdleViaTR24 verifies that calling
+// Disconnect from Attention accepts the command and clears the terminal state
+// to Idle via TR-24, matching engine/orchestrator/actor_ops.go.
+func TestDisconnectFromTerminalStateClearsToIdleViaTR24(t *testing.T) {
 	sc, err := enginesim.LoadScenario("hwid-limit")
 	if err != nil {
 		t.Fatalf("LoadScenario(hwid-limit): %v", err)
@@ -194,9 +195,15 @@ func TestDisconnectFromTerminalStatePreservesInvalidArgument(t *testing.T) {
 	if resp.GetRequestId() != "term-disc-1" {
 		t.Fatalf("request_id=%q, want term-disc-1", resp.GetRequestId())
 	}
-	rpcErr := resp.GetResponse().GetError()
-	if rpcErr == nil || rpcErr.GetCode() != enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
-		t.Fatalf("expected INVALID_ARGUMENT disconnecting from Attention, got %+v", resp.GetResponse())
+	if rpcErr := resp.GetResponse().GetError(); rpcErr != nil {
+		t.Fatalf("unexpected error disconnecting from Attention: %+v", rpcErr)
+	}
+	disc := resp.GetResponse().GetDisconnect()
+	if disc == nil || disc.GetStatus().GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE {
+		t.Fatalf("expected Idle status after Disconnect from Attention, got %+v", resp.GetResponse())
+	}
+	if disc.GetStatus().GetReasonCode() != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		t.Fatalf("expected REASON_CODE_UNSPECIFIED after TR-24, got %v", disc.GetStatus().GetReasonCode())
 	}
 }
 
