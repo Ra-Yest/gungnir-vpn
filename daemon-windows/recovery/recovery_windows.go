@@ -20,6 +20,7 @@ import (
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
 
 const (
@@ -434,13 +435,5 @@ func isBenignAbsentOutput(stdout, stderr string, err error) bool {
 }
 
 func errorResp(code enginev1.ErrorCode, msg string, reason enginev1.ReasonCode) *enginev1.EngineResponse {
-	return &enginev1.EngineResponse{
-		Result: &enginev1.EngineResponse_Error{
-			Error: &enginev1.RpcError{
-				Code:       code,
-				Message:    msg,
-				ReasonCode: reason,
-			},
-		},
-	}
+	return rpc.ErrorResponse(code, msg, reason)
 }

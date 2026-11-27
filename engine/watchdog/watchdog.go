@@ -47,18 +47,18 @@ type Signal struct {
 
 // SessionConfig describes the active tunnel monitored by Watchdog.
 type SessionConfig struct {
-	EntryID        string
-	OutboundTag    string
-	DirectTag      string
-	Ports          patcher.AllocatedPorts
-	ProbeAuth      patcher.ProbeAuth
-	Profile        enginev1.WatchdogPowerProfile
-	SoftStart      time.Duration
-	HeadURL        string
-	LocationURL    string
-	StatsOverride  StatsSource
-	DisableLoop    bool // If true, caller drives polls synchronously via Step (useful for deterministic clock tests).
-	PollInterval   time.Duration
+	EntryID       string
+	OutboundTag   string
+	DirectTag     string
+	Ports         patcher.AllocatedPorts
+	ProbeAuth     patcher.ProbeAuth
+	Profile       enginev1.WatchdogPowerProfile
+	SoftStart     time.Duration
+	HeadURL       string
+	LocationURL   string
+	StatsOverride StatsSource
+	DisableLoop   bool // If true, caller drives polls synchronously via Step (useful for deterministic clock tests).
+	PollInterval  time.Duration
 }
 
 // Config configures a Watchdog instance.
@@ -439,28 +439,8 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 	}
 
 	switch dec.Action {
-	case ActionEmitDegraded:
-		w.emit(Signal{
-			Kind:        SignalDegraded,
-			SessionID:   sess.id,
-			EntryID:     sess.cfg.EntryID,
-			OutboundTag: sess.cfg.OutboundTag,
-			ReasonCode:  dec.ReasonCode,
-			Detail:      dec.Detail,
-			At:          now,
-		})
-		return dec, nil
-
-	case ActionEmitNetDown:
-		w.emit(Signal{
-			Kind:        SignalNetDown,
-			SessionID:   sess.id,
-			EntryID:     sess.cfg.EntryID,
-			OutboundTag: sess.cfg.OutboundTag,
-			ReasonCode:  dec.ReasonCode,
-			Detail:      dec.Detail,
-			At:          now,
-		})
+	case ActionEmitDegraded, ActionEmitNetDown:
+		w.emitDecisionSignal(sess, dec, now)
 		return dec, nil
 
 	case ActionProbeDeadPipe, ActionProbeCanary:
@@ -487,32 +467,32 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 		probeDec := sess.detector.RecordProbeOutcome(probeAt, headOK, directAlive)
 		w.mu.Unlock()
 
-		switch probeDec.Action {
-		case ActionEmitDegraded:
-			w.emit(Signal{
-				Kind:        SignalDegraded,
-				SessionID:   sess.id,
-				EntryID:     sess.cfg.EntryID,
-				OutboundTag: sess.cfg.OutboundTag,
-				ReasonCode:  probeDec.ReasonCode,
-				Detail:      probeDec.Detail,
-				At:          probeAt,
-			})
-		case ActionEmitNetDown:
-			w.emit(Signal{
-				Kind:        SignalNetDown,
-				SessionID:   sess.id,
-				EntryID:     sess.cfg.EntryID,
-				OutboundTag: sess.cfg.OutboundTag,
-				ReasonCode:  probeDec.ReasonCode,
-				Detail:      probeDec.Detail,
-				At:          probeAt,
-			})
-		}
+		w.emitDecisionSignal(sess, probeDec, probeAt)
 		return probeDec, nil
 	}
 
 	return dec, nil
+}
+
+func (w *Watchdog) emitDecisionSignal(sess *activeSession, dec Decision, at time.Duration) {
+	var kind SignalKind
+	switch dec.Action {
+	case ActionEmitDegraded:
+		kind = SignalDegraded
+	case ActionEmitNetDown:
+		kind = SignalNetDown
+	default:
+		return
+	}
+	w.emit(Signal{
+		Kind:        kind,
+		SessionID:   sess.id,
+		EntryID:     sess.cfg.EntryID,
+		OutboundTag: sess.cfg.OutboundTag,
+		ReasonCode:  dec.ReasonCode,
+		Detail:      dec.Detail,
+		At:          at,
+	})
 }
 
 func (w *Watchdog) runSessionLoop(ctx context.Context, sess *activeSession, interval time.Duration) {

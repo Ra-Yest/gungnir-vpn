@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
 
 var (
@@ -347,17 +348,10 @@ func hasControlChars(s string) bool {
 }
 
 func invalidArgEnvelope(requestID, message string) *enginev1.EngineEnvelope {
-	return &enginev1.EngineEnvelope{
-		RequestId: requestID,
-		Body: &enginev1.EngineEnvelope_Response{
-			Response: &enginev1.EngineResponse{
-				Result: &enginev1.EngineResponse_Error{
-					Error: &enginev1.RpcError{
-						Code:    enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
-						Message: message,
-					},
-				},
-			},
-		},
-	}
+	return rpc.ErrorEnvelope(
+		requestID,
+		enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
+		message,
+		enginev1.ReasonCode_REASON_CODE_UNSPECIFIED,
+	)
 }

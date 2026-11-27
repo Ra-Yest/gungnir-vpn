@@ -8,13 +8,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
 
 // Canonical Discord desktop branch directory names under %APPDATA%.
@@ -136,14 +136,7 @@ func (c *Cleaner) HandleClearDiscordCache(ctx context.Context, _ *enginev1.Engin
 		if errors.Is(err, context.Canceled) {
 			code = enginev1.ErrorCode_ERROR_CODE_CANCELLED
 		}
-		return &enginev1.EngineResponse{
-			Result: &enginev1.EngineResponse_Error{
-				Error: &enginev1.RpcError{
-					Code:    code,
-					Message: err.Error(),
-				},
-			},
-		}
+		return rpc.ErrorResponse(code, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_ClearDiscordCache{
@@ -237,25 +230,7 @@ func clearCacheDirSafely(ctx context.Context, cacheDir string) (freedBytes uint6
 		if err := ctx.Err(); err != nil {
 			return freedBytes, true, err
 		}
-		childPath := filepath.Join(cacheDir, entry.Name())
-		childInfo, lerr := os.Lstat(childPath)
-		if lerr != nil {
-			continue
-		}
-		if childInfo.Mode()&os.ModeSymlink != 0 {
-			// Remove the symlink entry itself without recursing into its target.
-			_ = os.Remove(childPath)
-			continue
-		}
-		if childInfo.IsDir() {
-			freedBytes += removeDirContentsSafely(ctx, childPath)
-			_ = os.Remove(childPath)
-			continue
-		}
-		size := uint64(max(0, childInfo.Size()))
-		if remErr := os.Remove(childPath); remErr == nil {
-			freedBytes += size
-		}
+		freedBytes += removeEntrySafely(ctx, filepath.Join(cacheDir, entry.Name()))
 	}
 	return freedBytes, true, nil
 }
@@ -270,26 +245,29 @@ func removeDirContentsSafely(ctx context.Context, dirPath string) uint64 {
 		if ctx.Err() != nil {
 			return freed
 		}
-		p := filepath.Join(dirPath, entry.Name())
-		info, lerr := os.Lstat(p)
-		if lerr != nil {
-			continue
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			_ = os.Remove(p)
-			continue
-		}
-		if info.IsDir() {
-			freed += removeDirContentsSafely(ctx, p)
-			_ = os.Remove(p)
-			continue
-		}
-		sz := uint64(max(0, info.Size()))
-		if remErr := os.Remove(p); remErr == nil {
-			freed += sz
-		}
+		freed += removeEntrySafely(ctx, filepath.Join(dirPath, entry.Name()))
 	}
 	return freed
 }
 
-var _ = fs.ErrNotExist
+func removeEntrySafely(ctx context.Context, entryPath string) uint64 {
+	info, lerr := os.Lstat(entryPath)
+	if lerr != nil {
+		return 0
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		// Remove the symlink entry itself without recursing into its target.
+		_ = os.Remove(entryPath)
+		return 0
+	}
+	if info.IsDir() {
+		freed := removeDirContentsSafely(ctx, entryPath)
+		_ = os.Remove(entryPath)
+		return freed
+	}
+	size := uint64(max(0, info.Size()))
+	if remErr := os.Remove(entryPath); remErr == nil {
+		return size
+	}
+	return 0
+}

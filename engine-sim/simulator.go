@@ -80,17 +80,17 @@ type Simulator struct {
 	settings            *enginev1.Settings
 	prevWorkingSettings *enginev1.Settings
 	zapret              *enginev1.ZapretStatus
-	zapretUserList []string
-	timeline       []*enginev1.TimelineEntry
-	timelineSeq    uint64
-	replayCancel   context.CancelFunc
-	replayGen      uint64
-	pingCancel     context.CancelFunc
-	pingOpID       string
-	stepCancel     context.CancelFunc
-	stepOpID       string
-	stateCh        chan struct{}
-	closed         bool
+	zapretUserList      []string
+	timeline            []*enginev1.TimelineEntry
+	timelineSeq         uint64
+	replayCancel        context.CancelFunc
+	replayGen           uint64
+	pingCancel          context.CancelFunc
+	pingOpID            string
+	stepCancel          context.CancelFunc
+	stepOpID            string
+	stateCh             chan struct{}
+	closed              bool
 }
 
 // NewSimulator constructs a Simulator initialized from sc.
@@ -205,14 +205,14 @@ func buildProtoSubscription(sc ScenarioSubscription) *enginev1.SubscriptionInfo 
 		LastUpdatedUnix:     sc.LastUpdatedUnix,
 		IsStub:              sc.IsStub,
 		Hwid: &enginev1.HwidInfo{
-			MaskedHwid:           sc.Hwid.MaskedHwid,
-			DeviceModel:          sc.Hwid.DeviceModel,
-			DeviceOs:             sc.Hwid.DeviceOS,
-			HwidActive:           sc.Hwid.HwidActive,
-			HwidLimit:            sc.Hwid.HwidLimit,
+			MaskedHwid:            sc.Hwid.MaskedHwid,
+			DeviceModel:           sc.Hwid.DeviceModel,
+			DeviceOs:              sc.Hwid.DeviceOS,
+			HwidActive:            sc.Hwid.HwidActive,
+			HwidLimit:             sc.Hwid.HwidLimit,
 			HwidMaxDevicesReached: sc.Hwid.HwidMaxDevicesReached,
-			HwidNotSupported:     sc.Hwid.HwidNotSupported,
-			LastHttpStatus:       sc.Hwid.LastHTTPStatus,
+			HwidNotSupported:      sc.Hwid.HwidNotSupported,
+			LastHttpStatus:        sc.Hwid.LastHTTPStatus,
 		},
 	}
 }
@@ -423,164 +423,10 @@ func (s *Simulator) HandleBytes(ctx context.Context, payload []byte) ([]byte, er
 
 // ServeConn serves length-prefixed binary Protobuf RPC requests and subscribed events.
 func (s *Simulator) ServeConn(ctx context.Context, rw io.ReadWriteCloser) error {
-	if rw == nil {
-		return io.ErrClosedPipe
-	}
-	connCtx, cancel := context.WithCancel(ctx)
-	stopCtxWatch := context.AfterFunc(ctx, func() {
-		_ = rw.Close()
+	return rpc.ServeStream(ctx, rw, rpc.ConnServeConfig{
+		Bus:            s.bus,
+		HandleEnvelope: s.HandleEnvelope,
 	})
-
-	writeCh := make(chan *enginev1.EngineEnvelope, 64)
-	writeDone := make(chan error, 1)
-	go func() {
-		defer close(writeDone)
-		for env := range writeCh {
-			if err := rpc.WriteEnvelope(rw, env); err != nil {
-				cancel()
-				_ = rw.Close()
-				writeDone <- err
-				return
-			}
-		}
-		writeDone <- nil
-	}()
-
-	var (
-		subMu   sync.Mutex
-		sub     *rpc.Subscriber
-		evStop  context.CancelFunc
-		subDone chan struct{}
-	)
-	stopSub := func() {
-		subMu.Lock()
-		stop := evStop
-		evStop = nil
-		oldSub := sub
-		sub = nil
-		done := subDone
-		subDone = nil
-		subMu.Unlock()
-
-		if stop != nil {
-			stop()
-		}
-		if oldSub != nil {
-			s.bus.Unsubscribe(oldSub)
-		}
-		if done != nil {
-			<-done
-		}
-	}
-	defer func() {
-		stopCtxWatch()
-		cancel()
-		stopSub()
-		close(writeCh)
-		<-writeDone
-	}()
-
-	sendEnv := func(env *enginev1.EngineEnvelope) bool {
-		if connCtx.Err() != nil {
-			return false
-		}
-		select {
-		case <-connCtx.Done():
-			return false
-		case writeCh <- env:
-			return true
-		}
-	}
-
-	startSub := func(lastSeenSeq uint64) (uint64, bool) {
-		stopSub()
-		newSub, curSeq, snapReq := s.bus.Subscribe(lastSeenSeq, 0)
-		evCtx, evCancel := context.WithCancel(connCtx)
-		done := make(chan struct{})
-		subMu.Lock()
-		sub = newSub
-		evStop = evCancel
-		subDone = done
-		subMu.Unlock()
-
-		go func() {
-			defer close(done)
-			for {
-				for {
-					ev, ok := newSub.TryNext()
-					if !ok {
-						break
-					}
-					if !sendEnv(&enginev1.EngineEnvelope{
-						Body: &enginev1.EngineEnvelope_Event{Event: ev},
-					}) {
-						return
-					}
-				}
-				select {
-				case <-evCtx.Done():
-					return
-				case _, ok := <-newSub.Notify():
-					if !ok {
-						return
-					}
-				}
-			}
-		}()
-		return curSeq, snapReq
-	}
-
-	for {
-		frame, err := rpc.ReadFrame(rw)
-		if err != nil {
-			switch {
-			case errors.Is(err, rpc.ErrEmptyFrame):
-				sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_EMPTY_FRAME, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))
-				return err
-			case errors.Is(err, rpc.ErrFrameTooLarge):
-				sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_FRAME_TOO_LARGE, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))
-				return err
-			case errors.Is(err, io.EOF):
-				return nil
-			default:
-				return err
-			}
-		}
-
-		var env enginev1.EngineEnvelope
-		if uErr := proto.Unmarshal(frame, &env); uErr != nil {
-			if !sendEnv(simErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "malformed protobuf envelope: "+uErr.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)) {
-				return connCtx.Err()
-			}
-			continue
-		}
-
-		if subReq := env.GetRequest().GetSubscribeEvents(); subReq != nil {
-			curSeq, snapReq := startSub(subReq.GetLastSeenSeq())
-			resp := &enginev1.EngineEnvelope{
-				RequestId: env.GetRequestId(),
-				Body: &enginev1.EngineEnvelope_Response{
-					Response: &enginev1.EngineResponse{
-						Result: &enginev1.EngineResponse_SubscribeEvents{
-							SubscribeEvents: &enginev1.SubscribeEventsResponse{
-								CurrentSeq:       curSeq,
-								SnapshotRequired: snapReq,
-							},
-						},
-					},
-				},
-			}
-			if !sendEnv(resp) {
-				return connCtx.Err()
-			}
-			continue
-		}
-
-		respEnv := s.HandleEnvelope(connCtx, &env)
-		if !sendEnv(respEnv) {
-			return connCtx.Err()
-		}
-	}
 }
 
 func (s *Simulator) registerHandlers() {
@@ -1782,22 +1628,9 @@ func normalizeEnum[E ~int32](v E, names map[int32]string, fallback E) E {
 }
 
 func simErrResp(code enginev1.ErrorCode, msg string, reason enginev1.ReasonCode) *enginev1.EngineResponse {
-	return &enginev1.EngineResponse{
-		Result: &enginev1.EngineResponse_Error{
-			Error: &enginev1.RpcError{
-				Code:       code,
-				Message:    msg,
-				ReasonCode: reason,
-			},
-		},
-	}
+	return rpc.ErrorResponse(code, msg, reason)
 }
 
 func simErrorEnvelope(requestID string, code enginev1.ErrorCode, msg string, reason enginev1.ReasonCode) *enginev1.EngineEnvelope {
-	return &enginev1.EngineEnvelope{
-		RequestId: requestID,
-		Body: &enginev1.EngineEnvelope_Response{
-			Response: simErrResp(code, msg, reason),
-		},
-	}
+	return rpc.ErrorEnvelope(requestID, code, msg, reason)
 }
