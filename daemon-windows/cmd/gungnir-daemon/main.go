@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -15,11 +17,16 @@ import (
 	"syscall"
 	"time"
 
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/diag"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/discord"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/ipc"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/recovery"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/service"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/netwatch"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/store"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
@@ -29,25 +36,35 @@ const daemonVersion = "1.0.0"
 
 // DaemonConfig holds runtime configuration for the Gungnir Windows privileged daemon.
 type DaemonConfig struct {
-	PipeName     string
-	DataDir      string
-	XrayBinPath  string
-	ForceConsole bool
+	PipeName           string
+	DataDir            string
+	ExportDir          string
+	XrayBinPath        string
+	ForceConsole       bool
+	DiscordAppDataDirs []string
+	RecoveryRunner     recovery.CommandRunner
+	InterfaceExists    recovery.InterfaceChecker
+	DiagProbes         diag.StepProbes
 }
 
 // Daemon owns the wired engine subsystems, Windows Job Object, ProcRunner,
-// ACL-protected Named Pipe server, and Windows Service lifecycle handler.
+// ACL-protected Named Pipe server, recovery/diagnostics/Discord modules,
+// and Windows Service lifecycle handler.
 type Daemon struct {
-	cfg        DaemonConfig
-	store      *store.Store
-	job        *runner.JobObject
-	procRunner *runner.ProcRunner
-	wd         *watchdog.Watchdog
-	nw         *netwatch.Observer
-	actor      *orchestrator.Actor
-	rpcServer  *rpc.Server
-	pipeServer *ipc.PipeServer
-	svcHandler *service.DaemonService
+	cfg            DaemonConfig
+	store          *store.Store
+	job            *runner.JobObject
+	procRunner     *runner.ProcRunner
+	wd             *watchdog.Watchdog
+	nw             *netwatch.Observer
+	actor          *orchestrator.Actor
+	rpcServer      *rpc.Server
+	pipeServer     *ipc.PipeServer
+	svcHandler     *service.DaemonService
+	recoveryMgr    *recovery.Manager
+	diagRunner     *diag.Runner
+	discordCleaner *discord.Cleaner
+	logRing        *diag.LogRing
 
 	mu         sync.Mutex
 	pipeCancel context.CancelFunc
@@ -64,6 +81,9 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 	}
 	if cfg.XrayBinPath == "" {
 		cfg.XrayBinPath = defaultXrayPath()
+	}
+	if cfg.ExportDir == "" {
+		cfg.ExportDir = filepath.Join(cfg.DataDir, "diagnostics")
 	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -145,26 +165,75 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: create pipe server: %w", err)
 	}
 
+	logRing := diag.NewLogRing(256)
+	recoveryMgr := recovery.NewManager(recovery.Config{
+		StateDir:        cfg.DataDir,
+		AdapterName:     patcher.DefaultTunName,
+		Runner:          cfg.RecoveryRunner,
+		InterfaceExists: cfg.InterfaceExists,
+	})
+	discordCleaner := discord.NewCleaner(discord.Config{
+		AppDataDirs: cfg.DiscordAppDataDirs,
+	})
+	diagRunner := diag.NewRunner(diag.RunnerConfig{
+		Actor:        actor,
+		Store:        st,
+		SubStore:     subStore,
+		Vault:        vault,
+		DirectProber: directProber,
+		Bus:          rpcSrv.Bus(),
+		XrayBinPath:  cfg.XrayBinPath,
+		WorkDir:      workDir,
+		ExportDir:    cfg.ExportDir,
+		LogBuffer:    logRing,
+		Probes:       cfg.DiagProbes,
+	})
+
 	d := &Daemon{
-		cfg:        cfg,
-		store:      st,
-		job:        job,
-		procRunner: procRunner,
-		wd:         wd,
-		nw:         nw,
-		actor:      actor,
-		rpcServer:  rpcSrv,
-		pipeServer: pipeSrv,
+		cfg:            cfg,
+		store:          st,
+		job:            job,
+		procRunner:     procRunner,
+		wd:             wd,
+		nw:             nw,
+		actor:          actor,
+		rpcServer:      rpcSrv,
+		pipeServer:     pipeSrv,
+		recoveryMgr:    recoveryMgr,
+		diagRunner:     diagRunner,
+		discordCleaner: discordCleaner,
+		logRing:        logRing,
 	}
 
+	d.registerOperationalHandlers()
+
 	d.svcHandler = service.NewDaemonService(service.DaemonServiceConfig{
-		ServiceName:     service.DefaultServiceName,
-		OnStart:         d.startSubsystems,
-		OnShutdown:      d.shutdownSubsystems,
-		OnPowerEvent:    d.handlePowerEvent,
-		ShutdownTimeout: 15 * time.Second,
+		ServiceName:      service.DefaultServiceName,
+		RecoveryStateDir: cfg.DataDir,
+		RecoveryHook:     recoveryMgr.StartupCleanup,
+		OnStart:          d.startSubsystems,
+		OnShutdown:       d.shutdownSubsystems,
+		OnPowerEvent:     d.handlePowerEvent,
+		ShutdownTimeout:  15 * time.Second,
 	})
 	return d, nil
+}
+
+func (d *Daemon) registerOperationalHandlers() {
+	d.pipeServer.RegisterHandler(rpc.MethodStartDiagnostics, d.diagRunner.HandleStartDiagnostics)
+	d.pipeServer.RegisterHandler(rpc.MethodCancelStepOperation, d.diagRunner.HandleCancelStepOperation)
+	d.pipeServer.RegisterHandler(rpc.MethodExportDiagnostics, d.diagRunner.HandleExportDiagnostics)
+	d.pipeServer.RegisterHandler(rpc.MethodClearDiscordCache, d.discordCleaner.HandleClearDiscordCache)
+	d.pipeServer.RegisterHandler(rpc.MethodResetNetwork, func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+		return d.recoveryMgr.HandleResetNetwork(ctx, req, func(stopCtx context.Context) error {
+			status, err := d.actor.Status(stopCtx)
+			if err == nil && status.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE {
+				_, err = d.actor.Disconnect(stopCtx)
+				return err
+			}
+			return nil
+		})
+	})
 }
 
 // PipeServer exposes the ACL-protected Named Pipe server for extensible RPC handler registration.
@@ -175,6 +244,31 @@ func (d *Daemon) PipeServer() *ipc.PipeServer {
 // ServiceHandler exposes the Windows Service handler so downstream tasks can attach startup hooks.
 func (d *Daemon) ServiceHandler() *service.DaemonService {
 	return d.svcHandler
+}
+
+// Actor exposes the wired orchestrator actor.
+func (d *Daemon) Actor() *orchestrator.Actor {
+	return d.actor
+}
+
+// RecoveryManager exposes the crash recovery and ResetNetwork manager.
+func (d *Daemon) RecoveryManager() *recovery.Manager {
+	return d.recoveryMgr
+}
+
+// DiagRunner exposes the 6-step diagnostics and ExportDiagnostics runner.
+func (d *Daemon) DiagRunner() *diag.Runner {
+	return d.diagRunner
+}
+
+// DiscordCleaner exposes the 4-branch Discord cache cleaner.
+func (d *Daemon) DiscordCleaner() *discord.Cleaner {
+	return d.discordCleaner
+}
+
+// LogRing exposes the daemon bounded log ring buffer.
+func (d *Daemon) LogRing() *diag.LogRing {
+	return d.logRing
 }
 
 func (d *Daemon) startSubsystems(ctx context.Context) error {
@@ -214,12 +308,14 @@ func (d *Daemon) shutdownSubsystems(ctx context.Context) error {
 		}
 	}
 
+	d.diagRunner.Close()
 	d.rpcServer.Close()
 	_ = d.actor.Close()
 	_ = d.procRunner.Stop(ctx)
 	_ = d.wd.Close()
 	_ = d.nw.Stop()
 	_ = d.job.Close()
+	_ = d.recoveryMgr.MarkCleanShutdown()
 	return d.store.Close()
 }
 
@@ -261,12 +357,29 @@ func main() {
 		dataDir      = flag.String("data-dir", "", "Daemon state and SQLite data directory")
 		xrayBin      = flag.String("xray-bin", "", "Path to bin/xray.exe")
 		forceConsole = flag.Bool("console", false, "Run in foreground console mode instead of SCM")
+		selfTest     = flag.Bool("self-test", false, "Verify xray.exe, wintun.dll placement, and loopback port availability and exit")
 		showVersion  = flag.Bool("version", false, "Print daemon version and exit")
 	)
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Printf("gungnir-daemon %s\n", daemonVersion)
+		return
+	}
+
+	if *selfTest {
+		xrayPath := *xrayBin
+		if xrayPath == "" {
+			xrayPath = defaultXrayPath()
+		}
+		report := diag.RunSelfTest(context.Background(), diag.SelfTestConfig{
+			XrayBinPath: xrayPath,
+		})
+		enc, _ := json.MarshalIndent(report, "", "  ")
+		fmt.Println(string(enc))
+		if !report.OK {
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -282,6 +395,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("daemon init failed: %v", err)
 	}
+	log.SetOutput(io.MultiWriter(os.Stderr, d.logRing))
 
 	if err := d.svcHandler.Run(ctx, *forceConsole); err != nil {
 		log.Fatalf("daemon exited with error: %v", err)

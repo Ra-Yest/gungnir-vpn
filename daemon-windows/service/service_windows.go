@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/recovery"
 	"golang.org/x/sys/windows/svc"
 )
 
@@ -29,18 +30,22 @@ type StartupHook func(ctx context.Context) error
 
 // DaemonServiceConfig configures DaemonService lifecycle callbacks.
 type DaemonServiceConfig struct {
-	ServiceName     string
-	StartupHooks    []StartupHook
-	OnStart         func(ctx context.Context) error
-	OnShutdown      func(ctx context.Context) error
-	OnPowerEvent    func(suspend bool)
-	ShutdownTimeout time.Duration
+	ServiceName         string
+	RecoveryHook        StartupHook
+	RecoveryStateDir    string
+	DisableAutoRecovery bool
+	StartupHooks        []StartupHook
+	OnStart             func(ctx context.Context) error
+	OnShutdown          func(ctx context.Context) error
+	OnPowerEvent        func(suspend bool)
+	ShutdownTimeout     time.Duration
 }
 
 // DaemonService implements golang.org/x/sys/windows/svc.Handler with full
 // SERVICE_CONTROL_PRESHUTDOWN, power broadcast, and graceful shutdown handling.
 type DaemonService struct {
 	name            string
+	recoveryHook    StartupHook
 	startupHooks    []StartupHook
 	onStart         func(ctx context.Context) error
 	onShutdown      func(ctx context.Context) error
@@ -64,15 +69,28 @@ func NewDaemonService(cfg DaemonServiceConfig) *DaemonService {
 	if timeout <= 0 {
 		timeout = defaultShutdownTimeout
 	}
+	recoveryHook := cfg.RecoveryHook
+	if recoveryHook == nil && !cfg.DisableAutoRecovery {
+		mgr := recovery.NewManager(recovery.Config{StateDir: cfg.RecoveryStateDir})
+		recoveryHook = mgr.StartupCleanup
+	}
 	hooks := append([]StartupHook(nil), cfg.StartupHooks...)
 	return &DaemonService{
 		name:            name,
+		recoveryHook:    recoveryHook,
 		startupHooks:    hooks,
 		onStart:         cfg.OnStart,
 		onShutdown:      cfg.OnShutdown,
 		onPowerEvent:    cfg.OnPowerEvent,
 		shutdownTimeout: timeout,
 	}
+}
+
+// SetRecoveryHook replaces the automatic startup crash recovery hook.
+func (s *DaemonService) SetRecoveryHook(fn StartupHook) {
+	s.mu.Lock()
+	s.recoveryHook = fn
+	s.mu.Unlock()
 }
 
 // AddStartupHook registers an additional startup hook to run prior to svc.Running.
@@ -156,9 +174,15 @@ func (s *DaemonService) Run(ctx context.Context, forceConsole bool) error {
 
 func (s *DaemonService) runStartup(ctx context.Context) error {
 	s.mu.Lock()
+	recoveryHook := s.recoveryHook
 	hooks := append([]StartupHook(nil), s.startupHooks...)
 	s.mu.Unlock()
 
+	if recoveryHook != nil {
+		if err := recoveryHook(ctx); err != nil {
+			return fmt.Errorf("service: crash recovery failed: %w", err)
+		}
+	}
 	for i, hook := range hooks {
 		if err := hook(ctx); err != nil {
 			return fmt.Errorf("service: startup hook %d failed: %w", i, err)
