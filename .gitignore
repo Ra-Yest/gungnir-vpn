@@ -25,6 +25,7 @@ secrets/
 
 # Go build outputs
 dist/
+/*.exe
 bin/*.exe
 bin/*.dll
 *.test
