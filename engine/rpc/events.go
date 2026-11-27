@@ -24,6 +24,8 @@ type Subscriber struct {
 	lastEnqueuedSeq uint64
 	droppedCount    uint64
 	firstDroppedSeq uint64
+	lastDroppedSeq  uint64
+	lastDroppedTs   int64
 }
 
 func newSubscriber(bufCap int, initialSeq uint64) *Subscriber {
@@ -48,6 +50,8 @@ func (s *Subscriber) enqueue(ev *enginev1.EngineEvent) {
 		if s.droppedCount == 0 {
 			s.firstDroppedSeq = ev.Seq
 		}
+		s.lastDroppedSeq = ev.Seq
+		s.lastDroppedTs = ev.TimestampUnixMs
 		s.droppedCount++
 		return
 	}
@@ -70,6 +74,8 @@ func (s *Subscriber) enqueue(ev *enginev1.EngineEvent) {
 		}
 		s.droppedCount = 0
 		s.firstDroppedSeq = 0
+		s.lastDroppedSeq = 0
+		s.lastDroppedTs = 0
 		s.queue = append(s.queue, gapEv)
 	}
 
@@ -87,6 +93,33 @@ func (s *Subscriber) TryNext() (*enginev1.EngineEvent, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.queue) == 0 {
+		if s.droppedCount > 0 && !s.closed {
+			actualSeq := s.lastDroppedSeq + 1
+			if actualSeq <= s.firstDroppedSeq {
+				actualSeq = s.firstDroppedSeq + s.droppedCount
+			}
+			gapSeq := s.lastDroppedSeq
+			if gapSeq <= s.lastEnqueuedSeq {
+				gapSeq = s.firstDroppedSeq
+			}
+			gapEv := &enginev1.EngineEvent{
+				Seq:             gapSeq,
+				TimestampUnixMs: s.lastDroppedTs,
+				Payload: &enginev1.EngineEvent_Gap{
+					Gap: &enginev1.EventGap{
+						ExpectedSeq:  s.firstDroppedSeq,
+						ActualSeq:    actualSeq,
+						DroppedCount: s.droppedCount,
+					},
+				},
+			}
+			s.lastEnqueuedSeq = gapSeq
+			s.droppedCount = 0
+			s.firstDroppedSeq = 0
+			s.lastDroppedSeq = 0
+			s.lastDroppedTs = 0
+			return gapEv, true
+		}
 		return nil, false
 	}
 	ev := s.queue[0]
@@ -147,19 +180,19 @@ func (b *EventBus) CurrentSeq() uint64 {
 }
 
 // Publish assigns a monotonic seq (throttling Speed events to <= 1 Hz) and
-// distributes the event to all active subscribers.
+// distributes the event to all active subscribers in strict seq order.
 func (b *EventBus) Publish(ev *enginev1.EngineEvent) uint64 {
 	if ev == nil {
 		return b.CurrentSeq()
 	}
 
 	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	now := b.now()
 	if ev.GetSpeed() != nil {
 		if !b.lastSpeedAt.IsZero() && now.Sub(b.lastSpeedAt) < speedMinInterval {
-			seq := b.seq
-			b.mu.Unlock()
-			return seq
+			return b.seq
 		}
 		b.lastSpeedAt = now
 	}
@@ -179,20 +212,14 @@ func (b *EventBus) Publish(ev *enginev1.EngineEvent) uint64 {
 		b.history = append(b.history, cp)
 	}
 
-	subs := make([]*Subscriber, 0, len(b.subs))
 	for s := range b.subs {
-		subs = append(subs, s)
-	}
-	b.mu.Unlock()
-
-	for _, s := range subs {
 		s.enqueue(cp)
 	}
 	return seq
 }
 
 // Subscribe registers a new event subscriber and reports whether lastSeenSeq
-// fell behind retained history (snapshotRequired == true).
+// is out of sync with currentSeq (snapshotRequired == true).
 func (b *EventBus) Subscribe(lastSeenSeq uint64, bufCapOverride int) (sub *Subscriber, currentSeq uint64, snapshotRequired bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -203,30 +230,11 @@ func (b *EventBus) Subscribe(lastSeenSeq uint64, bufCapOverride int) (sub *Subsc
 	}
 	currentSeq = b.seq
 
-	var replay []*enginev1.EngineEvent
-	if lastSeenSeq > 0 && lastSeenSeq < currentSeq {
-		if len(b.history) == 0 || lastSeenSeq+1 < b.history[0].Seq {
-			snapshotRequired = true
-		} else {
-			for _, h := range b.history {
-				if h.Seq > lastSeenSeq {
-					replay = append(replay, h)
-				}
-			}
-			if len(replay) > bufCap {
-				snapshotRequired = true
-				replay = nil
-			}
-		}
+	if lastSeenSeq > 0 && lastSeenSeq != currentSeq {
+		snapshotRequired = true
 	}
 
 	sub = newSubscriber(bufCap, currentSeq)
-	if len(replay) > 0 && !snapshotRequired {
-		sub.lastEnqueuedSeq = lastSeenSeq
-		for _, r := range replay {
-			sub.enqueue(r)
-		}
-	}
 	b.subs[sub] = struct{}{}
 	return sub, currentSeq, snapshotRequired
 }

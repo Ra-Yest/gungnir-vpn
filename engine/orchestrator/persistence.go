@@ -38,6 +38,26 @@ func DefaultSettings() *enginev1.Settings {
 	}
 }
 
+func normalizeEnum[E ~int32](v E, names map[int32]string, fallback E) E {
+	if _, ok := names[int32(v)]; !ok {
+		return fallback
+	}
+	return v
+}
+
+func normalizeRulesEnums(rules *enginev1.RulesConfig) {
+	if rules == nil {
+		return
+	}
+	rules.Mode = normalizeEnum(rules.Mode, enginev1.RulesMode_name, enginev1.RulesMode_RULES_MODE_UNSPECIFIED)
+	rules.AppPolicy = normalizeEnum(rules.AppPolicy, enginev1.AppRoutingPolicy_name, enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_UNSPECIFIED)
+	for _, dr := range rules.DomainRules {
+		if dr != nil {
+			dr.Action = normalizeEnum(dr.Action, enginev1.DomainRuleAction_name, enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_UNSPECIFIED)
+		}
+	}
+}
+
 func cloneSettings(s *enginev1.Settings) *enginev1.Settings {
 	if s == nil {
 		return DefaultSettings()
@@ -46,9 +66,12 @@ func cloneSettings(s *enginev1.Settings) *enginev1.Settings {
 	if cp == nil {
 		return DefaultSettings()
 	}
+	cp.DefaultMode = normalizeEnum(cp.DefaultMode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	if cp.DefaultMode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
 		cp.DefaultMode = enginev1.ConnectionMode_CONNECTION_MODE_VPN
 	}
+	cp.WatchdogProfile = normalizeEnum(cp.WatchdogProfile, enginev1.WatchdogPowerProfile_name, enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_UNSPECIFIED)
+	cp.Ipv6Policy = normalizeEnum(cp.Ipv6Policy, enginev1.Ipv6Policy_name, enginev1.Ipv6Policy_IPV6_POLICY_UNSPECIFIED)
 	if cp.Mtu == 0 {
 		cp.Mtu = patcher.DefaultTunMTU
 	}
@@ -57,6 +80,8 @@ func cloneSettings(s *enginev1.Settings) *enginev1.Settings {
 			Mode:      enginev1.RulesMode_RULES_MODE_USE_PROVIDER,
 			AppPolicy: enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ALL_VIA_VPN,
 		}
+	} else {
+		normalizeRulesEnums(cp.Rules)
 	}
 	return cp
 }
@@ -100,7 +125,7 @@ func loadSessionState(ctx context.Context, st *store.Store) (*persistedSession, 
 			settings = cloneSettings(&parsed)
 		}
 	}
-	mode := enginev1.ConnectionMode(modeInt)
+	mode := normalizeEnum(enginev1.ConnectionMode(modeInt), enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	if mode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
 		mode = settings.GetDefaultMode()
 	}
@@ -116,6 +141,7 @@ func saveSessionState(ctx context.Context, st *store.Store, sess *persistedSessi
 	if st == nil || sess == nil {
 		return nil
 	}
+	activeMode := normalizeEnum(sess.ActiveMode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	settingsBytes, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(cloneSettings(sess.Settings))
 	if err != nil {
 		return fmt.Errorf("orchestrator: marshal settings: %w", err)
@@ -129,7 +155,7 @@ func saveSessionState(ctx context.Context, st *store.Store, sess *persistedSessi
 			active_mode = excluded.active_mode,
 			settings_json = excluded.settings_json,
 			updated_at_unix = excluded.updated_at_unix
-	`, sess.ActiveSubscriptionID, sess.ActiveEntryID, int32(sess.ActiveMode), string(settingsBytes), now.Unix())
+	`, sess.ActiveSubscriptionID, sess.ActiveEntryID, int32(activeMode), string(settingsBytes), now.Unix())
 	if err != nil {
 		return fmt.Errorf("orchestrator: save session_state: %w", err)
 	}

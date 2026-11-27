@@ -19,6 +19,7 @@ const defaultPingURL = "https://www.gstatic.com/generate_204"
 
 var (
 	ErrActorClosed        = errors.New("orchestrator: actor is closed")
+	ErrInvalidArgument    = errors.New("orchestrator: invalid argument")
 	ErrNoServersAvailable = errors.New("orchestrator: no servers available")
 	ErrHwidResetForbidden = errors.New("orchestrator: subscription enforces always_hwid_enabled")
 	ErrConfirmationNeeded = errors.New("orchestrator: confirmation required")

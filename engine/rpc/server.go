@@ -680,6 +680,7 @@ func mapErrResp(err error) *enginev1.EngineResponse {
 	case errors.Is(err, orchestrator.ErrHwidResetForbidden):
 		return errResp(enginev1.ErrorCode_ERROR_CODE_PERMISSION_DENIED, err.Error(), enginev1.ReasonCode_REASON_CODE_HWID_LIMIT)
 	case errors.Is(err, orchestrator.ErrConfirmationNeeded),
+		errors.Is(err, orchestrator.ErrInvalidArgument),
 		errors.Is(err, orchestrator.ErrInvalidTransition),
 		errors.Is(err, orchestrator.ErrForbiddenTransition),
 		errors.Is(err, store.ErrInvalidStoreArgument):

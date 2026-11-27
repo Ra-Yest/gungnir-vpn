@@ -35,9 +35,9 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 		return
 	}
 
-	mode := req.GetMode()
+	mode := normalizeEnum(req.GetMode(), enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	if mode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
-		mode = st.settings.GetDefaultMode()
+		mode = normalizeEnum(st.settings.GetDefaultMode(), enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	}
 	if mode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
 		mode = enginev1.ConnectionMode_CONNECTION_MODE_VPN
@@ -821,6 +821,47 @@ func (a *Actor) ReportAttention(ctx context.Context, reason enginev1.ReasonCode,
 	return err
 }
 
+func validateRuleValue(field, raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("%w: %s must not be empty", ErrInvalidArgument, field)
+	}
+	if strings.HasPrefix(trimmed, "-") {
+		return fmt.Errorf("%w: %s must not start with '-' (raw CLI flags forbidden)", ErrInvalidArgument, field)
+	}
+	if strings.Contains(trimmed, "..") {
+		return fmt.Errorf("%w: %s must not contain path traversal '..'", ErrInvalidArgument, field)
+	}
+	if strings.ContainsAny(trimmed, "\r\n\x00") {
+		return fmt.Errorf("%w: %s must not contain control characters", ErrInvalidArgument, field)
+	}
+	return nil
+}
+
+func validateSettings(s *enginev1.Settings) error {
+	if s == nil {
+		return nil
+	}
+	rules := s.GetRules()
+	if rules == nil {
+		return nil
+	}
+	for i, app := range rules.GetAppRules() {
+		if err := validateRuleValue(fmt.Sprintf("settings.rules.app_rules[%d]", i), app); err != nil {
+			return err
+		}
+	}
+	for i, dr := range rules.GetDomainRules() {
+		if dr == nil {
+			return fmt.Errorf("%w: settings.rules.domain_rules[%d] must not be nil", ErrInvalidArgument, i)
+		}
+		if err := validateRuleValue(fmt.Sprintf("settings.rules.domain_rules[%d].pattern", i), dr.GetPattern()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SetSettings updates settings in SQLite and triggers Applying -> Verifying -> Rollback (15s)
 // when rules, mode, or MTU change while connected.
 func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*enginev1.Settings, bool, error) {
@@ -830,6 +871,9 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		err        error
 	}
 	res, err := callActor(a, ctx, func(st *actorState) settingsRes {
+		if vErr := validateSettings(next); vErr != nil {
+			return settingsRes{err: vErr}
+		}
 		normalized := cloneSettings(next)
 		liveChanged := settingsRequireLiveApply(st.settings, normalized)
 		prev := cloneSettings(st.settings)
@@ -1113,6 +1157,7 @@ func (a *Actor) prewarmServers(servers []store.StoredServer, settings *enginev1.
 	if a.cfg.prewarm == nil {
 		return
 	}
+	mode = normalizeEnum(mode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	if mode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
 		mode = enginev1.ConnectionMode_CONNECTION_MODE_VPN
 	}
