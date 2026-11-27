@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,10 +25,12 @@ const (
 
 	pipeBufferBytes   = 64 * 1024
 	pipeDefaultWaitMs = 500
+	pipeFlushTimeout  = 250 * time.Millisecond
 )
 
 var (
-	procWaitNamedPipeW = kernel32DLL.NewProc("WaitNamedPipeW")
+	procWaitNamedPipeW      = kernel32DLL.NewProc("WaitNamedPipeW")
+	procCancelSynchronousIo = kernel32DLL.NewProc("CancelSynchronousIo")
 
 	// ErrServerClosed is returned when Accept or Serve exits because PipeServer was closed.
 	ErrServerClosed = errors.New("ipc: pipe server closed")
@@ -363,12 +366,18 @@ func (s *PipeServer) serveValidatedConn(ctx context.Context, rw io.ReadWriteClos
 			<-done
 		}
 	}
+	var flushBeforeClose bool
 	defer func() {
 		stopCtxWatch()
 		cancel()
 		stopSub()
 		close(writeCh)
 		<-writeDone
+		if flushBeforeClose {
+			if f, ok := rw.(interface{ Flush(time.Duration) }); ok {
+				f.Flush(pipeFlushTimeout)
+			}
+		}
 	}()
 
 	sendEnv := func(env *enginev1.EngineEnvelope) bool {
@@ -383,9 +392,27 @@ func (s *PipeServer) serveValidatedConn(ctx context.Context, rw io.ReadWriteClos
 		}
 	}
 
-	startSub := func(lastSeenSeq uint64) (uint64, bool) {
+	startSub := func(requestID string, lastSeenSeq uint64) bool {
 		stopSub()
 		newSub, curSeq, snapReq := s.rpcServer.Bus().Subscribe(lastSeenSeq, 0)
+		resp := &enginev1.EngineEnvelope{
+			RequestId: requestID,
+			Body: &enginev1.EngineEnvelope_Response{
+				Response: &enginev1.EngineResponse{
+					Result: &enginev1.EngineResponse_SubscribeEvents{
+						SubscribeEvents: &enginev1.SubscribeEventsResponse{
+							CurrentSeq:       curSeq,
+							SnapshotRequired: snapReq,
+						},
+					},
+				},
+			},
+		}
+		if !sendEnv(resp) {
+			s.rpcServer.Bus().Unsubscribe(newSub)
+			return false
+		}
+
 		evCtx, evCancel := context.WithCancel(connCtx)
 		done := make(chan struct{})
 		subMu.Lock()
@@ -418,7 +445,7 @@ func (s *PipeServer) serveValidatedConn(ctx context.Context, rw io.ReadWriteClos
 				}
 			}
 		}()
-		return curSeq, snapReq
+		return true
 	}
 
 	for {
@@ -427,9 +454,11 @@ func (s *PipeServer) serveValidatedConn(ctx context.Context, rw io.ReadWriteClos
 			switch {
 			case errors.Is(err, rpc.ErrEmptyFrame):
 				sendEnv(errorEnvelope("", enginev1.ErrorCode_ERROR_CODE_EMPTY_FRAME, err.Error()))
+				flushBeforeClose = true
 				return err
 			case errors.Is(err, rpc.ErrFrameTooLarge):
 				sendEnv(errorEnvelope("", enginev1.ErrorCode_ERROR_CODE_FRAME_TOO_LARGE, err.Error()))
+				flushBeforeClose = true
 				return err
 			case errors.Is(err, io.EOF):
 				return nil
@@ -454,21 +483,7 @@ func (s *PipeServer) serveValidatedConn(ctx context.Context, rw io.ReadWriteClos
 		}
 
 		if subReq := env.GetRequest().GetSubscribeEvents(); subReq != nil {
-			curSeq, snapReq := startSub(subReq.GetLastSeenSeq())
-			resp := &enginev1.EngineEnvelope{
-				RequestId: env.GetRequestId(),
-				Body: &enginev1.EngineEnvelope_Response{
-					Response: &enginev1.EngineResponse{
-						Result: &enginev1.EngineResponse_SubscribeEvents{
-							SubscribeEvents: &enginev1.SubscribeEventsResponse{
-								CurrentSeq:       curSeq,
-								SnapshotRequired: snapReq,
-							},
-						},
-					},
-				},
-			}
-			if !sendEnv(resp) {
+			if !startSub(env.GetRequestId(), subReq.GetLastSeenSeq()) {
 				return connCtx.Err()
 			}
 			continue
@@ -562,6 +577,7 @@ type winPipeConn struct {
 
 	closed    atomic.Bool
 	closeOnce sync.Once
+	closeCh   chan struct{}
 	opMu      sync.RWMutex
 	closeEvt  windows.Handle
 
@@ -594,6 +610,7 @@ func newWinPipeConn(h windows.Handle, isServer bool) (*winPipeConn, error) {
 	return &winPipeConn{
 		handle:   h,
 		isServer: isServer,
+		closeCh:  make(chan struct{}),
 		closeEvt: closeEvt,
 		readEvt:  readEvt,
 		writeEvt: writeEvt,
@@ -723,10 +740,84 @@ func (c *winPipeConn) Write(p []byte) (int, error) {
 	return total, nil
 }
 
+// Flush waits up to timeout for the client to drain buffered server writes via
+// FlushFileBuffers, cancelling the synchronous flush on timeout or Close so
+// shutdown never hangs on an unresponsive client.
+func (c *winPipeConn) Flush(timeout time.Duration) {
+	if !c.isServer || c.closed.Load() {
+		return
+	}
+	c.opMu.RLock()
+	defer c.opMu.RUnlock()
+	if c.closed.Load() {
+		return
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	if c.closed.Load() {
+		return
+	}
+	if timeout <= 0 {
+		timeout = pipeFlushTimeout
+	}
+
+	type flushStart struct {
+		thread windows.Handle
+		err    error
+	}
+	startedCh := make(chan flushStart, 1)
+	doneCh := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(doneCh)
+
+		var threadHandle windows.Handle
+		curProc := windows.CurrentProcess()
+		dupErr := windows.DuplicateHandle(
+			curProc,
+			windows.CurrentThread(),
+			curProc,
+			&threadHandle,
+			0,
+			false,
+			windows.DUPLICATE_SAME_ACCESS,
+		)
+		if dupErr != nil {
+			startedCh <- flushStart{err: dupErr}
+			return
+		}
+		startedCh <- flushStart{thread: threadHandle}
+		_ = windows.FlushFileBuffers(c.handle)
+	}()
+
+	st := <-startedCh
+	if st.err != nil {
+		<-doneCh
+		return
+	}
+	defer func() { _ = windows.CloseHandle(st.thread) }()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-doneCh:
+	case <-c.closeCh:
+		_, _, _ = procCancelSynchronousIo.Call(uintptr(st.thread))
+		_ = windows.CancelIoEx(c.handle, nil)
+		<-doneCh
+	case <-timer.C:
+		_, _, _ = procCancelSynchronousIo.Call(uintptr(st.thread))
+		_ = windows.CancelIoEx(c.handle, nil)
+		<-doneCh
+	}
+}
+
 func (c *winPipeConn) Close() error {
 	var closeErr error
 	c.closeOnce.Do(func() {
 		c.closed.Store(true)
+		close(c.closeCh)
 		_ = windows.SetEvent(c.closeEvt)
 		_ = windows.CancelIoEx(c.handle, nil)
 

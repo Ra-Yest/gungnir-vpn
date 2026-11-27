@@ -187,6 +187,8 @@ type actorState struct {
 	fromNetSwap              bool
 	watchdogActive           bool
 	consecutiveStartFailures int
+	lastCoreCrashReason      enginev1.ReasonCode
+	lastCoreCrashDetail      string
 	generation               uint64
 	timing                   SessionTiming
 	ring                     *timelineRing
@@ -755,6 +757,8 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 			return
 		}
 		st.consecutiveStartFailures = 0
+		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		st.lastCoreCrashDetail = ""
 		st.fromApplying = false
 		st.fromNetSwap = false
 		reply <- connectOutcome{status: a.buildStatus(st)}

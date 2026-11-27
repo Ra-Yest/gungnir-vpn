@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	defaultStopTimeout = 5 * time.Second
-	maxStderrBytes     = 16 * 1024
+	defaultStopTimeout        = 5 * time.Second
+	defaultStartupGracePeriod = 200 * time.Millisecond
+	maxStderrBytes            = 16 * 1024
 )
 
 // ProcRunnerConfig configures ProcRunner for executing bin/xray.exe under a Windows Job Object.
@@ -35,6 +36,10 @@ type ProcRunnerConfig struct {
 	Job *JobObject
 	// StopTimeout bounds graceful shutdown before force-terminating the process.
 	StopTimeout time.Duration
+	// StartupGracePeriod is how long Start waits to detect an immediate process crash
+	// (e.g., WINTUN_MISSING / TUN_FAIL / CONFIG_INVALID written to -error-file).
+	// Zero uses defaultStartupGracePeriod; negative disables the wait.
+	StartupGracePeriod time.Duration
 	// ArgsBuilder optionally overrides CLI argument construction (used by tests).
 	ArgsBuilder func(cfg orchestrator.CoreStartConfig, configPath, errorFilePath string) []string
 }
@@ -223,6 +228,32 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 	r.mu.Unlock()
 
 	go r.watchProcess(cmd, ownedJob, configPath, errorPath, stderrBuf, exitCh, waitDone)
+
+	grace := r.cfg.StartupGracePeriod
+	if grace == 0 {
+		grace = defaultStartupGracePeriod
+	}
+	if grace > 0 {
+		if cfg.Timeout > 0 && cfg.Timeout < grace {
+			grace = cfg.Timeout
+		}
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case info := <-exitCh:
+			return &orchestrator.CoreStartError{
+				Err:          info.Err,
+				ExitCode:     info.ExitCode,
+				ErrorFileRaw: info.ErrorFileRaw,
+				ReasonCode:   info.ReasonCode,
+				Detail:       info.Detail,
+			}
+		case <-ctx.Done():
+			_ = r.Stop(context.Background())
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 	return nil
 }
 

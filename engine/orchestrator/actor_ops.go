@@ -46,6 +46,8 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.mode = mode
 	st.fromNetSwap = false
+	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	st.lastCoreCrashDetail = ""
 	st.overrideActive = false
 	st.pinnedBalancerTag = ""
 	st.pinnedNodeTag = ""
@@ -303,8 +305,23 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 					}
 					if err := a.cfg.runner.Start(opCtx, startCfg); err != nil {
 						lastErr = err
-						lastReason = ClassifyCoreError(err.Error())
+						lastReason = reasonFromStartError(err)
 					} else {
+						if exitCh := a.cfg.runner.Exited(); exitCh != nil {
+							select {
+							case info := <-exitCh:
+								lastErr = info.Err
+								if lastErr == nil {
+									lastErr = fmt.Errorf("core exited during startup (code %d): %s", info.ExitCode, info.Detail)
+								}
+								lastReason = info.ReasonCode
+								if lastReason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+									lastReason = ClassifyCoreError(info.Detail)
+								}
+								goto nextAttempt
+							default:
+							}
+						}
 						readyAt := a.cfg.now()
 						if a.cfg.zapret != nil && mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
 							if zErr := a.cfg.zapret.StartForMode(opCtx, mode, patchRes); zErr != nil {
@@ -444,11 +461,19 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 	st.fromNetSwap = isAfterNetSwap
 
 	if st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.runner != nil && !a.cfg.runner.IsRunning() {
+		failReason := enginev1.ReasonCode_REASON_CODE_CORE_CRASH
+		failDetail := "xray core is not running"
+		if st.lastCoreCrashReason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+			failReason = st.lastCoreCrashReason
+			if st.lastCoreCrashDetail != "" {
+				failDetail = st.lastCoreCrashDetail
+			}
+		}
 		a.post(func(cur *actorState) {
 			a.handlePhase2Result(cur, gen, Phase2Outcome{
 				Passed:     false,
-				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
-				Detail:     "xray core is not running",
+				ReasonCode: failReason,
+				Detail:     failDetail,
 			})
 		})
 		return
@@ -515,6 +540,8 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		st.fromApplying = false
 		st.fromNetSwap = false
 		st.consecutiveStartFailures = 0
+		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		st.lastCoreCrashDetail = ""
 		if st.backoff != nil {
 			st.backoff.Reset()
 		}
@@ -570,14 +597,25 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 	}
 
 	reason := outcome.ReasonCode
+	detail := outcome.Detail
 	if reason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
 		reason = enginev1.ReasonCode_REASON_CODE_DEAD_PIPE
 	}
 	if st.state == StateVerifying {
+		if st.lastCoreCrashReason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED &&
+			(outcome.ReasonCode == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED ||
+				outcome.ReasonCode == enginev1.ReasonCode_REASON_CODE_CORE_CRASH ||
+				outcome.ReasonCode == enginev1.ReasonCode_REASON_CODE_DEAD_PIPE ||
+				outcome.ReasonCode == enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT) {
+			reason = st.lastCoreCrashReason
+			if st.lastCoreCrashDetail != "" {
+				detail = st.lastCoreCrashDetail
+			}
+		}
 		st.consecutiveStartFailures++
 		if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
 			st.fromNetSwap = false
-			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, outcome.Detail)
+			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, detail)
 			return
 		}
 		// Retry verification if below fault threshold.
@@ -614,6 +652,8 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	st.fromApplying = false
 	st.fromNetSwap = false
 	st.consecutiveStartFailures = 0
+	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	st.lastCoreCrashDetail = ""
 	stopTimer(&st.phase2Timer, &st.phase2C)
 	stopTimer(&st.failoverTimer, &st.failoverC)
 	stopTimer(&st.driftTimer, &st.driftC)
@@ -693,20 +733,31 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 		return
 	}
 	reason := info.ReasonCode
-	if reason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+	detail := info.Detail
+	if reason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		st.lastCoreCrashReason = reason
+		if detail != "" {
+			st.lastCoreCrashDetail = detail
+		}
+	} else if st.lastCoreCrashReason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		reason = st.lastCoreCrashReason
+		if detail == "" {
+			detail = st.lastCoreCrashDetail
+		}
+	} else {
 		reason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
 	}
 	if st.state == StateStarting || st.state == StateVerifying {
 		st.consecutiveStartFailures++
 		if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
-			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, info.Detail)
+			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, detail)
 			a.resolvePendingConnect(st, info.Err)
 			return
 		}
 	}
 	// From ConnectedVerified/ConnectedUnverified: never jump straight to Fault (forbidden); go through Degraded.
 	if st.state == StateConnectedUnverified || st.state == StateConnectedVerified {
-		a.onChannelDegraded(st, enginev1.ReasonCode_REASON_CODE_DEAD_PIPE, info.Detail)
+		a.onChannelDegraded(st, reason, detail)
 	}
 }
 
@@ -759,6 +810,8 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 
 	_, _ = a.transition(st, EventCoreStopped, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "core stopped")
 	st.consecutiveStartFailures = 0
+	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	st.lastCoreCrashDetail = ""
 	a.resolvePendingConnect(st, context.Canceled)
 	reply <- connectOutcome{status: a.buildStatus(st)}
 }
@@ -922,6 +975,8 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 
 		stopTransientTimersAndWorkers(st)
 		st.consecutiveStartFailures = 0
+		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		st.lastCoreCrashDetail = ""
 
 		balancerTag := st.pinnedBalancerTag
 		if balancerTag == "" {
@@ -1662,7 +1717,16 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 	if a.cfg.subStore == nil {
 		return nil, errors.New("orchestrator: store is required")
 	}
-	if a.cfg.adapter.GetXrayState() == libxray.StateRunning {
+	if a.cfg.adapter.GetXrayState() == libxray.StateRunning || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
+		return nil, libxray.ErrXrayRunning
+	}
+	active, err := callActor(a, ctx, func(st *actorState) bool {
+		return IsActiveState(st.state)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if active {
 		return nil, libxray.ErrXrayRunning
 	}
 

@@ -39,6 +39,47 @@ type CoreExitInfo struct {
 	Detail       string
 }
 
+// CoreStartError is returned by CoreRunner.Start when the core process exits
+// immediately during startup, preserving the parsed -error-file ReasonCode.
+type CoreStartError struct {
+	Err          error
+	ExitCode     int
+	ErrorFileRaw string
+	ReasonCode   enginev1.ReasonCode
+	Detail       string
+}
+
+func (e *CoreStartError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	if e.Detail != "" {
+		return fmt.Sprintf("orchestrator: core exited during startup (code %d): %s", e.ExitCode, e.Detail)
+	}
+	return fmt.Sprintf("orchestrator: core exited during startup (code %d)", e.ExitCode)
+}
+
+func (e *CoreStartError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+func reasonFromStartError(err error) enginev1.ReasonCode {
+	if err == nil {
+		return enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	}
+	var startErr *CoreStartError
+	if errors.As(err, &startErr) && startErr.ReasonCode != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		return startErr.ReasonCode
+	}
+	return ClassifyCoreError(err.Error())
+}
+
 // CoreRunner abstracts Xray core process execution across Windows ProcRunner (T-10)
 // and in-process libXray execution (InProcRunner).
 type CoreRunner interface {

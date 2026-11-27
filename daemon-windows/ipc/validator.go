@@ -107,7 +107,7 @@ func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
 	case *enginev1.EngineRequest_ToggleFavorite:
 		return validateIdentifier("entry_id", m.ToggleFavorite.GetEntryId(), true)
 	case *enginev1.EngineRequest_DeleteSubscription:
-		return validateIdentifier("subscription_id", m.DeleteSubscription.GetSubscriptionId(), true)
+		return validateIdentifier("subscription_id", m.DeleteSubscription.GetSubscriptionId(), false)
 	case *enginev1.EngineRequest_RefreshSubscription:
 		return validateIdentifier("subscription_id", m.RefreshSubscription.GetSubscriptionId(), false)
 	case *enginev1.EngineRequest_ResetHwid:
@@ -156,11 +156,14 @@ func validateZapretUserList(req *enginev1.WriteZapretUserListRequest) error {
 		return errors.New("write_zapret_user_list request is required")
 	}
 	for i, line := range req.GetLines() {
+		if hasControlChars(line) {
+			return fmt.Errorf("zapret user list line %d rejected: control characters forbidden", i+1)
+		}
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		if hasControlChars(trimmed) || containsRawCLIFlags(trimmed) || containsShellMeta(trimmed) {
+		if containsRawCLIFlags(trimmed) || containsShellMeta(trimmed) {
 			return fmt.Errorf("zapret user list line %d rejected: invalid characters or CLI flags", i+1)
 		}
 		if err := validateDomainOrCIDRToken(trimmed); err != nil {
@@ -191,11 +194,14 @@ func validateSettings(req *enginev1.SetSettingsRequest) error {
 	}
 	if rules := s.GetRules(); rules != nil {
 		for i, app := range rules.GetAppRules() {
+			if hasControlChars(app) {
+				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator", i, app)
+			}
 			trimmed := strings.TrimSpace(app)
 			if trimmed == "" {
 				return fmt.Errorf("settings.rules.app_rules[%d] is empty", i)
 			}
-			if hasControlChars(trimmed) || containsRawCLIFlags(trimmed) || containsPathTraversal(trimmed) || containsShellMeta(trimmed) {
+			if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "..") || containsShellMeta(trimmed) {
 				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator", i, trimmed)
 			}
 		}
@@ -240,7 +246,24 @@ func validateConnect(req *enginev1.ConnectRequest) error {
 	if err := validateIdentifier("entry_id", req.GetEntryId(), false); err != nil {
 		return err
 	}
-	return validateIdentifier("target_tag", req.GetTargetTag(), false)
+	return validateTargetTag(req.GetTargetTag())
+}
+
+func validateTargetTag(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if hasControlChars(raw) {
+		return errors.New("target_tag rejected: control characters forbidden")
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return errors.New("target_tag must not be whitespace-only")
+	}
+	if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "..") {
+		return errors.New("target_tag rejected by zero-trust validator")
+	}
+	return nil
 }
 
 func validateTestRoute(req *enginev1.TestRouteRequest) error {

@@ -996,6 +996,8 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	st.generation++
 	gen := st.generation
 	st.consecutiveStartFailures = 0
+	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	st.lastCoreCrashDetail = ""
 	st.overrideActive = false
 	st.pinnedNodeTag = ""
 	st.pinnedBalancerTag = ""
