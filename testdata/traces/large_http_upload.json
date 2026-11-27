@@ -1,0 +1,18 @@
+{
+  "name": "large_http_upload",
+  "description": "Sustained HTTP upload (>1 KiB/s uplink with temporary zero downlink for >15s) while probe-inbound HEAD succeeds. Must NEVER trigger Degraded or node switch.",
+  "profile": "normal",
+  "steps": [
+    {"at_seconds": 0,  "uplink_bytes": 0,       "downlink_bytes": 0},
+    {"at_seconds": 1,  "uplink_bytes": 16384,   "downlink_bytes": 40960},
+    {"at_seconds": 2,  "uplink_bytes": 65536,   "downlink_bytes": 40960},
+    {"at_seconds": 5,  "uplink_bytes": 262144,  "downlink_bytes": 40960},
+    {"at_seconds": 8,  "uplink_bytes": 458752,  "downlink_bytes": 40960},
+    {"at_seconds": 10, "uplink_bytes": 589824,  "downlink_bytes": 40960, "head_probe_ok": true},
+    {"at_seconds": 12, "uplink_bytes": 720896,  "downlink_bytes": 40960, "head_probe_ok": true},
+    {"at_seconds": 15, "uplink_bytes": 917504,  "downlink_bytes": 40960, "head_probe_ok": true},
+    {"at_seconds": 20, "uplink_bytes": 1245184, "downlink_bytes": 40960, "head_probe_ok": true},
+    {"at_seconds": 25, "uplink_bytes": 1572864, "downlink_bytes": 40960, "head_probe_ok": true},
+    {"at_seconds": 30, "uplink_bytes": 1900544, "downlink_bytes": 45056, "head_probe_ok": true}
+  ]
+}

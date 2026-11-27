@@ -1,0 +1,12 @@
+{
+  "name": "dead_pipe_vs_net_down",
+  "description": "Sustained uplink with zero downlink after >22 KiB epoch downlink: HEAD fails and direct internet is alive -> DEAD_PIPE after 2 consecutive confirmations.",
+  "profile": "normal",
+  "steps": [
+    {"at_seconds": 0,  "uplink_bytes": 0,     "downlink_bytes": 0},
+    {"at_seconds": 1,  "uplink_bytes": 2048,  "downlink_bytes": 65536},
+    {"at_seconds": 5,  "uplink_bytes": 6144,  "downlink_bytes": 65536},
+    {"at_seconds": 10, "uplink_bytes": 10240, "downlink_bytes": 65536, "head_probe_ok": false, "direct_internet_alive": true},
+    {"at_seconds": 11, "uplink_bytes": 12288, "downlink_bytes": 65536, "head_probe_ok": false, "direct_internet_alive": true}
+  ]
+}

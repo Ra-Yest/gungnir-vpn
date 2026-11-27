@@ -1,0 +1,13 @@
+{
+  "name": "stall_16kb_counter",
+  "description": "Counter-based 16 KiB stall: epoch < 60s, epoch downlink settles at 16 KiB (16384 B), then 9s window has uplink > 1 KiB and downlink == 0. First match is pending hysteresis (1/2); second consecutive match emits REASON_CODE_NODE_STALL_16KB.",
+  "profile": "normal",
+  "steps": [
+    {"at_seconds": 0,  "uplink_bytes": 0,     "downlink_bytes": 0},
+    {"at_seconds": 1,  "uplink_bytes": 2048,  "downlink_bytes": 16384},
+    {"at_seconds": 4,  "uplink_bytes": 4096,  "downlink_bytes": 16384},
+    {"at_seconds": 7,  "uplink_bytes": 6144,  "downlink_bytes": 16384},
+    {"at_seconds": 10, "uplink_bytes": 8192,  "downlink_bytes": 16384},
+    {"at_seconds": 11, "uplink_bytes": 10240, "downlink_bytes": 16384}
+  ]
+}
