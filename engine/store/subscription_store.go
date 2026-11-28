@@ -231,7 +231,7 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 			last_http_status, last_updated_unix, is_stub
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
-			title = excluded.title,
+			title = COALESCE(NULLIF(excluded.title, ''), subscriptions.title),
 			url_secret_ref = COALESCE(NULLIF(excluded.url_secret_ref, ''), subscriptions.url_secret_ref),
 			x_hwid = COALESCE(NULLIF(excluded.x_hwid, ''), subscriptions.x_hwid),
 			upload_bytes = excluded.upload_bytes, download_bytes = excluded.download_bytes, total_bytes = excluded.total_bytes,

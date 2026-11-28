@@ -24,7 +24,7 @@ import (
 // parses entries, saves via SQLite UPSERT, and prewarms patched configs + probeConfigs by hash.
 func (a *Actor) AddSubscription(ctx context.Context, req *enginev1.AddSubscriptionRequest) (*enginev1.AddSubscriptionResponse, error) {
 	if req == nil || strings.TrimSpace(req.GetUrl()) == "" {
-		return nil, fmt.Errorf("%w: subscription url is required", ErrNoServersAvailable)
+		return nil, fmt.Errorf("%w: subscription url is required", ErrInvalidArgument)
 	}
 	rawURL := strings.TrimSpace(req.GetUrl())
 	sum := sha256.Sum256([]byte(rawURL))
@@ -132,6 +132,28 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 		FallbackServerNowUnix: a.cfg.now().Unix(),
 	})
 	if parsed != nil && parsed.HTTPAssessment.IsAttention {
+		title := parsed.Metadata.ProfileTitle
+		if title == "" {
+			title = titleOverride
+		}
+		subRec := store.StoredSubscription{
+			ID:           subID,
+			Title:        title,
+			URLSecretRef: secretRef,
+			XHWID:        hwid,
+		}
+		_ = a.cfg.subStore.SaveSubscription(ctx, subRec, parsed)
+		a.setActiveSubscription(ctx, subID)
+		reason := parsed.HTTPAssessment.ReasonCode
+		_ = a.ReportAttention(ctx, reason, "subscription HTTP 404 or stub requires attention")
+		storedSub, _ := a.cfg.subStore.GetSubscription(ctx, subID)
+		subProto := a.subscriptionToProto(storedSub)
+		return &enginev1.AddSubscriptionResponse{
+			Subscription: subProto,
+			ReasonCode:   reason,
+		}, nil
+	}
+	if parsed != nil && !parsed.HTTPAssessment.IsAttention && parsed.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL {
 		subRec := store.StoredSubscription{
 			ID:           subID,
 			Title:        titleOverride,
@@ -139,16 +161,10 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 			XHWID:        hwid,
 		}
 		_ = a.cfg.subStore.SaveSubscription(ctx, subRec, parsed)
-		reason := parsed.HTTPAssessment.ReasonCode
-		_ = a.ReportAttention(ctx, reason, "subscription HTTP 404 or stub requires attention")
 		storedSub, _ := a.cfg.subStore.GetSubscription(ctx, subID)
-		var subProto *enginev1.SubscriptionInfo
-		if storedSub != nil {
-			subProto = storedSub.ToProto()
-		}
 		return &enginev1.AddSubscriptionResponse{
-			Subscription: subProto,
-			ReasonCode:   reason,
+			Subscription: a.subscriptionToProto(storedSub),
+			ReasonCode:   enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL,
 		}, nil
 	}
 	if parseErr != nil {
@@ -170,15 +186,7 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 
 	// Update active subscription in actor and SQLite session_state.
 	settings, _ := a.GetSettings(ctx)
-	_ = a.do(ctx, func(st *actorState) {
-		st.activeSubID = subID
-		_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
-			ActiveSubscriptionID: st.activeSubID,
-			ActiveEntryID:        st.activeEntryID,
-			ActiveMode:           st.mode,
-			Settings:             st.settings,
-		}, a.cfg.now())
-	})
+	a.setActiveSubscription(ctx, subID)
 
 	storedSub, err := a.cfg.subStore.GetSubscription(ctx, subID)
 	if err != nil {
@@ -192,7 +200,7 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 	// Prewarm patched configs + probeConfigs by hash for every non-stub server.
 	a.prewarmServers(servers, settings, settings.GetDefaultMode())
 
-	subProto := storedSub.ToProto()
+	subProto := a.subscriptionToProto(storedSub)
 	if parsed.Metadata.AnnounceText != "" {
 		a.emitEvent(&enginev1.EngineEvent{
 			Payload: &enginev1.EngineEvent_Announce{
@@ -369,7 +377,10 @@ func (a *Actor) ListServers(ctx context.Context, req *enginev1.ListServersReques
 
 // SelectServer selects a server entry and optionally reconnects if already active.
 func (a *Actor) SelectServer(ctx context.Context, req *enginev1.SelectServerRequest) (*enginev1.SelectServerResponse, error) {
-	if a.cfg.subStore == nil || req == nil || strings.TrimSpace(req.GetEntryId()) == "" {
+	if req == nil || strings.TrimSpace(req.GetEntryId()) == "" {
+		return nil, fmt.Errorf("%w: entry_id is required", ErrInvalidArgument)
+	}
+	if a.cfg.subStore == nil {
 		return nil, ErrNoServersAvailable
 	}
 	srv, err := a.cfg.subStore.GetServer(ctx, strings.TrimSpace(req.GetEntryId()))
@@ -427,7 +438,21 @@ func (a *Actor) ToggleFavorite(ctx context.Context, entryID string, fav bool) er
 	if a.cfg.subStore == nil {
 		return errors.New("orchestrator: store is required")
 	}
-	return a.cfg.subStore.SetFavorite(ctx, strings.TrimSpace(entryID), fav)
+	trimmed := strings.TrimSpace(entryID)
+	if trimmed == "" {
+		return fmt.Errorf("%w: entry_id is required", ErrInvalidArgument)
+	}
+	return a.cfg.subStore.SetFavorite(ctx, trimmed, fav)
+}
+
+func (a *Actor) isCoreActiveForPing(ctx context.Context) bool {
+	if a.cfg.adapter.GetXrayState() == libxray.StateRunning || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
+		return true
+	}
+	active, err := callActor(a, ctx, func(st *actorState) bool {
+		return IsActiveState(st.state)
+	})
+	return err != nil || active
 }
 
 // PingServers runs stopped-core PingBatch in batches <= 5 with PingProgressEvent streaming.
@@ -435,16 +460,7 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 	if a.cfg.subStore == nil {
 		return nil, errors.New("orchestrator: store is required")
 	}
-	if a.cfg.adapter.GetXrayState() == libxray.StateRunning || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
-		return nil, libxray.ErrXrayRunning
-	}
-	active, err := callActor(a, ctx, func(st *actorState) bool {
-		return IsActiveState(st.state)
-	})
-	if err != nil {
-		return nil, err
-	}
-	if active {
+	if a.isCoreActiveForPing(ctx) {
 		return nil, libxray.ErrXrayRunning
 	}
 
@@ -497,19 +513,23 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 
 		var completed uint32
 		actualTotal := uint32(len(list))
-		for start := 0; start < len(list); start += libxray.MaxPingBatchConfigs {
-			if pingCtx.Err() != nil {
-				a.emitEvent(&enginev1.EngineEvent{
-					Payload: &enginev1.EngineEvent_PingProgress{
-						PingProgress: &enginev1.PingProgressEvent{
-							OperationId: opID,
-							Completed:   completed,
-							Total:       actualTotal,
-							Finished:    true,
-							Cancelled:   true,
-						},
+		emitCancelled := func() {
+			a.emitEvent(&enginev1.EngineEvent{
+				Payload: &enginev1.EngineEvent_PingProgress{
+					PingProgress: &enginev1.PingProgressEvent{
+						OperationId: opID,
+						Completed:   completed,
+						Total:       actualTotal,
+						Finished:    true,
+						Cancelled:   true,
 					},
-				})
+				},
+			})
+		}
+
+		for start := 0; start < len(list); start += libxray.MaxPingBatchConfigs {
+			if pingCtx.Err() != nil || a.isCoreActiveForPing(pingCtx) {
+				emitCancelled()
 				return
 			}
 			end := min(start+libxray.MaxPingBatchConfigs, len(list))
@@ -522,12 +542,16 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 				URL:     pingURL,
 				Timeout: 4 * time.Second,
 			})
+			if err != nil {
+				emitCancelled()
+				return
+			}
 			for offset := 0; offset < end-start; offset++ {
 				completed++
 				eid := list[start+offset].entryID
 				var lat int32 = -1
 				var ok bool
-				if err == nil && offset < len(results) {
+				if offset < len(results) {
 					r := results[offset]
 					if r.Success && r.Code != 10000 && r.Code != 11000 && r.DelayMs >= 0 {
 						ok = true
@@ -604,7 +628,7 @@ func (a *Actor) ResetHwid(ctx context.Context, req *enginev1.ResetHwidRequest) (
 	if err != nil {
 		return nil, err
 	}
-	return &enginev1.ResetHwidResponse{Hwid: updated.ToProto().GetHwid()}, nil
+	return &enginev1.ResetHwidResponse{Hwid: a.subscriptionToProto(updated).GetHwid()}, nil
 }
 
 // TestRoute evaluates which outbound would handle a target domain/IP/process/port.
@@ -744,7 +768,7 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 	if a.cfg.subStore != nil {
 		if subID, err := a.resolveActiveSubscriptionID(ctx); err == nil && subID != "" {
 			if sub, err := a.cfg.subStore.GetSubscription(ctx, subID); err == nil {
-				resp.Subscription = sub.ToProto()
+				resp.Subscription = a.subscriptionToProto(sub)
 			}
 			if req == nil || req.GetIncludeServers() {
 				if rows, err := a.cfg.subStore.ListServers(ctx, subID, false, ""); err == nil {
@@ -762,6 +786,35 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 		}
 	}
 	return resp, nil
+}
+
+func (a *Actor) setActiveSubscription(ctx context.Context, subID string) {
+	_ = a.do(ctx, func(st *actorState) {
+		st.activeSubID = subID
+		_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
+			ActiveSubscriptionID: st.activeSubID,
+			ActiveEntryID:        st.activeEntryID,
+			ActiveMode:           st.mode,
+			Settings:             st.settings,
+		}, a.cfg.now())
+	})
+}
+
+func (a *Actor) subscriptionToProto(sub *store.StoredSubscription) *enginev1.SubscriptionInfo {
+	if sub == nil {
+		return nil
+	}
+	p := sub.ToProto()
+	if p.Hwid == nil {
+		p.Hwid = &enginev1.HwidInfo{}
+	}
+	if strings.TrimSpace(p.Hwid.DeviceModel) == "" {
+		p.Hwid.DeviceModel = a.cfg.deviceModel
+	}
+	if strings.TrimSpace(p.Hwid.DeviceOs) == "" {
+		p.Hwid.DeviceOs = a.cfg.deviceOS
+	}
+	return p
 }
 
 func (a *Actor) resolveActiveSubscriptionID(ctx context.Context) (string, error) {

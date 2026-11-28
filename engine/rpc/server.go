@@ -428,7 +428,11 @@ func (s *Server) handleGetSettings(ctx context.Context, _ *enginev1.EngineReques
 }
 
 func (s *Server) handleSetSettings(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
-	saved, hotApplied, err := s.actor.SetSettings(ctx, req.GetSetSettings().GetSettings())
+	setReq := req.GetSetSettings()
+	if setReq == nil || setReq.GetSettings() == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "settings payload is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	saved, hotApplied, err := s.actor.SetSettings(ctx, setReq.GetSettings())
 	if err != nil {
 		return mapErrResp(err)
 	}

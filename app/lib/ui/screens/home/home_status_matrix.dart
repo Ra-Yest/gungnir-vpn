@@ -338,8 +338,10 @@ HomeStatusPresentation resolveHomeStatusPresentation({
       );
 
     case pb.ConnectionState.CONNECTION_STATE_ATTENTION:
-      final String ctaLabel =
-          reasonEntry.action.isNotEmpty ? reasonEntry.action : l10n.actionRetry;
+      final bool isInlineNotice = !reasonEntry.isFallback &&
+          reasonEntry.severity == ReasonSeverity.inlineNotice;
+      final String? ctaLabel =
+          reasonEntry.action.isNotEmpty ? reasonEntry.action : null;
       return HomeStatusPresentation(
         state: pb.ConnectionState.CONNECTION_STATE_ATTENTION,
         title: reasonEntry.title,
@@ -347,14 +349,18 @@ HomeStatusPresentation resolveHomeStatusPresentation({
         titleColor: palette.danger,
         orbVisual: HomeOrbVisualKind.attention,
         primaryButtonLabel: ctaLabel,
-        primaryButtonAction: HomePrimaryActionKind.reasonAction,
-        primaryButtonEnabled: true,
-        showReasonCard: true,
+        primaryButtonAction: ctaLabel != null
+            ? HomePrimaryActionKind.reasonAction
+            : HomePrimaryActionKind.none,
+        primaryButtonEnabled: ctaLabel != null,
+        showReasonCard: !isInlineNotice,
         isFaultCard: false,
         hasRedFlash: true,
       );
 
     case pb.ConnectionState.CONNECTION_STATE_FAULT:
+      final bool isInlineNotice = !reasonEntry.isFallback &&
+          reasonEntry.severity == ReasonSeverity.inlineNotice;
       return HomeStatusPresentation(
         state: pb.ConnectionState.CONNECTION_STATE_FAULT,
         title: l10n.statusFault,
@@ -364,7 +370,7 @@ HomeStatusPresentation resolveHomeStatusPresentation({
         primaryButtonLabel: l10n.actionRetry,
         primaryButtonAction: HomePrimaryActionKind.resetAndRetry,
         primaryButtonEnabled: true,
-        showReasonCard: true,
+        showReasonCard: !isInlineNotice,
         isFaultCard: true,
         hasRedFlash: true,
       );

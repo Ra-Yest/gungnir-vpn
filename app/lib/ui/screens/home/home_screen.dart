@@ -762,7 +762,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     hint: reasonEntry.hint,
                     actionLabel: reasonEntry.action.isNotEmpty
                         ? reasonEntry.action
-                        : l10n.actionRetry,
+                        : null,
                     isFault: presentation.isFaultCard,
                     deviceModel:
                         statusReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT
@@ -781,14 +781,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         SnackBar(content: Text(l10n.hwidCopiedNotice)),
                       );
                     },
-                    onAction: () => _handleReasonAction(
-                      context,
-                      statusReason,
-                      status,
-                      effectiveMode,
-                      activeServer,
-                      sub,
-                    ),
+                    onAction: reasonEntry.action.isNotEmpty
+                        ? () => _handleReasonAction(
+                              context,
+                              statusReason,
+                              status,
+                              effectiveMode,
+                              activeServer,
+                              sub,
+                            )
+                        : null,
                     onDetails: () => _showDetailsDialog(
                       context,
                       reasonEntry,

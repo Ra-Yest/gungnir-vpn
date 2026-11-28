@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -354,7 +356,21 @@ func validateRuleValue(field, raw string) error {
 
 func validateSettings(s *enginev1.Settings) error {
 	if s == nil {
-		return nil
+		return fmt.Errorf("%w: settings payload is required", ErrInvalidArgument)
+	}
+	if mtu := s.GetMtu(); mtu != 0 && (mtu < 576 || mtu > 9000) {
+		return fmt.Errorf("%w: settings.mtu %d out of range [576, 9000]", ErrInvalidArgument, mtu)
+	}
+	if dns := strings.TrimSpace(s.GetBootstrapDns()); dns != "" {
+		if strings.ContainsAny(dns, "\r\n\x00") || strings.HasPrefix(dns, "-") || strings.Contains(dns, "--") {
+			return fmt.Errorf("%w: settings.bootstrap_dns rejected", ErrInvalidArgument)
+		}
+		if _, err := netip.ParseAddr(dns); err != nil {
+			u, uErr := url.Parse(dns)
+			if uErr != nil || (u.Scheme != "https" && u.Scheme != "tls") || u.Host == "" {
+				return fmt.Errorf("%w: settings.bootstrap_dns %q must be an IP or https/tls URL", ErrInvalidArgument, dns)
+			}
+		}
 	}
 	rules := s.GetRules()
 	if rules == nil {

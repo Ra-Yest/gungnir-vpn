@@ -140,6 +140,7 @@ func ParseErrorFile(path string) (raw string, reason enginev1.ReasonCode, detail
 // InProcRunner implements CoreRunner using the strict 12-method libxray.Adapter.
 type InProcRunner struct {
 	adapter       libxray.Adapter
+	opMu          sync.Mutex
 	mu            sync.Mutex
 	running       bool
 	errorFilePath string
@@ -161,6 +162,9 @@ func (r *InProcRunner) Start(ctx context.Context, cfg CoreStartConfig) error {
 	if strings.TrimSpace(cfg.ConfigJSON) == "" {
 		return fmt.Errorf("%w: empty ConfigJSON", ErrInvalidCoreConfig)
 	}
+	r.opMu.Lock()
+	defer r.opMu.Unlock()
+
 	r.mu.Lock()
 	if r.running {
 		r.mu.Unlock()
@@ -182,6 +186,9 @@ func (r *InProcRunner) Start(ctx context.Context, cfg CoreStartConfig) error {
 
 // Stop stops the active Xray instance via libxray.Adapter.StopXray. Stop is idempotent.
 func (r *InProcRunner) Stop(_ context.Context) error {
+	r.opMu.Lock()
+	defer r.opMu.Unlock()
+
 	r.mu.Lock()
 	wasRunning := r.running
 	r.running = false
