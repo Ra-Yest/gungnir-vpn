@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../../core/theme/tokens.dart';
+import '../../../data/engine_client/engine_client.dart';
+import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -173,8 +175,17 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
+    ref.watch(reasonsCatalogProvider);
     final SubscriptionState subState = ref.watch(subscriptionProvider);
     final pb.SubscriptionInfo? sub = subState.subscription;
+    final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
+    final ReasonEntry? subNoticeEntry =
+        subReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+            ? ref.watch(reasonEntryProvider(subReason))
+            : null;
+    final bool showSubInlineNotice = subNoticeEntry != null &&
+        !subNoticeEntry.isFallback &&
+        subNoticeEntry.severity == ReasonSeverity.inlineNotice;
 
     final String renewUrl = sub == null
         ? ''
@@ -223,6 +234,24 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                 ],
               ),
               const SizedBox(height: AppTokens.space12),
+              if (showSubInlineNotice) ...<Widget>[
+                InlineNotice(
+                  title: subNoticeEntry.title,
+                  hint: subNoticeEntry.hint,
+                  actionLabel: subNoticeEntry.action.isNotEmpty
+                      ? subNoticeEntry.action
+                      : null,
+                  onAction: subNoticeEntry.action.isNotEmpty
+                      ? () => unawaited(_refresh())
+                      : null,
+                  onDismiss: () {
+                    ref
+                        .read(subscriptionProvider.notifier)
+                        .dismissInlineNotice();
+                  },
+                ),
+                const SizedBox(height: AppTokens.space12),
+              ],
               if (sub == null)
                 EmptyState(
                   icon: Icons.credit_card_off_outlined,
@@ -244,7 +273,9 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                   isExpired: subState.isExpired,
                   daysRemaining: sub.daysRemaining,
                   hoursRemaining: sub.hoursRemaining,
-                  hasExpiry: sub.expireUnix > Int64.ZERO || sub.isExpired,
+                  hasExpiry: sub.isExpired ||
+                      (sub.expireUnix > Int64.ZERO &&
+                          sub.serverNowUnix > Int64.ZERO),
                   isUnlimited: subState.isUnlimited,
                   isQuotaExceeded: sub.isQuotaExceeded,
                   usagePercent: subState.usagePercent,
@@ -370,7 +401,8 @@ class _CircularSubscriptionSummary extends StatelessWidget {
       ringColor = palette.accent;
     }
 
-    final bool hasExpiry = sub.expireUnix > Int64.ZERO || sub.isExpired;
+    final bool hasExpiry = sub.isExpired ||
+        (sub.expireUnix > Int64.ZERO && sub.serverNowUnix > Int64.ZERO);
     final String expiryStatusText;
     final Color expiryColor;
     if (!hasExpiry) {

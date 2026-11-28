@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../../core/theme/tokens.dart';
+import '../../../data/engine_client/engine_client.dart';
+import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -69,7 +71,9 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
       return;
     }
     try {
-      await ref.read(serversProvider.notifier).load();
+      await ref
+          .read(serversProvider.notifier)
+          .load(preserveClientFilters: true);
     } catch (_) {
       // ServersState captures errorMessage for non-blocking display.
     }
@@ -86,7 +90,9 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     }
     if (!refreshedServers) {
       try {
-        await ref.read(serversProvider.notifier).load();
+        await ref
+            .read(serversProvider.notifier)
+            .load(preserveClientFilters: true);
       } catch (_) {
         // ServersState captures errorMessage.
       }
@@ -160,7 +166,17 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
+    ref.watch(reasonsCatalogProvider);
     final ServersState serversState = ref.watch(serversProvider);
+    final SubscriptionState subState = ref.watch(subscriptionProvider);
+    final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
+    final ReasonEntry? subNoticeEntry =
+        subReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+            ? ref.watch(reasonEntryProvider(subReason))
+            : null;
+    final bool showSubInlineNotice = subNoticeEntry != null &&
+        !subNoticeEntry.isFallback &&
+        subNoticeEntry.severity == ReasonSeverity.inlineNotice;
     final pb.EngineStatus status = ref.watch(
       connectionProvider.select((ConnectionViewState s) => s.status),
     );
@@ -387,6 +403,26 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
               ],
             ),
           ),
+          if (showSubInlineNotice)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.space16,
+                vertical: AppTokens.space4,
+              ),
+              child: InlineNotice(
+                title: subNoticeEntry.title,
+                hint: subNoticeEntry.hint,
+                actionLabel: subNoticeEntry.action.isNotEmpty
+                    ? subNoticeEntry.action
+                    : null,
+                onAction: subNoticeEntry.action.isNotEmpty ? _refreshAll : null,
+                onDismiss: () {
+                  ref
+                      .read(subscriptionProvider.notifier)
+                      .dismissInlineNotice();
+                },
+              ),
+            ),
           if (serversState.errorMessage != null &&
               serversState.errorMessage!.isNotEmpty)
             Padding(

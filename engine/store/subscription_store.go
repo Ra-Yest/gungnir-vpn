@@ -189,10 +189,13 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 	if isAssessmentOnlyResponse(parsed) {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO subscriptions (
-				id, title, url_secret_ref, x_hwid, hwid_active, hwid_limit,
-				hwid_max_devices_reached, hwid_not_supported, last_http_status
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				id, title, url_secret_ref, x_hwid, expire_button_link, profile_web_page_url, support_url,
+				hwid_active, hwid_limit, hwid_max_devices_reached, hwid_not_supported, last_http_status
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
+				expire_button_link = COALESCE(NULLIF(excluded.expire_button_link, ''), subscriptions.expire_button_link),
+				profile_web_page_url = COALESCE(NULLIF(excluded.profile_web_page_url, ''), subscriptions.profile_web_page_url),
+				support_url = COALESCE(NULLIF(excluded.support_url, ''), subscriptions.support_url),
 				hwid_active = excluded.hwid_active,
 				hwid_limit = excluded.hwid_limit,
 				hwid_max_devices_reached = excluded.hwid_max_devices_reached,
@@ -200,6 +203,9 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 				last_http_status = excluded.last_http_status
 		`,
 			sub.ID, sub.Title, sub.URLSecretRef, sub.XHWID,
+			parsed.Metadata.SubExpireButtonLink,
+			parsed.Metadata.ProfileWebPageURL,
+			parsed.Metadata.SupportURL,
 			boolToInt(parsed.HTTPAssessment.HwidActive),
 			parsed.HTTPAssessment.HwidLimit,
 			boolToInt(parsed.HTTPAssessment.HwidMaxDevicesReached),

@@ -10,6 +10,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
 import '../../../domain/reason_entry.dart';
+import '../../../domain/subscription_helpers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -158,6 +159,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
 
+    final bool wasAttention = ref.read(connectionProvider).status.state ==
+        pb.ConnectionState.CONNECTION_STATE_ATTENTION;
     setState(() {
       _inputValidationError = null;
       _isOfflineError = false;
@@ -165,9 +168,41 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
 
     try {
-      await ref
+      final pb.AddSubscriptionResponse resp = await ref
           .read(subscriptionProvider.notifier)
           .addSubscription(parsed.resolvedUrl);
+      if (!mounted) {
+        return;
+      }
+      final pb.ReasonCode respReason = safeReasonCode(resp.reasonCode);
+      final pb.SubscriptionInfo? sub = resp.hasSubscription()
+          ? resp.subscription
+          : ref.read(subscriptionProvider).subscription;
+      final bool isAttentionImport =
+          respReason == pb.ReasonCode.REASON_CODE_SUB_STUB ||
+              respReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT ||
+              respReason == pb.ReasonCode.REASON_CODE_SUB_EXPIRED ||
+              respReason == pb.ReasonCode.REASON_CODE_SUB_QUOTA ||
+              respReason == pb.ReasonCode.REASON_CODE_PERM_VPN_DENIED ||
+              respReason == pb.ReasonCode.REASON_CODE_REVOKED_BY_SYSTEM ||
+              respReason == pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
+              (sub != null &&
+                  (sub.isStub ||
+                      sub.hwid.hwidNotSupported ||
+                      sub.hwid.hwidMaxDevicesReached ||
+                      isSubscriptionExpired(sub) ||
+                      isSubscriptionQuotaExceeded(sub)));
+      final bool isCurrentAttention = ref.read(connectionProvider).status.state ==
+          pb.ConnectionState.CONNECTION_STATE_ATTENTION;
+      if (sub != null &&
+          !isAttentionImport &&
+          (wasAttention || isCurrentAttention)) {
+        try {
+          await ref.read(connectionProvider.notifier).resetError();
+        } catch (_) {
+          // Best-effort terminal reset before snapshot sync.
+        }
+      }
       if (!mounted) {
         return;
       }
@@ -250,7 +285,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
     if (subReason == pb.ReasonCode.REASON_CODE_SUB_STUB ||
         subReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT ||
-        subReason == pb.ReasonCode.REASON_CODE_SUB_EXPIRED) {
+        subReason == pb.ReasonCode.REASON_CODE_SUB_EXPIRED ||
+        subReason == pb.ReasonCode.REASON_CODE_SUB_QUOTA) {
       return subReason;
     }
     final pb.SubscriptionInfo? sub = subState.subscription;
@@ -260,6 +296,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       }
       if (sub.hwid.hwidMaxDevicesReached) {
         return pb.ReasonCode.REASON_CODE_HWID_LIMIT;
+      }
+      if (isSubscriptionExpired(sub)) {
+        return pb.ReasonCode.REASON_CODE_SUB_EXPIRED;
+      }
+      if (isSubscriptionQuotaExceeded(sub)) {
+        return pb.ReasonCode.REASON_CODE_SUB_QUOTA;
       }
     }
     return null;

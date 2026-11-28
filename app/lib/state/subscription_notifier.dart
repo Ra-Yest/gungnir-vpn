@@ -145,6 +145,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     String titleOverride = '',
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
+    final String prevSubId = state.subscription?.id ?? '';
     state = state.copyWith(isLoading: true, clearErrorMessage: true);
     try {
       final pb.AddSubscriptionResponse resp = await client.addSubscription(
@@ -159,8 +160,13 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
         lastReasonCode: reason,
         isLoading: false,
       );
-      if (reason != pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
-          resp.servers.isNotEmpty) {
+      final bool isUpdatingSameSub =
+          prevSubId.isNotEmpty && (sub == null || sub.id == prevSubId);
+      final bool shouldPreserveServers = resp.servers.isEmpty &&
+          (reason == pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
+              (isUpdatingSameSub &&
+                  reason != pb.ReasonCode.REASON_CODE_UNSPECIFIED));
+      if (!shouldPreserveServers) {
         ref.read(serversProvider.notifier).applyServerList(resp.servers);
       }
       return resp;
@@ -191,8 +197,8 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
         lastReasonCode: reason,
         isLoading: false,
       );
-      if (reason != pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
-          resp.servers.isNotEmpty) {
+      if (resp.servers.isNotEmpty ||
+          reason == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
         ref.read(serversProvider.notifier).applyServerList(resp.servers);
       }
       return resp;

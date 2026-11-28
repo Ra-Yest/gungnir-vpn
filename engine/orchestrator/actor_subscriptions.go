@@ -192,6 +192,9 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 	if err != nil {
 		return nil, err
 	}
+	if _, subAttn := subscriptionAttentionReason(storedSub); !subAttn && !IsAttentionReason(parsed.Expiry.TargetReason) {
+		a.clearSubscriptionAttentionIfRecovered(ctx)
+	}
 	servers, err := a.cfg.subStore.ListServers(ctx, subID, false, "")
 	if err != nil {
 		return nil, err
@@ -798,6 +801,33 @@ func (a *Actor) setActiveSubscription(ctx context.Context, subID string) {
 			Settings:             st.settings,
 		}, a.cfg.now())
 	})
+}
+
+func (a *Actor) clearSubscriptionAttentionIfRecovered(ctx context.Context) {
+	_ = a.do(ctx, func(st *actorState) {
+		if st.state != StateAttention || !isSubscriptionAttentionCode(st.reason) {
+			return
+		}
+		if _, err := a.transition(st, EventUserResetOrReconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "working subscription recovered from attention"); err == nil {
+			st.consecutiveStartFailures = 0
+			st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+			st.lastCoreCrashDetail = ""
+			st.fromApplying = false
+			st.fromNetSwap = false
+		}
+	})
+}
+
+func isSubscriptionAttentionCode(code enginev1.ReasonCode) bool {
+	switch code {
+	case enginev1.ReasonCode_REASON_CODE_HWID_LIMIT,
+		enginev1.ReasonCode_REASON_CODE_SUB_STUB,
+		enginev1.ReasonCode_REASON_CODE_SUB_EXPIRED,
+		enginev1.ReasonCode_REASON_CODE_SUB_QUOTA:
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *Actor) subscriptionToProto(sub *store.StoredSubscription) *enginev1.SubscriptionInfo {

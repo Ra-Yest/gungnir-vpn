@@ -204,22 +204,25 @@ class ServersNotifier extends Notifier<ServersState> {
     String subscriptionId = '',
     bool? favoritesOnly,
     String? query,
+    bool preserveClientFilters = false,
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
-    final bool fav = favoritesOnly ?? state.favoritesOnly;
-    final String q = query ?? state.searchQuery;
+    final bool reqFav =
+        preserveClientFilters ? false : (favoritesOnly ?? state.favoritesOnly);
+    final String reqQuery =
+        preserveClientFilters ? '' : (query ?? state.searchQuery);
     state = state.copyWith(
       isLoading: true,
-      favoritesOnly: fav,
-      searchQuery: q,
+      favoritesOnly: preserveClientFilters ? state.favoritesOnly : reqFav,
+      searchQuery: preserveClientFilters ? state.searchQuery : reqQuery,
       clearErrorMessage: true,
     );
     try {
       final pb.ListServersResponse resp = await client.listServers(
         pb.ListServersRequest(
           subscriptionId: subscriptionId,
-          favoritesOnly: fav,
-          query: q,
+          favoritesOnly: reqFav,
+          query: reqQuery,
         ),
       );
       applyServerList(
