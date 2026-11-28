@@ -469,5 +469,186 @@
         "type": "String"
       }
     }
+  },
+  "statusProbing": "Выбираю сервер…",
+  "@statusProbing": {
+    "description": "Status title while probing servers before connect"
+  },
+  "statusProbingSubtitle": "Проверяю доступность серверов…",
+  "@statusProbingSubtitle": {
+    "description": "Subtitle while probing servers without progress count"
+  },
+  "statusStartingSubtitle": "Запускаю туннель",
+  "@statusStartingSubtitle": {
+    "description": "Subtitle while core is starting"
+  },
+  "statusApplyingSubtitle": "Проверяю соединение",
+  "@statusApplyingSubtitle": {
+    "description": "Subtitle while applying live settings"
+  },
+  "statusRollback": "Откат настроек…",
+  "@statusRollback": {
+    "description": "Status title while rolling back settings after 15s timeout"
+  },
+  "statusRollbackSubtitle": "Возвращаю прошлую конфигурацию",
+  "@statusRollbackSubtitle": {
+    "description": "Subtitle while rolling back settings"
+  },
+  "statusVerifying": "Проверяю соединение…",
+  "@statusVerifying": {
+    "description": "Status title while verifying restored or switched tunnel"
+  },
+  "statusDegradedSubtitle": "Переключаюсь на другой сервер…",
+  "@statusDegradedSubtitle": {
+    "description": "Subtitle when connection is degraded"
+  },
+  "statusSwitchingFromTo": "Был {fromServer}, будет {toServer}",
+  "@statusSwitchingFromTo": {
+    "description": "Subtitle showing previous and next server during switch",
+    "placeholders": {
+      "fromServer": {
+        "type": "String"
+      },
+      "toServer": {
+        "type": "String"
+      }
+    }
+  },
+  "statusSwitchingSubtitle": "Переключаюсь на новый сервер…",
+  "@statusSwitchingSubtitle": {
+    "description": "Fallback subtitle while switching server"
+  },
+  "statusFailoverSearch": "Ищу рабочий сервер",
+  "@statusFailoverSearch": {
+    "description": "Status title during Quarantine or Failover search"
+  },
+  "statusQuarantineSubtitle": "Подбираю запасной маршрут…",
+  "@statusQuarantineSubtitle": {
+    "description": "Subtitle during Quarantine without probe totals"
+  },
+  "statusOfflineSubtitle": "Подключусь, когда сеть появится",
+  "@statusOfflineSubtitle": {
+    "description": "Subtitle when device is offline"
+  },
+  "statusSuspendedSubtitle": "Компьютер спал, восстанавливаю",
+  "@statusSuspendedSubtitle": {
+    "description": "Subtitle when OS resumed from sleep"
+  },
+  "statusFaultSubtitle": "{reason} · Показать детали",
+  "@statusFaultSubtitle": {
+    "description": "Subtitle in Fault state",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLastServer": "Последний сервер: {server}",
+  "@homeLastServer": {
+    "description": "Subtitle in Idle state showing the last used server",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNoServerSelected": "Сервер не выбран",
+  "@homeNoServerSelected": {
+    "description": "Label shown in NodeChip when no server is selected"
+  },
+  "modeVpn": "VPN",
+  "@modeVpn": {
+    "description": "VPN connection mode label"
+  },
+  "modeZapret": "Zapret",
+  "@modeZapret": {
+    "description": "Zapret connection mode label"
+  },
+  "modeHybrid": "Гибрид",
+  "@modeHybrid": {
+    "description": "Hybrid connection mode label"
+  },
+  "modeSwitcherLabel": "Режим работы",
+  "@modeSwitcherLabel": {
+    "description": "Semantic label for Windows connection mode switcher"
+  },
+  "homeDefaultProfile": "Мой провайдер",
+  "@homeDefaultProfile": {
+    "description": "Default profile chip label before subscription loads"
+  },
+  "homeNoSubscription": "Подписка не добавлена",
+  "@homeNoSubscription": {
+    "description": "Subtitle when no subscription is configured"
+  },
+  "homeProfileChipTooltip": "Информация о подписке",
+  "@homeProfileChipTooltip": {
+    "description": "Tooltip for profile selector chip"
+  },
+  "homeSettingsTooltip": "Открыть настройки",
+  "@homeSettingsTooltip": {
+    "description": "Tooltip for settings icon button on Home"
+  },
+  "homeVpnSpeedLabel": "Скорость VPN",
+  "@homeVpnSpeedLabel": {
+    "description": "Semantic label for compact single-line VPN speed"
+  },
+  "homeShortcutRules": "Правила",
+  "@homeShortcutRules": {
+    "description": "Shortcut button label for Rules screen"
+  },
+  "homeShortcutCheck": "Проверка",
+  "@homeShortcutCheck": {
+    "description": "Shortcut button label for Diagnostics check screen"
+  },
+  "homeServersPanelEmpty": "Серверы появятся после загрузки подписки",
+  "@homeServersPanelEmpty": {
+    "description": "Empty state subtitle in wide split Servers panel"
+  },
+  "homeServersOpenAll": "Все серверы",
+  "@homeServersOpenAll": {
+    "description": "Button label to open full Servers screen from split panel"
+  },
+  "homeSubscriptionSheetTitle": "Подписка",
+  "@homeSubscriptionSheetTitle": {
+    "description": "Title of subscription details bottom sheet"
+  },
+  "homeLastUpdatedLabel": "Обновлено: {date}",
+  "@homeLastUpdatedLabel": {
+    "description": "Last subscription update timestamp",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOpenCabinet": "Кабинет",
+  "@homeOpenCabinet": {
+    "description": "Open provider web cabinet button"
+  },
+  "homeOpenSupport": "Поддержка",
+  "@homeOpenSupport": {
+    "description": "Open provider support link button"
+  },
+  "homeErrorPrefix": "Ошибка: {message}",
+  "@homeErrorPrefix": {
+    "description": "Generic inline error prefix",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDetailsDialogTitle": "Подробности",
+  "@homeDetailsDialogTitle": {
+    "description": "Title for details dialog on Home screen"
+  },
+  "homeUrlCopiedNotice": "Ссылка скопирована: {url}",
+  "@homeUrlCopiedNotice": {
+    "description": "Notice when external URL is copied to clipboard",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -621,6 +621,228 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Время: {duration}'**
   String stepElapsedTotal(String duration);
+
+  /// Status title while probing servers before connect
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбираю сервер…'**
+  String get statusProbing;
+
+  /// Subtitle while probing servers without progress count
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверяю доступность серверов…'**
+  String get statusProbingSubtitle;
+
+  /// Subtitle while core is starting
+  ///
+  /// In ru, this message translates to:
+  /// **'Запускаю туннель'**
+  String get statusStartingSubtitle;
+
+  /// Subtitle while applying live settings
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверяю соединение'**
+  String get statusApplyingSubtitle;
+
+  /// Status title while rolling back settings after 15s timeout
+  ///
+  /// In ru, this message translates to:
+  /// **'Откат настроек…'**
+  String get statusRollback;
+
+  /// Subtitle while rolling back settings
+  ///
+  /// In ru, this message translates to:
+  /// **'Возвращаю прошлую конфигурацию'**
+  String get statusRollbackSubtitle;
+
+  /// Status title while verifying restored or switched tunnel
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверяю соединение…'**
+  String get statusVerifying;
+
+  /// Subtitle when connection is degraded
+  ///
+  /// In ru, this message translates to:
+  /// **'Переключаюсь на другой сервер…'**
+  String get statusDegradedSubtitle;
+
+  /// Subtitle showing previous and next server during switch
+  ///
+  /// In ru, this message translates to:
+  /// **'Был {fromServer}, будет {toServer}'**
+  String statusSwitchingFromTo(String fromServer, String toServer);
+
+  /// Fallback subtitle while switching server
+  ///
+  /// In ru, this message translates to:
+  /// **'Переключаюсь на новый сервер…'**
+  String get statusSwitchingSubtitle;
+
+  /// Status title during Quarantine or Failover search
+  ///
+  /// In ru, this message translates to:
+  /// **'Ищу рабочий сервер'**
+  String get statusFailoverSearch;
+
+  /// Subtitle during Quarantine without probe totals
+  ///
+  /// In ru, this message translates to:
+  /// **'Подбираю запасной маршрут…'**
+  String get statusQuarantineSubtitle;
+
+  /// Subtitle when device is offline
+  ///
+  /// In ru, this message translates to:
+  /// **'Подключусь, когда сеть появится'**
+  String get statusOfflineSubtitle;
+
+  /// Subtitle when OS resumed from sleep
+  ///
+  /// In ru, this message translates to:
+  /// **'Компьютер спал, восстанавливаю'**
+  String get statusSuspendedSubtitle;
+
+  /// Subtitle in Fault state
+  ///
+  /// In ru, this message translates to:
+  /// **'{reason} · Показать детали'**
+  String statusFaultSubtitle(String reason);
+
+  /// Subtitle in Idle state showing the last used server
+  ///
+  /// In ru, this message translates to:
+  /// **'Последний сервер: {server}'**
+  String homeLastServer(String server);
+
+  /// Label shown in NodeChip when no server is selected
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер не выбран'**
+  String get homeNoServerSelected;
+
+  /// VPN connection mode label
+  ///
+  /// In ru, this message translates to:
+  /// **'VPN'**
+  String get modeVpn;
+
+  /// Zapret connection mode label
+  ///
+  /// In ru, this message translates to:
+  /// **'Zapret'**
+  String get modeZapret;
+
+  /// Hybrid connection mode label
+  ///
+  /// In ru, this message translates to:
+  /// **'Гибрид'**
+  String get modeHybrid;
+
+  /// Semantic label for Windows connection mode switcher
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим работы'**
+  String get modeSwitcherLabel;
+
+  /// Default profile chip label before subscription loads
+  ///
+  /// In ru, this message translates to:
+  /// **'Мой провайдер'**
+  String get homeDefaultProfile;
+
+  /// Subtitle when no subscription is configured
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка не добавлена'**
+  String get homeNoSubscription;
+
+  /// Tooltip for profile selector chip
+  ///
+  /// In ru, this message translates to:
+  /// **'Информация о подписке'**
+  String get homeProfileChipTooltip;
+
+  /// Tooltip for settings icon button on Home
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть настройки'**
+  String get homeSettingsTooltip;
+
+  /// Semantic label for compact single-line VPN speed
+  ///
+  /// In ru, this message translates to:
+  /// **'Скорость VPN'**
+  String get homeVpnSpeedLabel;
+
+  /// Shortcut button label for Rules screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Правила'**
+  String get homeShortcutRules;
+
+  /// Shortcut button label for Diagnostics check screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка'**
+  String get homeShortcutCheck;
+
+  /// Empty state subtitle in wide split Servers panel
+  ///
+  /// In ru, this message translates to:
+  /// **'Серверы появятся после загрузки подписки'**
+  String get homeServersPanelEmpty;
+
+  /// Button label to open full Servers screen from split panel
+  ///
+  /// In ru, this message translates to:
+  /// **'Все серверы'**
+  String get homeServersOpenAll;
+
+  /// Title of subscription details bottom sheet
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка'**
+  String get homeSubscriptionSheetTitle;
+
+  /// Last subscription update timestamp
+  ///
+  /// In ru, this message translates to:
+  /// **'Обновлено: {date}'**
+  String homeLastUpdatedLabel(String date);
+
+  /// Open provider web cabinet button
+  ///
+  /// In ru, this message translates to:
+  /// **'Кабинет'**
+  String get homeOpenCabinet;
+
+  /// Open provider support link button
+  ///
+  /// In ru, this message translates to:
+  /// **'Поддержка'**
+  String get homeOpenSupport;
+
+  /// Generic inline error prefix
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка: {message}'**
+  String homeErrorPrefix(String message);
+
+  /// Title for details dialog on Home screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Подробности'**
+  String get homeDetailsDialogTitle;
+
+  /// Notice when external URL is copied to clipboard
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка скопирована: {url}'**
+  String homeUrlCopiedNotice(String url);
 }
 
 class _AppLocalizationsDelegate

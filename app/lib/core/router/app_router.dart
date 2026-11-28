@@ -280,51 +280,81 @@ class AppShell extends StatelessWidget {
           if (isWide) {
             final bool showSplitServers = navigationShell.currentIndex == 0 &&
                 serversSidePanelBuilder != null;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _WideNavRail(
-                  key: wideRailKey,
-                  items: items,
-                  selectedIndex: navigationShell.currentIndex,
-                  onSelected: _selectBranch,
-                ),
-                VerticalDivider(
-                  width: AppTokens.outlineWidth,
-                  thickness: AppTokens.outlineWidth,
-                  color: palette.outline,
-                ),
-                Expanded(child: navigationShell),
-                if (showSplitServers) ...<Widget>[
+            return AppShellScope(
+              hasSplitServersPanel: showSplitServers,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _WideNavRail(
+                    key: wideRailKey,
+                    items: items,
+                    selectedIndex: navigationShell.currentIndex,
+                    onSelected: _selectBranch,
+                  ),
                   VerticalDivider(
                     width: AppTokens.outlineWidth,
                     thickness: AppTokens.outlineWidth,
                     color: palette.outline,
                   ),
-                  SizedBox(
-                    width: AppTokens.wideSplitPanelWidth,
-                    child: serversSidePanelBuilder!(context),
-                  ),
+                  Expanded(child: navigationShell),
+                  if (showSplitServers) ...<Widget>[
+                    VerticalDivider(
+                      width: AppTokens.outlineWidth,
+                      thickness: AppTokens.outlineWidth,
+                      color: palette.outline,
+                    ),
+                    SizedBox(
+                      width: AppTokens.wideSplitPanelWidth,
+                      child: serversSidePanelBuilder!(context),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             );
           }
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _CompactTopNav(
-                key: compactTopNavKey,
-                items: items,
-                selectedIndex: navigationShell.currentIndex,
-                onSelected: _selectBranch,
-              ),
-              Expanded(child: navigationShell),
-            ],
+          return AppShellScope(
+            hasSplitServersPanel: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _CompactTopNav(
+                  key: compactTopNavKey,
+                  items: items,
+                  selectedIndex: navigationShell.currentIndex,
+                  onSelected: _selectBranch,
+                ),
+                Expanded(child: navigationShell),
+              ],
+            ),
           );
         },
       ),
     );
+  }
+}
+
+/// Exposes [AppShell] layout metadata to descendant screens so wide-screen
+/// split panels do not duplicate when [AppShell] already renders one.
+class AppShellScope extends InheritedWidget {
+  const AppShellScope({
+    super.key,
+    required this.hasSplitServersPanel,
+    required super.child,
+  });
+
+  final bool hasSplitServersPanel;
+
+  static bool hasSplitServersOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<AppShellScope>()
+            ?.hasSplitServersPanel ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(covariant AppShellScope oldWidget) {
+    return oldWidget.hasSplitServersPanel != hasSplitServersPanel;
   }
 }
 

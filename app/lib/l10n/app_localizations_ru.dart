@@ -352,4 +352,128 @@ class AppLocalizationsRu extends AppLocalizations {
   String stepElapsedTotal(String duration) {
     return 'Время: $duration';
   }
+
+  @override
+  String get statusProbing => 'Выбираю сервер…';
+
+  @override
+  String get statusProbingSubtitle => 'Проверяю доступность серверов…';
+
+  @override
+  String get statusStartingSubtitle => 'Запускаю туннель';
+
+  @override
+  String get statusApplyingSubtitle => 'Проверяю соединение';
+
+  @override
+  String get statusRollback => 'Откат настроек…';
+
+  @override
+  String get statusRollbackSubtitle => 'Возвращаю прошлую конфигурацию';
+
+  @override
+  String get statusVerifying => 'Проверяю соединение…';
+
+  @override
+  String get statusDegradedSubtitle => 'Переключаюсь на другой сервер…';
+
+  @override
+  String statusSwitchingFromTo(String fromServer, String toServer) {
+    return 'Был $fromServer, будет $toServer';
+  }
+
+  @override
+  String get statusSwitchingSubtitle => 'Переключаюсь на новый сервер…';
+
+  @override
+  String get statusFailoverSearch => 'Ищу рабочий сервер';
+
+  @override
+  String get statusQuarantineSubtitle => 'Подбираю запасной маршрут…';
+
+  @override
+  String get statusOfflineSubtitle => 'Подключусь, когда сеть появится';
+
+  @override
+  String get statusSuspendedSubtitle => 'Компьютер спал, восстанавливаю';
+
+  @override
+  String statusFaultSubtitle(String reason) {
+    return '$reason · Показать детали';
+  }
+
+  @override
+  String homeLastServer(String server) {
+    return 'Последний сервер: $server';
+  }
+
+  @override
+  String get homeNoServerSelected => 'Сервер не выбран';
+
+  @override
+  String get modeVpn => 'VPN';
+
+  @override
+  String get modeZapret => 'Zapret';
+
+  @override
+  String get modeHybrid => 'Гибрид';
+
+  @override
+  String get modeSwitcherLabel => 'Режим работы';
+
+  @override
+  String get homeDefaultProfile => 'Мой провайдер';
+
+  @override
+  String get homeNoSubscription => 'Подписка не добавлена';
+
+  @override
+  String get homeProfileChipTooltip => 'Информация о подписке';
+
+  @override
+  String get homeSettingsTooltip => 'Открыть настройки';
+
+  @override
+  String get homeVpnSpeedLabel => 'Скорость VPN';
+
+  @override
+  String get homeShortcutRules => 'Правила';
+
+  @override
+  String get homeShortcutCheck => 'Проверка';
+
+  @override
+  String get homeServersPanelEmpty =>
+      'Серверы появятся после загрузки подписки';
+
+  @override
+  String get homeServersOpenAll => 'Все серверы';
+
+  @override
+  String get homeSubscriptionSheetTitle => 'Подписка';
+
+  @override
+  String homeLastUpdatedLabel(String date) {
+    return 'Обновлено: $date';
+  }
+
+  @override
+  String get homeOpenCabinet => 'Кабинет';
+
+  @override
+  String get homeOpenSupport => 'Поддержка';
+
+  @override
+  String homeErrorPrefix(String message) {
+    return 'Ошибка: $message';
+  }
+
+  @override
+  String get homeDetailsDialogTitle => 'Подробности';
+
+  @override
+  String homeUrlCopiedNotice(String url) {
+    return 'Ссылка скопирована: $url';
+  }
 }
