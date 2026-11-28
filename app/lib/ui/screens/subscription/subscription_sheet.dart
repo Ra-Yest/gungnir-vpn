@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
@@ -59,23 +58,8 @@ class SubscriptionSheet extends ConsumerStatefulWidget {
 }
 
 class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
-  Future<void> _openUrl(BuildContext context, String url) async {
-    final String clean = url.trim();
-    if (clean.isEmpty) {
-      return;
-    }
-    if (widget.onOpenUrl != null) {
-      widget.onOpenUrl!(clean);
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: clean));
-    if (!context.mounted) {
-      return;
-    }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(l10n.homeUrlCopiedNotice(clean))),
-    );
+  Future<void> _openUrl(BuildContext context, String url) {
+    return openUrlOrCopy(context, url, onOpenUrl: widget.onOpenUrl);
   }
 
   Future<void> _refresh() async {
@@ -119,17 +103,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
     BuildContext context,
     pb.SubscriptionInfo sub,
   ) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? confirmed = await ConfirmSheet.show(
-      context,
-      title: l10n.subscriptionResetHwidTitle,
-      message: l10n.subscriptionResetHwidMessage,
-      warningText: l10n.subscriptionResetHwidWarning,
-      confirmLabel: l10n.subscriptionResetHwidButton,
-      cancelLabel: l10n.actionCancel,
-      isDestructive: true,
-    );
-    if (confirmed != true || !context.mounted) {
+    final bool confirmed = await showResetHwidConfirmSheet(context);
+    if (!confirmed || !context.mounted) {
       return;
     }
     try {
@@ -141,18 +116,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
     }
   }
 
-  Future<void> _copyMaskedHwid(BuildContext context, String maskedHwid) async {
-    if (maskedHwid.trim().isEmpty) {
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: maskedHwid.trim()));
-    if (!context.mounted) {
-      return;
-    }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(l10n.hwidCopiedNotice)),
-    );
+  Future<void> _copyMaskedHwid(BuildContext context, String maskedHwid) {
+    return copyMaskedHwidToClipboard(context, maskedHwid);
   }
 
   String _formatUpdatedTimestamp(int unixSeconds) {
@@ -183,9 +148,6 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
         subReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
             ? ref.watch(reasonEntryProvider(subReason))
             : null;
-    final bool showSubInlineNotice = subNoticeEntry != null &&
-        !subNoticeEntry.isFallback &&
-        subNoticeEntry.severity == ReasonSeverity.inlineNotice;
 
     final String renewUrl = sub == null
         ? ''
@@ -234,7 +196,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                 ],
               ),
               const SizedBox(height: AppTokens.space12),
-              if (showSubInlineNotice) ...<Widget>[
+              if (subNoticeEntry != null &&
+                  subNoticeEntry.isInlineNotice) ...<Widget>[
                 InlineNotice(
                   title: subNoticeEntry.title,
                   hint: subNoticeEntry.hint,

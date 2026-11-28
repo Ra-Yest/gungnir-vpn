@@ -1,5 +1,7 @@
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../../domain/input_validation.dart';
+
 /// Built-in Windows application presets (process names / paths per ADR-010).
 const List<String> kPresetBankApps = <String>[
   'SberBank.exe',
@@ -22,25 +24,16 @@ const List<String> kPresetRuApps = <String>[
   'Kinopoisk.exe',
 ];
 
-const String _shellMetaChars = '|&;<>\$"\'`';
-
 /// Returns `true` when [raw] has no control characters, path traversal (`..`),
 /// leading `-`, or shell metacharacters, matching `daemon-windows/ipc/validator.go`.
 bool isValidWindowsAppRule(String raw) {
   final String trimmed = raw.trim();
-  if (trimmed.isEmpty) {
+  if (trimmed.isEmpty ||
+      hasControlChars(trimmed) ||
+      trimmed.startsWith('-') ||
+      trimmed.contains('..') ||
+      hasShellMetaChars(trimmed)) {
     return false;
-  }
-  if (_hasControlChars(trimmed)) {
-    return false;
-  }
-  if (trimmed.startsWith('-') || trimmed.contains('..')) {
-    return false;
-  }
-  for (int i = 0; i < _shellMetaChars.length; i++) {
-    if (trimmed.contains(_shellMetaChars[i])) {
-      return false;
-    }
   }
   return true;
 }
@@ -49,25 +42,16 @@ bool isValidWindowsAppRule(String raw) {
 /// `daemon-windows/ipc/validator.go`.
 bool isValidDomainOrCidrRule(String raw) {
   final String trimmed = raw.trim();
-  if (trimmed.isEmpty) {
-    return false;
-  }
-  if (_hasControlChars(trimmed)) {
-    return false;
-  }
-  if (trimmed.contains(' ') ||
+  if (trimmed.isEmpty ||
+      hasControlChars(trimmed) ||
+      trimmed.contains(' ') ||
       trimmed.contains('\t') ||
       trimmed.contains('..') ||
-      trimmed.contains(r'\')) {
+      trimmed.contains(r'\') ||
+      trimmed.startsWith('-') ||
+      trimmed.contains('--') ||
+      hasShellMetaChars(trimmed)) {
     return false;
-  }
-  if (trimmed.startsWith('-') || trimmed.contains('--')) {
-    return false;
-  }
-  for (int i = 0; i < _shellMetaChars.length; i++) {
-    if (trimmed.contains(_shellMetaChars[i])) {
-      return false;
-    }
   }
   if (trimmed.contains('/')) {
     return _isValidCidr(trimmed);
@@ -85,25 +69,11 @@ bool _isValidCidr(String token) {
   if (prefix == null || prefix < 0) {
     return false;
   }
-  try {
-    Uri.parseIPv4Address(addr);
+  if (isValidIpv4Address(addr)) {
     return prefix <= 32;
-  } on FormatException {
-    // Fall through to IPv6 check.
   }
-  try {
-    Uri.parseIPv6Address(addr);
+  if (isValidIpv6Address(addr)) {
     return prefix <= 128;
-  } on FormatException {
-    return false;
-  }
-}
-
-bool _hasControlChars(String value) {
-  for (final int codeUnit in value.codeUnits) {
-    if (codeUnit < 0x20 || codeUnit == 0x7F) {
-      return true;
-    }
   }
   return false;
 }

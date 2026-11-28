@@ -174,9 +174,6 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
         subReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
             ? ref.watch(reasonEntryProvider(subReason))
             : null;
-    final bool showSubInlineNotice = subNoticeEntry != null &&
-        !subNoticeEntry.isFallback &&
-        subNoticeEntry.severity == ReasonSeverity.inlineNotice;
     final pb.EngineStatus status = ref.watch(
       connectionProvider.select((ConnectionViewState s) => s.status),
     );
@@ -403,7 +400,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
               ],
             ),
           ),
-          if (showSubInlineNotice)
+          if (subNoticeEntry != null && subNoticeEntry.isInlineNotice)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppTokens.space16,
@@ -456,6 +453,31 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildServerCard({
+    required String keyPrefix,
+    required pb.ServerSummary server,
+    required String activeId,
+    required bool streamerMode,
+    required bool isTunnelActive,
+    bool isPinnedPool = false,
+  }) {
+    return ServerListCard(
+      key: ValueKey<String>('$keyPrefix-${server.entryId}'),
+      server: server,
+      isSelected: server.entryId == activeId,
+      isPinnedPool: isPinnedPool,
+      streamerMode: streamerMode,
+      onTap: () => _selectServer(
+        server.entryId,
+        reconnectIfActive: isTunnelActive,
+      ),
+      onToggleFavorite: () => _toggleFavorite(
+        server.entryId,
+        !server.isFavorite,
       ),
     );
   }
@@ -528,20 +550,13 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
           _SectionHeader(title: l10n.serversPinnedAutoSection),
           const SizedBox(height: AppTokens.space8),
           for (final pb.ServerSummary pool in sections.pinnedPools) ...<Widget>[
-            ServerListCard(
-              key: ValueKey<String>('server-pool-${pool.entryId}'),
+            _buildServerCard(
+              keyPrefix: 'server-pool',
               server: pool,
-              isSelected: pool.entryId == activeId,
-              isPinnedPool: true,
+              activeId: activeId,
               streamerMode: streamerMode,
-              onTap: () => _selectServer(
-                pool.entryId,
-                reconnectIfActive: isTunnelActive,
-              ),
-              onToggleFavorite: () => _toggleFavorite(
-                pool.entryId,
-                !pool.isFavorite,
-              ),
+              isTunnelActive: isTunnelActive,
+              isPinnedPool: true,
             ),
             const SizedBox(height: AppTokens.space8),
           ],
@@ -551,19 +566,12 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
           _SectionHeader(title: l10n.serversRecentSection),
           const SizedBox(height: AppTokens.space8),
           for (final pb.ServerSummary srv in sections.recentServers) ...<Widget>[
-            ServerListCard(
-              key: ValueKey<String>('server-recent-${srv.entryId}'),
+            _buildServerCard(
+              keyPrefix: 'server-recent',
               server: srv,
-              isSelected: srv.entryId == activeId,
+              activeId: activeId,
               streamerMode: streamerMode,
-              onTap: () => _selectServer(
-                srv.entryId,
-                reconnectIfActive: isTunnelActive,
-              ),
-              onToggleFavorite: () => _toggleFavorite(
-                srv.entryId,
-                !srv.isFavorite,
-              ),
+              isTunnelActive: isTunnelActive,
             ),
             const SizedBox(height: AppTokens.space8),
           ],
@@ -580,19 +588,12 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
             ),
             const SizedBox(height: AppTokens.space8),
             for (final pb.ServerSummary srv in group.servers) ...<Widget>[
-              ServerListCard(
-                key: ValueKey<String>('server-item-${srv.entryId}'),
+              _buildServerCard(
+                keyPrefix: 'server-item',
                 server: srv,
-                isSelected: srv.entryId == activeId,
+                activeId: activeId,
                 streamerMode: streamerMode,
-                onTap: () => _selectServer(
-                  srv.entryId,
-                  reconnectIfActive: isTunnelActive,
-                ),
-                onToggleFavorite: () => _toggleFavorite(
-                  srv.entryId,
-                  !srv.isFavorite,
-                ),
+                isTunnelActive: isTunnelActive,
               ),
               const SizedBox(height: AppTokens.space8),
             ],
@@ -602,19 +603,12 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
           _SectionHeader(title: l10n.serversAllSection),
           const SizedBox(height: AppTokens.space8),
           for (final pb.ServerSummary srv in sections.regularServers) ...<Widget>[
-            ServerListCard(
-              key: ValueKey<String>('server-item-${srv.entryId}'),
+            _buildServerCard(
+              keyPrefix: 'server-item',
               server: srv,
-              isSelected: srv.entryId == activeId,
+              activeId: activeId,
               streamerMode: streamerMode,
-              onTap: () => _selectServer(
-                srv.entryId,
-                reconnectIfActive: isTunnelActive,
-              ),
-              onToggleFavorite: () => _toggleFavorite(
-                srv.entryId,
-                !srv.isFavorite,
-              ),
+              isTunnelActive: isTunnelActive,
             ),
             const SizedBox(height: AppTokens.space8),
           ],

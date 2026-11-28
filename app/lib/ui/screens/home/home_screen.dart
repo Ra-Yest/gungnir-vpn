@@ -93,23 +93,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     GoRouter.maybeOf(context)?.go(route);
   }
 
-  Future<void> _openUrl(BuildContext context, String url) async {
-    final String clean = url.trim();
-    if (clean.isEmpty) {
-      return;
-    }
-    if (widget.onOpenUrl != null) {
-      widget.onOpenUrl!(clean);
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: clean));
-    if (!context.mounted) {
-      return;
-    }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.homeUrlCopiedNotice(clean))),
-    );
+  Future<void> _openUrl(BuildContext context, String url) {
+    return openUrlOrCopy(context, url, onOpenUrl: widget.onOpenUrl);
   }
 
   pb.ServerSummary? _findServerById(
@@ -322,14 +307,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  bool _isInlineNoticeReason(ReasonsRepository repo, pb.ReasonCode code) {
-    if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED || !repo.isLoaded) {
-      return false;
-    }
-    final ReasonEntry entry = repo.resolve(code);
-    return !entry.isFallback && entry.severity == ReasonSeverity.inlineNotice;
-  }
-
   Future<void> _handleInlineNoticeAction(
     BuildContext context,
     pb.ReasonCode code,
@@ -481,7 +458,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final pb.ReasonCode? connInlineCode = connState.inlineNoticeReason;
     final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
     final pb.ReasonCode? subInlineCode =
-        _isInlineNoticeReason(reasonsRepo, subReason) ? subReason : null;
+        reasonsRepo.isInlineNoticeReason(subReason) ? subReason : null;
     final pb.ReasonCode? inlineCode = connInlineCode ?? subInlineCode;
     final ReasonEntry? inlineEntry = inlineCode != null
         ? ref.watch(reasonEntryProvider(inlineCode))

@@ -138,4 +138,13 @@ class ReasonsRepository {
 
   /// Resolves by string key (e.g. `'HWID_LIMIT'`), returning `null` if absent.
   ReasonEntry? resolveByKey(String key) => _entries[key.trim().toUpperCase()];
+
+  /// Returns `true` when the catalog is loaded and [code] maps to a
+  /// non-fallback `InlineNotice` reason entry.
+  bool isInlineNoticeReason(pb.ReasonCode code) {
+    if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED || !_loaded) {
+      return false;
+    }
+    return resolve(code).isInlineNotice;
+  }
 }

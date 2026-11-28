@@ -338,8 +338,7 @@ HomeStatusPresentation resolveHomeStatusPresentation({
       );
 
     case pb.ConnectionState.CONNECTION_STATE_ATTENTION:
-      final bool isInlineNotice = !reasonEntry.isFallback &&
-          reasonEntry.severity == ReasonSeverity.inlineNotice;
+      final bool isInlineNotice = reasonEntry.isInlineNotice;
       final String? ctaLabel =
           reasonEntry.action.isNotEmpty ? reasonEntry.action : null;
       return HomeStatusPresentation(
@@ -359,8 +358,7 @@ HomeStatusPresentation resolveHomeStatusPresentation({
       );
 
     case pb.ConnectionState.CONNECTION_STATE_FAULT:
-      final bool isInlineNotice = !reasonEntry.isFallback &&
-          reasonEntry.severity == ReasonSeverity.inlineNotice;
+      final bool isInlineNotice = reasonEntry.isInlineNotice;
       return HomeStatusPresentation(
         state: pb.ConnectionState.CONNECTION_STATE_FAULT,
         title: l10n.statusFault,

@@ -7,7 +7,6 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../data/engine_client/engine_client.dart';
 import '../data/reasons/reasons_repository.dart';
-import '../domain/reason_entry.dart';
 import 'providers.dart';
 
 /// Immutable connection, speed telemetry, and announcement view state.
@@ -151,17 +150,9 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     return ConnectionViewState();
   }
 
-  bool _isInlineNoticeReason(ReasonsRepository repo, pb.ReasonCode code) {
-    if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED || !repo.isLoaded) {
-      return false;
-    }
-    final ReasonEntry entry = repo.resolve(code);
-    return !entry.isFallback && entry.severity == ReasonSeverity.inlineNotice;
-  }
-
   void _syncInlineNoticeFromRepo(ReasonsRepository repo) {
     final pb.ReasonCode currentReason = safeReasonCode(state.status.reasonCode);
-    if (_isInlineNoticeReason(repo, currentReason)) {
+    if (repo.isInlineNoticeReason(currentReason)) {
       if (state.inlineNoticeReason != currentReason) {
         state = state.copyWith(inlineNoticeReason: currentReason);
       }
@@ -183,10 +174,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
             nextStatus.reasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
                 ? nextStatus.reasonCode
                 : safeReasonCode(sc.reasonCode);
-        final bool isInlineNotice = _isInlineNoticeReason(
-          ref.read(reasonsRepositoryProvider),
-          safeReason,
-        );
+        final bool isInlineNotice =
+            ref.read(reasonsRepositoryProvider).isInlineNoticeReason(safeReason);
         state = state.copyWith(
           status: nextStatus,
           inlineNoticeReason: isInlineNotice ? safeReason : null,
@@ -268,10 +257,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
       );
     }
     final pb.ReasonCode statusReason = safeReasonCode(nextStatus.reasonCode);
-    final bool isInlineNotice = _isInlineNoticeReason(
-      ref.read(reasonsRepositoryProvider),
-      statusReason,
-    );
+    final bool isInlineNotice =
+        ref.read(reasonsRepositoryProvider).isInlineNoticeReason(statusReason);
     state = state.copyWith(
       status: nextStatus,
       announce: nextAnnounce,

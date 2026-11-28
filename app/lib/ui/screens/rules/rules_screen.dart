@@ -433,6 +433,13 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
     }
   }
 
+  static const List<pb.DomainRuleAction> _selectableDomainActions =
+      <pb.DomainRuleAction>[
+    pb.DomainRuleAction.DOMAIN_RULE_ACTION_DIRECT,
+    pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY,
+    pb.DomainRuleAction.DOMAIN_RULE_ACTION_BLOCK,
+  ];
+
   String _domainActionLabel(AppLocalizations l10n, pb.DomainRuleAction action) {
     switch (action) {
       case pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY:
@@ -444,6 +451,19 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
         return l10n.rulesDomainActionDirect;
     }
     return l10n.rulesDomainActionDirect;
+  }
+
+  List<DropdownMenuItem<pb.DomainRuleAction>> _buildDomainActionItems(
+    AppLocalizations l10n,
+  ) {
+    return _selectableDomainActions
+        .map(
+          (pb.DomainRuleAction action) => DropdownMenuItem<pb.DomainRuleAction>(
+            value: action,
+            child: Text(_domainActionLabel(l10n, action)),
+          ),
+        )
+        .toList(growable: false);
   }
 
   @override
@@ -557,7 +577,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesAppPolicyTitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -623,7 +643,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesAppInputLabel,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -667,7 +687,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesPresetsTitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -719,7 +739,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesAppListTitle(filteredApps.length),
             child: filteredApps.isEmpty
                 ? EmptyState(
@@ -784,7 +804,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _SectionCard(
+          SectionCard(
             child: SwitchListTile(
               key: RulesScreen.ruDirectPresetSwitchKey,
               contentPadding: EdgeInsets.zero,
@@ -805,7 +825,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesDomainInputLabel,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -831,19 +851,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
                       });
                     }
                   },
-                  items: <pb.DomainRuleAction>[
-                    pb.DomainRuleAction.DOMAIN_RULE_ACTION_DIRECT,
-                    pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY,
-                    pb.DomainRuleAction.DOMAIN_RULE_ACTION_BLOCK,
-                  ]
-                      .map(
-                        (pb.DomainRuleAction action) =>
-                            DropdownMenuItem<pb.DomainRuleAction>(
-                          value: action,
-                          child: Text(_domainActionLabel(l10n, action)),
-                        ),
-                      )
-                      .toList(growable: false),
+                  items: _buildDomainActionItems(l10n),
                 ),
                 const SizedBox(height: AppTokens.space12),
                 Wrap(
@@ -868,7 +876,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesDomainListTitle(rules.domainRules.length),
             child: rules.domainRules.isEmpty
                 ? EmptyState(
@@ -920,23 +928,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
                                       );
                                     }
                                   },
-                                  items: <pb.DomainRuleAction>[
-                                    pb.DomainRuleAction
-                                        .DOMAIN_RULE_ACTION_DIRECT,
-                                    pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY,
-                                    pb.DomainRuleAction.DOMAIN_RULE_ACTION_BLOCK,
-                                  ]
-                                      .map(
-                                        (pb.DomainRuleAction act) =>
-                                            DropdownMenuItem<
-                                                pb.DomainRuleAction>(
-                                          value: act,
-                                          child: Text(
-                                            _domainActionLabel(l10n, act),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(growable: false),
+                                  items: _buildDomainActionItems(l10n),
                                 ),
                                 IconButton(
                                   tooltip: l10n.rulesRemoveTooltip,
@@ -982,7 +974,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesModeTitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1019,7 +1011,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen>
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-          _SectionCard(
+          SectionCard(
             title: l10n.rulesTestRouteTitle,
             subtitle: l10n.rulesTestRouteSubtitle,
             child: Column(
@@ -1162,59 +1154,6 @@ class _TestRouteResultBox extends StatelessWidget {
                 style: textTheme.bodyMedium?.copyWith(color: palette.text),
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    this.title,
-    this.subtitle,
-    required this.child,
-  });
-
-  final String? title;
-  final String? subtitle;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    final TextTheme textTheme = Theme.of(context).textTheme;
-
-    return Material(
-      color: palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-        side: BorderSide(
-          color: palette.outline,
-          width: AppTokens.outlineWidth,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (title != null) ...<Widget>[
-              Text(
-                title!,
-                style: textTheme.titleMedium?.copyWith(color: palette.text),
-              ),
-              if (subtitle != null) ...<Widget>[
-                const SizedBox(height: AppTokens.space4),
-                Text(
-                  subtitle!,
-                  style: textTheme.bodySmall?.copyWith(color: palette.textDim),
-                ),
-              ],
-              const SizedBox(height: AppTokens.space12),
-            ],
-            child,
           ],
         ),
       ),

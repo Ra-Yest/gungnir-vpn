@@ -243,23 +243,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  Future<void> _openUrl(BuildContext context, String url) async {
-    final String clean = url.trim();
-    if (clean.isEmpty) {
-      return;
-    }
-    if (widget.onOpenUrl != null) {
-      widget.onOpenUrl!(clean);
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: clean));
-    if (!context.mounted) {
-      return;
-    }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(l10n.homeUrlCopiedNotice(clean))),
-    );
+  Future<void> _openUrl(BuildContext context, String url) {
+    return openUrlOrCopy(context, url, onOpenUrl: widget.onOpenUrl);
   }
 
   void _finishOnboarding(BuildContext context) {
@@ -358,6 +343,37 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     } catch (_) {
       // Error surfaced via SettingsState.errorMessage.
     }
+  }
+
+  Widget _buildAttentionReasonCard({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required pb.ConnectionState connState,
+    required pb.ReasonCode attentionReason,
+    required pb.SubscriptionInfo? sub,
+  }) {
+    final ReasonEntry entry = ref.watch(reasonEntryProvider(attentionReason));
+    final bool isHwidLimit =
+        attentionReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT;
+    return ReasonCard(
+      title: entry.title,
+      hint: entry.hint,
+      actionLabel: entry.action.isNotEmpty ? entry.action : null,
+      isFault: connState == pb.ConnectionState.CONNECTION_STATE_FAULT,
+      deviceModel: isHwidLimit ? sub?.hwid.deviceModel : null,
+      deviceOs: isHwidLimit ? sub?.hwid.deviceOs : null,
+      maskedHwid: isHwidLimit ? sub?.hwid.maskedHwid : null,
+      onCopyHwid: () {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(l10n.hwidCopiedNotice)),
+        );
+      },
+      onAction: entry.action.isNotEmpty
+          ? () => unawaited(
+                _handleAttentionAction(context, attentionReason, sub),
+              )
+          : null,
+    );
   }
 
   @override
@@ -649,36 +665,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final pb.ReasonCode? attentionReason =
         _resolveAttentionReason(connState, subState);
     if (attentionReason != null) {
-      final ReasonEntry entry = ref.watch(reasonEntryProvider(attentionReason));
-      final pb.SubscriptionInfo? sub = subState.subscription;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          ReasonCard(
-            title: entry.title,
-            hint: entry.hint,
-            actionLabel: entry.action.isNotEmpty ? entry.action : null,
-            isFault: connState.status.state ==
-                pb.ConnectionState.CONNECTION_STATE_FAULT,
-            deviceModel: attentionReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                ? sub?.hwid.deviceModel
-                : null,
-            deviceOs: attentionReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                ? sub?.hwid.deviceOs
-                : null,
-            maskedHwid: attentionReason == pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                ? sub?.hwid.maskedHwid
-                : null,
-            onCopyHwid: () {
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                SnackBar(content: Text(l10n.hwidCopiedNotice)),
-              );
-            },
-            onAction: entry.action.isNotEmpty
-                ? () => unawaited(
-                      _handleAttentionAction(context, attentionReason, sub),
-                    )
-                : null,
+          _buildAttentionReasonCard(
+            context: context,
+            l10n: l10n,
+            connState: connState.status.state,
+            attentionReason: attentionReason,
+            sub: subState.subscription,
           ),
           const SizedBox(height: AppTokens.space16),
           Row(
@@ -952,46 +947,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             const SizedBox(height: AppTokens.space16),
             if (attentionReason != null) ...<Widget>[
-              Builder(
-                builder: (BuildContext context) {
-                  final ReasonEntry entry = ref.watch(
-                    reasonEntryProvider(attentionReason),
-                  );
-                  final pb.SubscriptionInfo? sub = subState.subscription;
-                  return ReasonCard(
-                    title: entry.title,
-                    hint: entry.hint,
-                    actionLabel: entry.action.isNotEmpty ? entry.action : null,
-                    isFault: status.state ==
-                        pb.ConnectionState.CONNECTION_STATE_FAULT,
-                    deviceModel: attentionReason ==
-                            pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                        ? sub?.hwid.deviceModel
-                        : null,
-                    deviceOs: attentionReason ==
-                            pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                        ? sub?.hwid.deviceOs
-                        : null,
-                    maskedHwid: attentionReason ==
-                            pb.ReasonCode.REASON_CODE_HWID_LIMIT
-                        ? sub?.hwid.maskedHwid
-                        : null,
-                    onCopyHwid: () {
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        SnackBar(content: Text(l10n.hwidCopiedNotice)),
-                      );
-                    },
-                    onAction: entry.action.isNotEmpty
-                        ? () => unawaited(
-                              _handleAttentionAction(
-                                context,
-                                attentionReason,
-                                sub,
-                              ),
-                            )
-                        : null,
-                  );
-                },
+              _buildAttentionReasonCard(
+                context: context,
+                l10n: l10n,
+                connState: status.state,
+                attentionReason: attentionReason,
+                sub: subState.subscription,
               ),
               const SizedBox(height: AppTokens.space16),
             ],

@@ -26,6 +26,11 @@ class ReasonEntry {
   final ReasonSeverity severity;
   final bool isFallback;
 
+  /// Returns `true` when this non-fallback entry renders as a non-critical
+  /// `InlineNotice` rather than a `ReasonCard`.
+  bool get isInlineNotice =>
+      !isFallback && severity == ReasonSeverity.inlineNotice;
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||

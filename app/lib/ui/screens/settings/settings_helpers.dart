@@ -1,9 +1,9 @@
+import '../../../domain/input_validation.dart';
+
 const int kMinTunnelMtu = 576;
 const int kMaxTunnelMtu = 9000;
 const List<int> kAutoUpdateIntervalChoices = <int>[6, 12, 24, 48];
 const String kAppVersionDisplay = '1.0.0';
-
-const String _shellMetaChars = '|&;<>\$"\'`';
 
 /// Parses and validates MTU input within `[576, 9000]`. Returns `null` if invalid.
 int? parseValidMtu(String raw) {
@@ -22,30 +22,14 @@ bool isValidBootstrapDns(String raw) {
   if (trimmed.isEmpty) {
     return true;
   }
-  for (final int codeUnit in trimmed.codeUnits) {
-    if (codeUnit < 0x20 || codeUnit == 0x7F) {
-      return false;
-    }
-  }
-  if (trimmed.startsWith('-') || trimmed.contains('--')) {
+  if (hasControlChars(trimmed) ||
+      trimmed.startsWith('-') ||
+      trimmed.contains('--') ||
+      hasShellMetaChars(trimmed)) {
     return false;
   }
-  for (int i = 0; i < _shellMetaChars.length; i++) {
-    if (trimmed.contains(_shellMetaChars[i])) {
-      return false;
-    }
-  }
-  try {
-    Uri.parseIPv4Address(trimmed);
+  if (isValidIpAddress(trimmed)) {
     return true;
-  } on FormatException {
-    // Check IPv6 or URI.
-  }
-  try {
-    Uri.parseIPv6Address(trimmed);
-    return true;
-  } on FormatException {
-    // Check URI.
   }
   final Uri? uri = Uri.tryParse(trimmed);
   if (uri == null) {

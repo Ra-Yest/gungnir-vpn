@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
@@ -220,18 +219,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _copyHwid(BuildContext context, String maskedHwid) async {
-    if (maskedHwid.trim().isEmpty) {
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: maskedHwid.trim()));
-    if (!context.mounted) {
-      return;
-    }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(l10n.hwidCopiedNotice)),
-    );
+  Future<void> _copyHwid(BuildContext context, String maskedHwid) {
+    return copyMaskedHwidToClipboard(context, maskedHwid);
   }
 
   Future<void> _confirmAndResetHwid(
@@ -241,17 +230,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (sub.alwaysHwidEnabled) {
       return;
     }
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? confirmed = await ConfirmSheet.show(
-      context,
-      title: l10n.subscriptionResetHwidTitle,
-      message: l10n.subscriptionResetHwidMessage,
-      warningText: l10n.subscriptionResetHwidWarning,
-      confirmLabel: l10n.subscriptionResetHwidButton,
-      cancelLabel: l10n.actionCancel,
-      isDestructive: true,
-    );
-    if (confirmed != true || !context.mounted) {
+    final bool confirmed = await showResetHwidConfirmSheet(context);
+    if (!confirmed || !context.mounted) {
       return;
     }
     if (mounted) {
@@ -415,559 +395,606 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ],
           const SizedBox(height: AppTokens.space12),
-
-          // 1. General
-          _SettingsSectionCard(
-            key: SettingsScreen.generalSectionKey,
-            title: l10n.settingsSectionGeneral,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SwitchListTile(
-                  key: SettingsScreen.autoconnectBootSwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.autoconnectOnOsBoot,
-                  onChanged: (bool value) => unawaited(
-                    _updateSettings(
-                      (pb.Settings c) => c..autoconnectOnOsBoot = value,
-                    ),
-                  ),
-                  title: Text(l10n.settingsAutoconnectBoot),
-                ),
-                SwitchListTile(
-                  key: SettingsScreen.autoconnectLaunchSwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.autoconnectOnAppLaunch,
-                  onChanged: (bool value) => unawaited(
-                    _updateSettings(
-                      (pb.Settings c) => c..autoconnectOnAppLaunch = value,
-                    ),
-                  ),
-                  title: Text(l10n.settingsAutoconnectLaunch),
-                ),
-                SwitchListTile(
-                  key: SettingsScreen.minimizeToTraySwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.minimizeToTray,
-                  onChanged: (bool value) => unawaited(
-                    _updateSettings(
-                      (pb.Settings c) => c..minimizeToTray = value,
-                    ),
-                  ),
-                  title: Text(l10n.settingsMinimizeToTray),
-                ),
-                const SizedBox(height: AppTokens.space8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        key: SettingsScreen.globalHotkeyFieldKey,
-                        controller: _hotkeyController,
-                        onSubmitted: (_) => unawaited(_saveGlobalHotkey()),
-                        decoration: InputDecoration(
-                          labelText: l10n.settingsGlobalHotkey,
-                          hintText: l10n.settingsGlobalHotkeyHint,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppTokens.space8),
-                    OutlinedButton(
-                      key: SettingsScreen.globalHotkeySaveKey,
-                      onPressed: () => unawaited(_saveGlobalHotkey()),
-                      child: Text(l10n.settingsApplyButton),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          _buildGeneralSection(l10n, settings),
+          const SizedBox(height: AppTokens.space12),
+          _buildConnectionSection(
+            l10n,
+            palette,
+            textTheme,
+            settings,
+            watchdogProfile,
+            ipv6Policy,
           ),
           const SizedBox(height: AppTokens.space12),
-
-          // 2. Connection
-          _SettingsSectionCard(
-            key: SettingsScreen.connectionSectionKey,
-            title: l10n.settingsSectionConnection,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  l10n.settingsWatchdogProfile,
-                  style: textTheme.labelLarge?.copyWith(color: palette.text),
-                ),
-                const SizedBox(height: AppTokens.space8),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: <Widget>[
-                    ChoiceChip(
-                      label: Text(l10n.settingsWatchdogAuto),
-                      selected: watchdogProfile ==
-                          pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_AUTO,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) => c
-                            ..watchdogProfile = pb.WatchdogPowerProfile
-                                .WATCHDOG_POWER_PROFILE_AUTO,
-                        ),
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(l10n.settingsWatchdogNormal),
-                      selected: watchdogProfile ==
-                          pb.WatchdogPowerProfile
-                              .WATCHDOG_POWER_PROFILE_NORMAL,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) => c
-                            ..watchdogProfile = pb.WatchdogPowerProfile
-                                .WATCHDOG_POWER_PROFILE_NORMAL,
-                        ),
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(l10n.settingsWatchdogEco),
-                      selected: watchdogProfile ==
-                          pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) => c
-                            ..watchdogProfile = pb.WatchdogPowerProfile
-                                .WATCHDOG_POWER_PROFILE_ECO,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppTokens.space12),
-                Text(
-                  l10n.settingsIpv6Policy,
-                  style: textTheme.labelLarge?.copyWith(color: palette.text),
-                ),
-                const SizedBox(height: AppTokens.space8),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: <Widget>[
-                    ChoiceChip(
-                      label: Text(l10n.settingsIpv6Block),
-                      selected: ipv6Policy == pb.Ipv6Policy.IPV6_POLICY_BLOCK,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) =>
-                              c..ipv6Policy = pb.Ipv6Policy.IPV6_POLICY_BLOCK,
-                        ),
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(l10n.settingsIpv6RouteViaTun),
-                      selected: ipv6Policy ==
-                          pb.Ipv6Policy.IPV6_POLICY_ROUTE_VIA_TUN,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) => c
-                            ..ipv6Policy =
-                                pb.Ipv6Policy.IPV6_POLICY_ROUTE_VIA_TUN,
-                        ),
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(l10n.settingsIpv6Direct),
-                      selected: ipv6Policy == pb.Ipv6Policy.IPV6_POLICY_DIRECT,
-                      onSelected: (_) => unawaited(
-                        _updateSettings(
-                          (pb.Settings c) =>
-                              c..ipv6Policy = pb.Ipv6Policy.IPV6_POLICY_DIRECT,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppTokens.space8),
-                SwitchListTile(
-                  key: SettingsScreen.allowLanSwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.allowLanAccess,
-                  onChanged: (bool value) => unawaited(
-                    _updateSettings(
-                      (pb.Settings c) => c..allowLanAccess = value,
-                    ),
-                  ),
-                  title: Text(l10n.settingsAllowLan),
-                ),
-              ],
-            ),
+          _buildSubscriptionsSection(
+            context,
+            l10n,
+            palette,
+            textTheme,
+            sub,
+            intervalHours,
+            intervalChoices,
+            hwidError,
           ),
           const SizedBox(height: AppTokens.space12),
+          _buildUpdatesSection(
+            context,
+            l10n,
+            palette,
+            textTheme,
+            connState,
+            zapretState,
+            zapretError,
+          ),
+          const SizedBox(height: AppTokens.space12),
+          _buildAdvancedSection(context, l10n, palette, textTheme, settings),
+          const SizedBox(height: AppTokens.space12),
+          _buildPrivacySection(
+            l10n,
+            palette,
+            textTheme,
+            settings,
+            streamerMode,
+          ),
+          const SizedBox(height: AppTokens.space12),
+          _buildAboutSection(context, l10n, palette, textTheme, connState),
+        ],
+      ),
+    );
+  }
 
-          // 3. Subscriptions & HWID
-          _SettingsSectionCard(
-            key: SettingsScreen.subscriptionsSectionKey,
-            title: l10n.settingsSectionSubscriptions,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                DropdownButtonFormField<int>(
-                  key: SettingsScreen.updateIntervalDropdownKey,
-                  initialValue: intervalHours,
-                  dropdownColor: palette.surface,
+  Widget _buildGeneralSection(AppLocalizations l10n, pb.Settings settings) {
+    return SectionCard(
+      key: SettingsScreen.generalSectionKey,
+      title: l10n.settingsSectionGeneral,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SwitchListTile(
+            key: SettingsScreen.autoconnectBootSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: settings.autoconnectOnOsBoot,
+            onChanged: (bool value) => unawaited(
+              _updateSettings(
+                (pb.Settings c) => c..autoconnectOnOsBoot = value,
+              ),
+            ),
+            title: Text(l10n.settingsAutoconnectBoot),
+          ),
+          SwitchListTile(
+            key: SettingsScreen.autoconnectLaunchSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: settings.autoconnectOnAppLaunch,
+            onChanged: (bool value) => unawaited(
+              _updateSettings(
+                (pb.Settings c) => c..autoconnectOnAppLaunch = value,
+              ),
+            ),
+            title: Text(l10n.settingsAutoconnectLaunch),
+          ),
+          SwitchListTile(
+            key: SettingsScreen.minimizeToTraySwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: settings.minimizeToTray,
+            onChanged: (bool value) => unawaited(
+              _updateSettings(
+                (pb.Settings c) => c..minimizeToTray = value,
+              ),
+            ),
+            title: Text(l10n.settingsMinimizeToTray),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: SettingsScreen.globalHotkeyFieldKey,
+                  controller: _hotkeyController,
+                  onSubmitted: (_) => unawaited(_saveGlobalHotkey()),
                   decoration: InputDecoration(
-                    labelText: l10n.settingsUpdateInterval,
+                    labelText: l10n.settingsGlobalHotkey,
+                    hintText: l10n.settingsGlobalHotkeyHint,
                   ),
-                  onChanged: (int? nextHours) {
-                    if (nextHours != null) {
-                      unawaited(
-                        _updateSettings(
-                          (pb.Settings c) =>
-                              c..autoUpdateIntervalHours = nextHours,
-                        ),
-                      );
-                    }
-                  },
-                  items: intervalChoices
-                      .map(
-                        (int hours) => DropdownMenuItem<int>(
-                          value: hours,
-                          child: Text(l10n.settingsUpdateIntervalHours(hours)),
-                        ),
-                      )
-                      .toList(growable: false),
                 ),
-                const SizedBox(height: AppTokens.space16),
-                _buildHwidBlock(context, l10n, palette, textTheme, sub),
-                if (hwidError != null) ...<Widget>[
-                  const SizedBox(height: AppTokens.space12),
-                  InlineNotice(
-                    key: SettingsScreen.hwidErrorNoticeKey,
-                    title: l10n.homeErrorPrefix(hwidError),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppTokens.space12),
-
-          // 4. Updates
-          _SettingsSectionCard(
-            key: SettingsScreen.updatesSectionKey,
-            title: l10n.settingsSectionUpdates,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      key: SettingsScreen.checkUpdateButtonKey,
-                      onPressed:
-                          _isCheckingUpdate ? null : _checkAppUpdates,
-                      icon: const Icon(Icons.system_update_alt, size: 18),
-                      label: Text(l10n.settingsCheckAppUpdates),
-                    ),
-                  ],
-                ),
-                if (connState.updateInfo != null) ...<Widget>[
-                  const SizedBox(height: AppTokens.space8),
-                  _buildUpdateSummary(
-                    l10n,
-                    palette,
-                    textTheme,
-                    connState.updateInfo!,
-                  ),
-                ],
-                if (_updateCheckError != null) ...<Widget>[
-                  const SizedBox(height: AppTokens.space8),
-                  Text(
-                    l10n.homeErrorPrefix(_updateCheckError!),
-                    style: textTheme.bodySmall?.copyWith(color: palette.danger),
-                  ),
-                ],
-                const SizedBox(height: AppTokens.space16),
-                Divider(color: palette.outline, height: AppTokens.outlineWidth),
-                const SizedBox(height: AppTokens.space12),
-                Text(
-                  l10n.settingsZapretPackageTitle,
-                  style: textTheme.titleMedium?.copyWith(color: palette.text),
-                ),
-                const SizedBox(height: AppTokens.space4),
-                Text(
-                  zapretState.status.installed
-                      ? l10n.settingsZapretVersion(zapretState.status.version)
-                      : l10n.settingsZapretNotInstalled,
-                  style: textTheme.bodySmall?.copyWith(color: palette.textDim),
-                ),
-                const SizedBox(height: AppTokens.space8),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: <Widget>[
-                    OutlinedButton(
-                      key: SettingsScreen.zapretUpdateButtonKey,
-                      onPressed: zapretState.isLoading
-                          ? null
-                          : () => unawaited(_installOrUpdateZapret()),
-                      child: Text(l10n.settingsZapretUpdateButton),
-                    ),
-                    if (zapretState.status.rollbackAvailable)
-                      OutlinedButton(
-                        key: SettingsScreen.zapretRollbackButtonKey,
-                        onPressed: zapretState.isLoading
-                            ? null
-                            : () => unawaited(_rollbackZapret()),
-                        child: Text(l10n.settingsZapretRollbackButton),
-                      ),
-                    if (GoRouter.maybeOf(context) != null)
-                      TextButton(
-                        onPressed: () => context.go(AppRoutes.zapret),
-                        child: Text(l10n.navZapret),
-                      ),
-                  ],
-                ),
-                if (zapretError != null) ...<Widget>[
-                  const SizedBox(height: AppTokens.space12),
-                  InlineNotice(
-                    key: SettingsScreen.zapretErrorNoticeKey,
-                    title: l10n.homeErrorPrefix(zapretError),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppTokens.space12),
-
-          // 5. Advanced (collapsed by default)
-          Material(
-            color: palette.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-              side: BorderSide(
-                color: palette.outline,
-                width: AppTokens.outlineWidth,
               ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                dividerColor: Colors.transparent,
+              const SizedBox(width: AppTokens.space8),
+              OutlinedButton(
+                key: SettingsScreen.globalHotkeySaveKey,
+                onPressed: () => unawaited(_saveGlobalHotkey()),
+                child: Text(l10n.settingsApplyButton),
               ),
-              child: ExpansionTile(
-                key: SettingsScreen.advancedExpansionKey,
-                initiallyExpanded: false,
-                title: Text(
-                  l10n.settingsSectionAdvanced,
-                  style: textTheme.titleMedium?.copyWith(color: palette.text),
-                ),
-                subtitle: Text(
-                  l10n.settingsAdvancedSubtitle,
-                  style: textTheme.bodySmall?.copyWith(color: palette.textDim),
-                ),
-                childrenPadding: const EdgeInsets.fromLTRB(
-                  AppTokens.space16,
-                  0,
-                  AppTokens.space16,
-                  AppTokens.space16,
-                ),
-                children: <Widget>[
-                  TextField(
-                    key: SettingsScreen.mtuFieldKey,
-                    controller: _mtuController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) {
-                      if (_mtuError != null) {
-                        setState(() {
-                          _mtuError = null;
-                        });
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: l10n.settingsMtuLabel,
-                      errorText: _mtuError,
-                    ),
-                  ),
-                  const SizedBox(height: AppTokens.space12),
-                  TextField(
-                    key: SettingsScreen.bootstrapDnsFieldKey,
-                    controller: _bootstrapDnsController,
-                    onChanged: (_) {
-                      if (_bootstrapDnsError != null) {
-                        setState(() {
-                          _bootstrapDnsError = null;
-                        });
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: l10n.settingsBootstrapDnsLabel,
-                      hintText: l10n.settingsBootstrapDnsHint,
-                      errorText: _bootstrapDnsError,
-                    ),
-                  ),
-                  const SizedBox(height: AppTokens.space12),
-                  SwitchListTile(
-                    key: SettingsScreen.pinLastWorkingIpSwitchKey,
-                    contentPadding: EdgeInsets.zero,
-                    value: settings.pinLastWorkingIp,
-                    onChanged: (bool value) => unawaited(
-                      _updateSettings(
-                        (pb.Settings c) => c..pinLastWorkingIp = value,
-                      ),
-                    ),
-                    title: Text(l10n.settingsPinLastWorkingIp),
-                    subtitle: Text(
-                      l10n.settingsPinLastWorkingIpSubtitle,
-                      style: textTheme.bodySmall
-                          ?.copyWith(color: palette.textDim),
-                    ),
-                  ),
-                  const SizedBox(height: AppTokens.space8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton(
-                      key: SettingsScreen.advancedApplyButtonKey,
-                      onPressed: () => unawaited(_saveAdvancedFields()),
-                      child: Text(l10n.settingsApplyButton),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ),
-          const SizedBox(height: AppTokens.space12),
+        ],
+      ),
+    );
+  }
 
-          // 6. Privacy
-          _SettingsSectionCard(
-            key: SettingsScreen.privacySectionKey,
-            title: l10n.settingsSectionPrivacy,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SwitchListTile(
-                  key: SettingsScreen.streamerModeSwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: streamerMode,
-                  onChanged: (bool value) =>
-                      unawaited(_setStreamerMode(value)),
-                  title: Text(l10n.settingsStreamerMode),
-                  subtitle: Text(
-                    l10n.settingsStreamerModeSubtitle,
-                    style: textTheme.bodySmall?.copyWith(color: palette.textDim),
-                  ),
-                ),
-                SwitchListTile(
-                  key: SettingsScreen.crashReportsSwitchKey,
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.crashReportsEnabled,
-                  onChanged: (bool value) => unawaited(
+  Widget _buildConnectionSection(
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    pb.Settings settings,
+    pb.WatchdogPowerProfile watchdogProfile,
+    pb.Ipv6Policy ipv6Policy,
+  ) {
+    final List<(String, pb.WatchdogPowerProfile)> watchdogChoices =
+        <(String, pb.WatchdogPowerProfile)>[
+      (
+        l10n.settingsWatchdogAuto,
+        pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_AUTO,
+      ),
+      (
+        l10n.settingsWatchdogNormal,
+        pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_NORMAL,
+      ),
+      (
+        l10n.settingsWatchdogEco,
+        pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO,
+      ),
+    ];
+
+    final List<(String, pb.Ipv6Policy)> ipv6Choices = <(String, pb.Ipv6Policy)>[
+      (l10n.settingsIpv6Block, pb.Ipv6Policy.IPV6_POLICY_BLOCK),
+      (l10n.settingsIpv6RouteViaTun, pb.Ipv6Policy.IPV6_POLICY_ROUTE_VIA_TUN),
+      (l10n.settingsIpv6Direct, pb.Ipv6Policy.IPV6_POLICY_DIRECT),
+    ];
+
+    return SectionCard(
+      key: SettingsScreen.connectionSectionKey,
+      title: l10n.settingsSectionConnection,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.settingsWatchdogProfile,
+            style: textTheme.labelLarge?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: <Widget>[
+              for (final (String label, pb.WatchdogPowerProfile profile)
+                  in watchdogChoices)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: watchdogProfile == profile,
+                  onSelected: (_) => unawaited(
                     _updateSettings(
-                      (pb.Settings c) => c..crashReportsEnabled = value,
+                      (pb.Settings c) => c..watchdogProfile = profile,
                     ),
                   ),
-                  title: Text(l10n.settingsCrashReports),
-                  subtitle: Text(
-                    l10n.settingsCrashReportsSubtitle,
-                    style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space12),
+          Text(
+            l10n.settingsIpv6Policy,
+            style: textTheme.labelLarge?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: <Widget>[
+              for (final (String label, pb.Ipv6Policy policy) in ipv6Choices)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: ipv6Policy == policy,
+                  onSelected: (_) => unawaited(
+                    _updateSettings(
+                      (pb.Settings c) => c..ipv6Policy = policy,
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppTokens.space8),
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.verified_user_outlined,
-                      size: 18,
-                      color: palette.accent,
-                    ),
-                    const SizedBox(width: AppTokens.space8),
-                    Expanded(
-                      child: Text(
-                        l10n.settingsLogMaskingTitle,
-                        style:
-                            textTheme.bodyMedium?.copyWith(color: palette.text),
-                      ),
-                    ),
-                    Text(
-                      l10n.settingsLogMaskingAlwaysOn,
-                      style: textTheme.labelMedium
-                          ?.copyWith(color: palette.accentText),
-                    ),
-                  ],
+            ],
+          ),
+          const SizedBox(height: AppTokens.space8),
+          SwitchListTile(
+            key: SettingsScreen.allowLanSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: settings.allowLanAccess,
+            onChanged: (bool value) => unawaited(
+              _updateSettings(
+                (pb.Settings c) => c..allowLanAccess = value,
+              ),
+            ),
+            title: Text(l10n.settingsAllowLan),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubscriptionsSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    pb.SubscriptionInfo? sub,
+    int intervalHours,
+    List<int> intervalChoices,
+    String? hwidError,
+  ) {
+    return SectionCard(
+      key: SettingsScreen.subscriptionsSectionKey,
+      title: l10n.settingsSectionSubscriptions,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          DropdownButtonFormField<int>(
+            key: SettingsScreen.updateIntervalDropdownKey,
+            initialValue: intervalHours,
+            dropdownColor: palette.surface,
+            decoration: InputDecoration(
+              labelText: l10n.settingsUpdateInterval,
+            ),
+            onChanged: (int? nextHours) {
+              if (nextHours != null) {
+                unawaited(
+                  _updateSettings(
+                    (pb.Settings c) => c..autoUpdateIntervalHours = nextHours,
+                  ),
+                );
+              }
+            },
+            items: intervalChoices
+                .map(
+                  (int hours) => DropdownMenuItem<int>(
+                    value: hours,
+                    child: Text(l10n.settingsUpdateIntervalHours(hours)),
+                  ),
+                )
+                .toList(growable: false),
+          ),
+          const SizedBox(height: AppTokens.space16),
+          _buildHwidBlock(context, l10n, palette, textTheme, sub),
+          if (hwidError != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space12),
+            InlineNotice(
+              key: SettingsScreen.hwidErrorNoticeKey,
+              title: l10n.homeErrorPrefix(hwidError),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpdatesSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    ConnectionViewState connState,
+    ZapretState zapretState,
+    String? zapretError,
+  ) {
+    return SectionCard(
+      key: SettingsScreen.updatesSectionKey,
+      title: l10n.settingsSectionUpdates,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              FilledButton.icon(
+                key: SettingsScreen.checkUpdateButtonKey,
+                onPressed: _isCheckingUpdate ? null : _checkAppUpdates,
+                icon: const Icon(Icons.system_update_alt, size: 18),
+                label: Text(l10n.settingsCheckAppUpdates),
+              ),
+            ],
+          ),
+          if (connState.updateInfo != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space8),
+            _buildUpdateSummary(
+              l10n,
+              palette,
+              textTheme,
+              connState.updateInfo!,
+            ),
+          ],
+          if (_updateCheckError != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space8),
+            Text(
+              l10n.homeErrorPrefix(_updateCheckError!),
+              style: textTheme.bodySmall?.copyWith(color: palette.danger),
+            ),
+          ],
+          const SizedBox(height: AppTokens.space16),
+          Divider(color: palette.outline, height: AppTokens.outlineWidth),
+          const SizedBox(height: AppTokens.space12),
+          Text(
+            l10n.settingsZapretPackageTitle,
+            style: textTheme.titleMedium?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space4),
+          Text(
+            zapretState.status.installed
+                ? l10n.settingsZapretVersion(zapretState.status.version)
+                : l10n.settingsZapretNotInstalled,
+            style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: <Widget>[
+              OutlinedButton(
+                key: SettingsScreen.zapretUpdateButtonKey,
+                onPressed: zapretState.isLoading
+                    ? null
+                    : () => unawaited(_installOrUpdateZapret()),
+                child: Text(l10n.settingsZapretUpdateButton),
+              ),
+              if (zapretState.status.rollbackAvailable)
+                OutlinedButton(
+                  key: SettingsScreen.zapretRollbackButtonKey,
+                  onPressed: zapretState.isLoading
+                      ? null
+                      : () => unawaited(_rollbackZapret()),
+                  child: Text(l10n.settingsZapretRollbackButton),
                 ),
-                const SizedBox(height: AppTokens.space8),
-                Text(
-                  l10n.settingsLocationUrlNote,
-                  style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+              if (GoRouter.maybeOf(context) != null)
+                TextButton(
+                  onPressed: () => context.go(AppRoutes.zapret),
+                  child: Text(l10n.navZapret),
                 ),
-              ],
+            ],
+          ),
+          if (zapretError != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space12),
+            InlineNotice(
+              key: SettingsScreen.zapretErrorNoticeKey,
+              title: l10n.homeErrorPrefix(zapretError),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdvancedSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    pb.Settings settings,
+  ) {
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        side: BorderSide(
+          color: palette.outline,
+          width: AppTokens.outlineWidth,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          dividerColor: Colors.transparent,
+        ),
+        child: ExpansionTile(
+          key: SettingsScreen.advancedExpansionKey,
+          initiallyExpanded: false,
+          title: Text(
+            l10n.settingsSectionAdvanced,
+            style: textTheme.titleMedium?.copyWith(color: palette.text),
+          ),
+          subtitle: Text(
+            l10n.settingsAdvancedSubtitle,
+            style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            AppTokens.space16,
+            0,
+            AppTokens.space16,
+            AppTokens.space16,
+          ),
+          children: <Widget>[
+            TextField(
+              key: SettingsScreen.mtuFieldKey,
+              controller: _mtuController,
+              keyboardType: TextInputType.number,
+              onChanged: (_) {
+                if (_mtuError != null) {
+                  setState(() {
+                    _mtuError = null;
+                  });
+                }
+              },
+              decoration: InputDecoration(
+                labelText: l10n.settingsMtuLabel,
+                errorText: _mtuError,
+              ),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            TextField(
+              key: SettingsScreen.bootstrapDnsFieldKey,
+              controller: _bootstrapDnsController,
+              onChanged: (_) {
+                if (_bootstrapDnsError != null) {
+                  setState(() {
+                    _bootstrapDnsError = null;
+                  });
+                }
+              },
+              decoration: InputDecoration(
+                labelText: l10n.settingsBootstrapDnsLabel,
+                hintText: l10n.settingsBootstrapDnsHint,
+                errorText: _bootstrapDnsError,
+              ),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            SwitchListTile(
+              key: SettingsScreen.pinLastWorkingIpSwitchKey,
+              contentPadding: EdgeInsets.zero,
+              value: settings.pinLastWorkingIp,
+              onChanged: (bool value) => unawaited(
+                _updateSettings(
+                  (pb.Settings c) => c..pinLastWorkingIp = value,
+                ),
+              ),
+              title: Text(l10n.settingsPinLastWorkingIp),
+              subtitle: Text(
+                l10n.settingsPinLastWorkingIpSubtitle,
+                style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+              ),
+            ),
+            const SizedBox(height: AppTokens.space8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                key: SettingsScreen.advancedApplyButtonKey,
+                onPressed: () => unawaited(_saveAdvancedFields()),
+                child: Text(l10n.settingsApplyButton),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrivacySection(
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    pb.Settings settings,
+    bool streamerMode,
+  ) {
+    return SectionCard(
+      key: SettingsScreen.privacySectionKey,
+      title: l10n.settingsSectionPrivacy,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SwitchListTile(
+            key: SettingsScreen.streamerModeSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: streamerMode,
+            onChanged: (bool value) => unawaited(_setStreamerMode(value)),
+            title: Text(l10n.settingsStreamerMode),
+            subtitle: Text(
+              l10n.settingsStreamerModeSubtitle,
+              style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+            ),
+          ),
+          SwitchListTile(
+            key: SettingsScreen.crashReportsSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: settings.crashReportsEnabled,
+            onChanged: (bool value) => unawaited(
+              _updateSettings(
+                (pb.Settings c) => c..crashReportsEnabled = value,
+              ),
+            ),
+            title: Text(l10n.settingsCrashReports),
+            subtitle: Text(
+              l10n.settingsCrashReportsSubtitle,
+              style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.verified_user_outlined,
+                size: 18,
+                color: palette.accent,
+              ),
+              const SizedBox(width: AppTokens.space8),
+              Expanded(
+                child: Text(
+                  l10n.settingsLogMaskingTitle,
+                  style: textTheme.bodyMedium?.copyWith(color: palette.text),
+                ),
+              ),
+              Text(
+                l10n.settingsLogMaskingAlwaysOn,
+                style:
+                    textTheme.labelMedium?.copyWith(color: palette.accentText),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Text(
+            l10n.settingsLocationUrlNote,
+            style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAboutSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    ConnectionViewState connState,
+  ) {
+    final pb.HelloResponse? hello = connState.helloInfo;
+    String resolveVersion(String? raw) =>
+        raw != null && raw.isNotEmpty ? raw : l10n.settingsVersionUnknown;
+
+    Widget buildSubVersion(String label) {
+      return Text(
+        label,
+        style: AppTokens.tabularFigures(
+          (textTheme.bodySmall ?? const TextStyle())
+              .copyWith(color: palette.textDim),
+        ),
+      );
+    }
+
+    return SectionCard(
+      key: SettingsScreen.aboutSectionKey,
+      title: l10n.settingsSectionAbout,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.settingsAppVersionLabel(kAppVersionDisplay),
+            style: AppTokens.tabularFigures(
+              (textTheme.bodyMedium ?? const TextStyle())
+                  .copyWith(color: palette.text),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space4),
+          buildSubVersion(
+            l10n.settingsEngineVersionLabel(resolveVersion(hello?.engineVersion)),
+          ),
+          const SizedBox(height: AppTokens.space4),
+          buildSubVersion(
+            l10n.settingsXrayVersionLabel(resolveVersion(hello?.xrayVersion)),
+          ),
+          const SizedBox(height: AppTokens.space4),
+          buildSubVersion(
+            l10n.settingsLibxrayVersionLabel(
+              resolveVersion(hello?.libxrayVersion),
             ),
           ),
           const SizedBox(height: AppTokens.space12),
-
-          // 7. About
-          _SettingsSectionCard(
-            key: SettingsScreen.aboutSectionKey,
-            title: l10n.settingsSectionAbout,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  l10n.settingsAppVersionLabel(kAppVersionDisplay),
-                  style: AppTokens.tabularFigures(
-                    (textTheme.bodyMedium ?? const TextStyle())
-                        .copyWith(color: palette.text),
-                  ),
-                ),
-                const SizedBox(height: AppTokens.space4),
-                Text(
-                  l10n.settingsEngineVersionLabel(
-                    connState.helloInfo?.engineVersion.isNotEmpty == true
-                        ? connState.helloInfo!.engineVersion
-                        : l10n.settingsVersionUnknown,
-                  ),
-                  style: AppTokens.tabularFigures(
-                    (textTheme.bodySmall ?? const TextStyle())
-                        .copyWith(color: palette.textDim),
-                  ),
-                ),
-                const SizedBox(height: AppTokens.space4),
-                Text(
-                  l10n.settingsXrayVersionLabel(
-                    connState.helloInfo?.xrayVersion.isNotEmpty == true
-                        ? connState.helloInfo!.xrayVersion
-                        : l10n.settingsVersionUnknown,
-                  ),
-                  style: AppTokens.tabularFigures(
-                    (textTheme.bodySmall ?? const TextStyle())
-                        .copyWith(color: palette.textDim),
-                  ),
-                ),
-                const SizedBox(height: AppTokens.space4),
-                Text(
-                  l10n.settingsLibxrayVersionLabel(
-                    connState.helloInfo?.libxrayVersion.isNotEmpty == true
-                        ? connState.helloInfo!.libxrayVersion
-                        : l10n.settingsVersionUnknown,
-                  ),
-                  style: AppTokens.tabularFigures(
-                    (textTheme.bodySmall ?? const TextStyle())
-                        .copyWith(color: palette.textDim),
-                  ),
-                ),
-                const SizedBox(height: AppTokens.space12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
-                    key: SettingsScreen.licensesButtonKey,
-                    onPressed: () {
-                      showLicensePage(
-                        context: context,
-                        applicationName: l10n.appTitle,
-                        applicationVersion: kAppVersionDisplay,
-                      );
-                    },
-                    child: Text(l10n.settingsLicensesButton),
-                  ),
-                ),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: SettingsScreen.licensesButtonKey,
+              onPressed: () {
+                showLicensePage(
+                  context: context,
+                  applicationName: l10n.appTitle,
+                  applicationVersion: kAppVersionDisplay,
+                );
+              },
+              child: Text(l10n.settingsLicensesButton),
             ),
           ),
         ],
@@ -1124,49 +1151,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _SettingsSectionCard extends StatelessWidget {
-  const _SettingsSectionCard({
-    super.key,
-    required this.title,
-    required this.child,
-  });
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    final TextTheme textTheme = Theme.of(context).textTheme;
-
-    return Material(
-      color: palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-        side: BorderSide(
-          color: palette.outline,
-          width: AppTokens.outlineWidth,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text(
-              title,
-              style: textTheme.titleMedium?.copyWith(color: palette.text),
-            ),
-            const SizedBox(height: AppTokens.space12),
-            child,
-          ],
-        ),
-      ),
     );
   }
 }
