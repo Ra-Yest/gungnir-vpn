@@ -75,63 +75,182 @@ class SettingsState {
       Object.hash(settings, isLoading, isSaving, lastHotApplied, errorMessage);
 }
 
-/// Manages `GetSettings` / `SetSettings` persistence and snapshot sync.
+/// Manages `GetSettings` / `SetSettings` persistence, rollback sync, and
+/// snapshot sync.
 class SettingsNotifier extends Notifier<SettingsState> {
+  StreamSubscription<pb.EngineEvent>? _eventsSub;
   StreamSubscription<pb.GetSnapshotResponse>? _resyncSub;
+  bool _disposed = false;
+  int _mutationEpoch = 0;
+  bool _rollbackReloadInFlight = false;
+  bool _rollbackReloadQueued = false;
 
   @override
   SettingsState build() {
     final EngineClient client = ref.watch(engineClientProvider);
+    _eventsSub?.cancel();
     _resyncSub?.cancel();
+    _disposed = false;
+    _mutationEpoch++;
+    _rollbackReloadInFlight = false;
+    _rollbackReloadQueued = false;
+
+    _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
 
     ref.onDispose(() {
+      _disposed = true;
+      _mutationEpoch++;
+      _eventsSub?.cancel();
       _resyncSub?.cancel();
     });
 
     return SettingsState();
   }
 
-  void applySnapshot(pb.GetSnapshotResponse snap) {
-    if (!snap.hasSettings()) {
+  void _handleEvent(pb.EngineEvent event) {
+    if (event.whichPayload() != pb.EngineEvent_Payload.stateChanged) {
       return;
     }
-    state = state.copyWith(
-      settings: snap.settings.deepCopy(),
-      isLoading: false,
-      clearErrorMessage: true,
-    );
+    final pb.StateChangedEvent sc = event.stateChanged;
+    final pb.ConnectionState currentState = sc.hasStatus()
+        ? safeConnectionState(sc.status.state)
+        : safeConnectionState(sc.currentState);
+    final pb.ReasonCode reason = sc.hasStatus() &&
+            sc.status.reasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+        ? safeReasonCode(sc.status.reasonCode)
+        : safeReasonCode(sc.reasonCode);
+
+    final bool isRollback =
+        currentState == pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
+            reason == pb.ReasonCode.REASON_CODE_ROLLBACK_APPLIED;
+    if (!isRollback) {
+      return;
+    }
+
+    final pb.ConnectionMode rolledBackMode = sc.hasStatus()
+        ? safeConnectionMode(sc.status.mode)
+        : pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED;
+    if (rolledBackMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED &&
+        state.settings.defaultMode != rolledBackMode) {
+      final pb.Settings synced = state.settings.deepCopy()
+        ..defaultMode = rolledBackMode;
+      state = state.copyWith(
+        settings: synced,
+        lastHotApplied: false,
+      );
+    }
+
+    unawaited(_reloadAfterRollback());
+  }
+
+  Future<void> _reloadAfterRollback() async {
+    if (_rollbackReloadInFlight) {
+      _rollbackReloadQueued = true;
+      return;
+    }
+    _rollbackReloadInFlight = true;
+    try {
+      do {
+        _rollbackReloadQueued = false;
+        final int startEpoch = _mutationEpoch;
+        final EngineClient client = ref.read(engineClientProvider);
+        final pb.GetSettingsResponse resp = await client.getSettings();
+        if (_disposed || startEpoch != _mutationEpoch) {
+          return;
+        }
+        state = state.copyWith(
+          settings: resp.settings.deepCopy(),
+          isLoading: false,
+          lastHotApplied: false,
+          clearErrorMessage: true,
+        );
+      } while (_rollbackReloadQueued && !_disposed);
+    } catch (_) {
+      // Non-fatal: rolled-back status.mode was already synced immediately.
+    } finally {
+      _rollbackReloadInFlight = false;
+    }
+  }
+
+  void applySnapshot(pb.GetSnapshotResponse snap) {
+    if (!snap.hasSettings() && !snap.hasStatus()) {
+      return;
+    }
+    _mutationEpoch++;
+    final bool statusIsRollback = snap.hasStatus() &&
+        (safeConnectionState(snap.status.state) ==
+                pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
+            safeReasonCode(snap.status.reasonCode) ==
+                pb.ReasonCode.REASON_CODE_ROLLBACK_APPLIED);
+    final pb.ConnectionMode rollbackMode = statusIsRollback
+        ? safeConnectionMode(snap.status.mode)
+        : pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED;
+
+    if (snap.hasSettings()) {
+      final pb.Settings next = snap.settings.deepCopy();
+      if (rollbackMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED) {
+        next.defaultMode = rollbackMode;
+      }
+      state = state.copyWith(
+        settings: next,
+        isLoading: false,
+        lastHotApplied: statusIsRollback ? false : state.lastHotApplied,
+        clearErrorMessage: true,
+      );
+      return;
+    }
+
+    if (rollbackMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED &&
+        state.settings.defaultMode != rollbackMode) {
+      state = state.copyWith(
+        settings: state.settings.deepCopy()..defaultMode = rollbackMode,
+        isLoading: false,
+        lastHotApplied: false,
+        clearErrorMessage: true,
+      );
+    }
   }
 
   Future<pb.Settings> load() async {
     final EngineClient client = ref.read(engineClientProvider);
+    final int epoch = ++_mutationEpoch;
     state = state.copyWith(isLoading: true, clearErrorMessage: true);
     try {
       final pb.GetSettingsResponse resp = await client.getSettings();
-      state = state.copyWith(
-        settings: resp.settings.deepCopy(),
-        isLoading: false,
-      );
-      return state.settings;
+      if (!_disposed && epoch == _mutationEpoch) {
+        state = state.copyWith(
+          settings: resp.settings.deepCopy(),
+          isLoading: false,
+        );
+      }
+      return resp.settings;
     } catch (err) {
-      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      if (!_disposed) {
+        state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      }
       rethrow;
     }
   }
 
   Future<bool> save(pb.Settings next) async {
     final EngineClient client = ref.read(engineClientProvider);
+    final int epoch = ++_mutationEpoch;
     state = state.copyWith(isSaving: true, clearErrorMessage: true);
     try {
       final pb.SetSettingsResponse resp = await client.setSettings(next);
-      state = state.copyWith(
-        settings: resp.settings.deepCopy(),
-        isSaving: false,
-        lastHotApplied: resp.hotApplied,
-      );
+      if (!_disposed && epoch == _mutationEpoch) {
+        state = state.copyWith(
+          settings: resp.settings.deepCopy(),
+          isSaving: false,
+          lastHotApplied: resp.hotApplied,
+        );
+      }
       return resp.hotApplied;
     } catch (err) {
-      state = state.copyWith(isSaving: false, errorMessage: err.toString());
+      if (!_disposed) {
+        state = state.copyWith(isSaving: false, errorMessage: err.toString());
+      }
       rethrow;
     }
   }

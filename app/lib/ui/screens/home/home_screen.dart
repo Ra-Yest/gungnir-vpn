@@ -10,6 +10,7 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
+import '../../../data/reasons/reasons_repository.dart';
 import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
@@ -321,6 +322,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  bool _isInlineNoticeReason(ReasonsRepository repo, pb.ReasonCode code) {
+    if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED || !repo.isLoaded) {
+      return false;
+    }
+    final ReasonEntry entry = repo.resolve(code);
+    return !entry.isFallback && entry.severity == ReasonSeverity.inlineNotice;
+  }
+
   Future<void> _handleInlineNoticeAction(
     BuildContext context,
     pb.ReasonCode code,
@@ -329,7 +338,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     switch (code) {
       case pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL:
         try {
-          await ref.read(subscriptionProvider.notifier).refresh(force: true);
+          final pb.RefreshSubscriptionResponse resp = await ref
+              .read(subscriptionProvider.notifier)
+              .refresh(force: true);
+          if (safeReasonCode(resp.reasonCode) ==
+                  pb.ReasonCode.REASON_CODE_UNSPECIFIED &&
+              ref.read(connectionProvider).inlineNoticeReason ==
+                  pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL) {
+            ref.read(connectionProvider.notifier).dismissInlineNotice();
+          }
         } catch (_) {
           // SubscriptionState captures error.
         }
@@ -408,6 +425,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Watch catalog so ReasonEntry values refresh once reasons.ru.json loads.
     ref.watch(reasonsCatalogProvider);
+    final ReasonsRepository reasonsRepo = ref.watch(reasonsRepositoryProvider);
 
     final ConnectionViewState connState = ref.watch(connectionProvider);
     final ServersState serversState = ref.watch(serversProvider);
@@ -418,10 +436,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final bool streamerMode = ref.watch(streamerModeProvider);
 
     final pb.EngineStatus status = connState.status;
-    final pb.ConnectionMode effectiveMode =
-        settingsMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED
+    final bool isActiveOrRollbackSession =
+        status.state != pb.ConnectionState.CONNECTION_STATE_IDLE &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_UNSPECIFIED &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_ATTENTION &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_FAULT;
+    final pb.ConnectionMode effectiveMode = isActiveOrRollbackSession &&
+            status.mode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED
+        ? status.mode
+        : (settingsMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED
             ? settingsMode
-            : status.mode;
+            : status.mode);
     final pb.SubscriptionInfo? sub = subState.subscription;
 
     final pb.ServerSummary? activeServer = _findServerById(
@@ -453,7 +478,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       streamerMode: streamerMode,
     );
 
-    final pb.ReasonCode? inlineCode = connState.inlineNoticeReason;
+    final pb.ReasonCode? connInlineCode = connState.inlineNoticeReason;
+    final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
+    final pb.ReasonCode? subInlineCode =
+        _isInlineNoticeReason(reasonsRepo, subReason) ? subReason : null;
+    final pb.ReasonCode? inlineCode = connInlineCode ?? subInlineCode;
     final ReasonEntry? inlineEntry = inlineCode != null
         ? ref.watch(reasonEntryProvider(inlineCode))
         : null;
@@ -508,6 +537,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               reasonEntry: reasonEntry,
               inlineCode: inlineCode,
               inlineEntry: inlineEntry,
+              connInlineCode: connInlineCode,
+              subInlineCode: subInlineCode,
               activeServer: activeServer,
               subState: subState,
               sub: sub,
@@ -557,6 +588,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required ReasonEntry reasonEntry,
     required pb.ReasonCode? inlineCode,
     required ReasonEntry? inlineEntry,
+    required pb.ReasonCode? connInlineCode,
+    required pb.ReasonCode? subInlineCode,
     required pb.ServerSummary? activeServer,
     required SubscriptionState subState,
     required pb.SubscriptionInfo? sub,
@@ -783,9 +816,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             )
                         : null,
                     onDismiss: () {
-                      ref
-                          .read(connectionProvider.notifier)
-                          .dismissInlineNotice();
+                      if (connInlineCode != null &&
+                          inlineCode == connInlineCode) {
+                        ref
+                            .read(connectionProvider.notifier)
+                            .dismissInlineNotice();
+                      }
+                      if (subInlineCode != null &&
+                          inlineCode == subInlineCode) {
+                        ref
+                            .read(subscriptionProvider.notifier)
+                            .dismissInlineNotice();
+                      }
                     },
                   ),
                 ],

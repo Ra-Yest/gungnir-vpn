@@ -219,11 +219,29 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         );
         break;
 
+      case pb.EngineEvent_Payload.pingProgress:
+        final pb.PingProgressEvent ping = event.pingProgress;
+        final Int64 nextSeq =
+            event.seq > Int64.ZERO ? event.seq : state.currentSeq;
+        if (state.status.state == pb.ConnectionState.CONNECTION_STATE_PROBING) {
+          final pb.EngineStatus updated = state.status.deepCopy()
+            ..probeCompleted = ping.completed;
+          if (ping.total > 0) {
+            updated.probeTotal = ping.total;
+          }
+          state = state.copyWith(
+            status: updated,
+            currentSeq: nextSeq,
+          );
+        } else if (event.seq > Int64.ZERO) {
+          state = state.copyWith(currentSeq: nextSeq);
+        }
+        break;
+
       case pb.EngineEvent_Payload.gap:
       case pb.EngineEvent_Payload.userInfo:
       case pb.EngineEvent_Payload.timelineEvent:
       case pb.EngineEvent_Payload.stepProgress:
-      case pb.EngineEvent_Payload.pingProgress:
       case pb.EngineEvent_Payload.notSet:
         break;
     }

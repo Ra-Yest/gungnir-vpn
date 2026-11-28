@@ -131,6 +131,15 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     );
   }
 
+  void dismissInlineNotice() {
+    if (state.lastReasonCode == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+      return;
+    }
+    state = state.copyWith(
+      lastReasonCode: pb.ReasonCode.REASON_CODE_UNSPECIFIED,
+    );
+  }
+
   Future<pb.AddSubscriptionResponse> addSubscription(
     String url, {
     String titleOverride = '',
@@ -141,15 +150,19 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       final pb.AddSubscriptionResponse resp = await client.addSubscription(
         pb.AddSubscriptionRequest(url: url, titleOverride: titleOverride),
       );
+      final pb.ReasonCode reason = safeReasonCode(resp.reasonCode);
       final pb.SubscriptionInfo? sub = resp.hasSubscription()
           ? normalizeSubscriptionInfo(resp.subscription)
           : null;
       state = state.copyWith(
         subscription: sub,
-        lastReasonCode: safeReasonCode(resp.reasonCode),
+        lastReasonCode: reason,
         isLoading: false,
       );
-      ref.read(serversProvider.notifier).applyServerList(resp.servers);
+      if (reason != pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
+          resp.servers.isNotEmpty) {
+        ref.read(serversProvider.notifier).applyServerList(resp.servers);
+      }
       return resp;
     } catch (err) {
       state = state.copyWith(isLoading: false, errorMessage: err.toString());
@@ -169,15 +182,19 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
           await client.refreshSubscription(
         pb.RefreshSubscriptionRequest(subscriptionId: id, force: force),
       );
+      final pb.ReasonCode reason = safeReasonCode(resp.reasonCode);
       final pb.SubscriptionInfo? sub = resp.hasSubscription()
           ? normalizeSubscriptionInfo(resp.subscription)
           : state.subscription;
       state = state.copyWith(
         subscription: sub,
-        lastReasonCode: safeReasonCode(resp.reasonCode),
+        lastReasonCode: reason,
         isLoading: false,
       );
-      ref.read(serversProvider.notifier).applyServerList(resp.servers);
+      if (reason != pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
+          resp.servers.isNotEmpty) {
+        ref.read(serversProvider.notifier).applyServerList(resp.servers);
+      }
       return resp;
     } catch (err) {
       state = state.copyWith(isLoading: false, errorMessage: err.toString());
@@ -195,6 +212,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       if (resp.deleted) {
         state = state.copyWith(
           clearSubscription: true,
+          lastReasonCode: pb.ReasonCode.REASON_CODE_UNSPECIFIED,
           isLoading: false,
         );
         ref.read(serversProvider.notifier).applyServerList(

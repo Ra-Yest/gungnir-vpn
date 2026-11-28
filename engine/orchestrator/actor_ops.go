@@ -112,12 +112,15 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 
 	// TR-02: Idle -> Probing (no_last_good).
+	prevCompleted, prevTotal := st.probeCompleted, st.probeTotal
+	st.probeCompleted = 0
+	st.probeTotal = uint32(len(candidates))
 	if _, tErr := a.transition(st, EventConnect, GuardContext{HasLastGood: false}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "probing servers via pingBatch"); tErr != nil {
+		st.probeCompleted = prevCompleted
+		st.probeTotal = prevTotal
 		reply <- connectOutcome{status: a.buildStatus(st), err: tErr}
 		return
 	}
-	st.probeCompleted = 0
-	st.probeTotal = uint32(len(candidates))
 	reply <- connectOutcome{status: a.buildStatus(st)}
 	a.launchProbingWorker(st, gen, candidates, mode, req.GetTargetTag())
 }
