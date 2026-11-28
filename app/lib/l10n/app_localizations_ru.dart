@@ -476,4 +476,251 @@ class AppLocalizationsRu extends AppLocalizations {
   String homeUrlCopiedNotice(String url) {
     return 'Ссылка скопирована: $url';
   }
+
+  @override
+  String get serversSearchHint => 'Поиск по названию или стране';
+
+  @override
+  String get serversFilterAll => 'Все';
+
+  @override
+  String get serversFilterFavorites => 'Избранные';
+
+  @override
+  String get serversPinnedAutoSection => 'Автовыбор';
+
+  @override
+  String get serversRecentSection => 'Недавние';
+
+  @override
+  String get serversAllSection => 'Все серверы';
+
+  @override
+  String serversStubSection(int count) {
+    return 'Заглушки провайдера ($count)';
+  }
+
+  @override
+  String get serversEmptyTitle => 'Нет серверов';
+
+  @override
+  String get serversEmptySubtitle =>
+      'Добавьте или обновите подписку, чтобы загрузить список серверов';
+
+  @override
+  String get serversSearchEmptyTitle => 'Ничего не найдено';
+
+  @override
+  String get serversSearchEmptySubtitle =>
+      'Попробуйте изменить запрос или сбросить фильтр избранного';
+
+  @override
+  String get serversResetFilters => 'Сбросить фильтры';
+
+  @override
+  String get serversPingAll => 'Проверить пинг';
+
+  @override
+  String serversPingProgress(int completed, int total) {
+    return 'Проверка пинга: $completed из $total';
+  }
+
+  @override
+  String get serversPingActiveTunnelHint => 'Пинг через активный туннель';
+
+  @override
+  String serversPingCachedHint(String network) {
+    return 'Кэш пинга · $network';
+  }
+
+  @override
+  String get serversAddFavoriteTooltip => 'Добавить в избранное';
+
+  @override
+  String get serversRemoveFavoriteTooltip => 'Убрать из избранного';
+
+  @override
+  String serversNodeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count узлов',
+      many: '$count узлов',
+      few: '$count узла',
+      one: '$count узел',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get serversCountryOther => 'Другие';
+
+  @override
+  String get serversStubBadge => 'Заглушка';
+
+  @override
+  String get subscriptionTrafficLabel => 'Трафик';
+
+  @override
+  String get subscriptionDeleteButton => 'Удалить';
+
+  @override
+  String get subscriptionDeleteConfirmTitle => 'Удалить подписку?';
+
+  @override
+  String get subscriptionDeleteConfirmMessage =>
+      'Профиль и список серверов этой подписки будут удалены с устройства.';
+
+  @override
+  String get subscriptionDeleteConfirmWarning =>
+      'После удаления потребуется повторно импортировать ссылку подписки.';
+
+  @override
+  String get subscriptionDeviceSectionTitle => 'Устройство (HWID)';
+
+  @override
+  String get subscriptionHwidStatusActive => 'Активен';
+
+  @override
+  String get subscriptionHwidStatusInactive => 'Не активен';
+
+  @override
+  String get subscriptionHwidStatusLimitReached => 'Достигнут лимит устройств';
+
+  @override
+  String get subscriptionHwidStatusNotSupported =>
+      'Не поддерживается провайдером';
+
+  @override
+  String subscriptionHwidLimitValue(int limit) {
+    return 'Лимит: $limit устр.';
+  }
+
+  @override
+  String get subscriptionHwidAlwaysEnabledNote =>
+      'Провайдер требует обязательный HWID для этой подписки';
+
+  @override
+  String get subscriptionResetHwidButton => 'Сбросить HWID';
+
+  @override
+  String get subscriptionResetHwidTitle => 'Сбросить HWID?';
+
+  @override
+  String get subscriptionResetHwidMessage =>
+      'Для этого устройства будет сгенерирован новый идентификатор X-HWID.';
+
+  @override
+  String get subscriptionResetHwidWarning =>
+      'В Remnawave новый X-HWID займёт новый слот устройства, а не освободит старый.';
+
+  @override
+  String get subscriptionValidUntil => 'Действует бессрочно';
+
+  @override
+  String get onboardingTitle => 'Настройка Gungnir VPN';
+
+  @override
+  String get onboardingStepImport => '1. Подписка';
+
+  @override
+  String get onboardingStepProfile => '2. Профиль';
+
+  @override
+  String get onboardingStepTrust => '3. Доверие';
+
+  @override
+  String get onboardingStepConnect => '4. Запуск';
+
+  @override
+  String get onboardingImportHeading => 'Добавьте подписку';
+
+  @override
+  String get onboardingImportSubtitle =>
+      'Вставьте ссылку https://, happ:// или v2raytun:// из буфера обмена или введите вручную.';
+
+  @override
+  String get onboardingUrlLabel => 'Ссылка подписки или deep link';
+
+  @override
+  String get onboardingUrlHint => 'https://example.com/sub/... или happ://...';
+
+  @override
+  String get onboardingPasteClipboard => 'Вставить';
+
+  @override
+  String get onboardingClipboardDetected => 'Найдена ссылка в буфере обмена';
+
+  @override
+  String get onboardingClipboardUse => 'Использовать';
+
+  @override
+  String get onboardingSubmitUrl => 'Загрузить профиль';
+
+  @override
+  String get onboardingInvalidUrlError =>
+      'Введите корректную ссылку подписки (https://, http://, happ:// или v2raytun://)';
+
+  @override
+  String get onboardingLoadingProfile => 'Загружаем профиль и серверы…';
+
+  @override
+  String get onboardingProfileReadyTitle => 'Профиль загружен';
+
+  @override
+  String get onboardingContinue => 'Продолжить';
+
+  @override
+  String get onboardingBack => 'Назад';
+
+  @override
+  String get onboardingTrustTitle => 'Что с вашими данными';
+
+  @override
+  String get onboardingTrustLocalTitle => 'Локальное хранение секретов';
+
+  @override
+  String get onboardingTrustLocalBody =>
+      'Ссылка подписки и ключи шифруются на вашем ПК через Windows DPAPI и не передаются сторонним серверам.';
+
+  @override
+  String get onboardingTrustGeoTitle => 'Проверка точки выхода';
+
+  @override
+  String get onboardingTrustGeoBody =>
+      'После запуска выполняется короткий запрос через туннель для показа страны и IP выхода. В режиме стримера IP скрывается.';
+
+  @override
+  String get onboardingTrustLogsTitle => 'Приватность логов и отчётов';
+
+  @override
+  String get onboardingTrustLogsBody =>
+      'Отправка отчётов о сбоях выключена по умолчанию, а токены и ключи автоматически маскируются.';
+
+  @override
+  String get onboardingTrustServiceTitle => 'Работа в фоне и трее';
+
+  @override
+  String get onboardingTrustServiceBody =>
+      'Служба Windows управляет туннелем независимо от окна: закрытие окна сворачивает приложение в системный трей.';
+
+  @override
+  String get onboardingFirstConnectTitle => 'Первый запуск';
+
+  @override
+  String get onboardingFirstConnectSubtitle =>
+      'Нажмите «Подключиться», чтобы проверить маршрут и точку выхода.';
+
+  @override
+  String get onboardingTrayHint =>
+      'Совет: при закрытии окна VPN продолжит работать в системном трее Windows.';
+
+  @override
+  String get onboardingFinishButton => 'Перейти на Главную';
+
+  @override
+  String get onboardingRetryOffline => 'Проверить снова';
+
+  @override
+  String get onboardingSkipToHome => 'Пропустить';
 }

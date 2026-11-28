@@ -650,5 +650,317 @@
         "type": "String"
       }
     }
+  },
+  "serversSearchHint": "Поиск по названию или стране",
+  "@serversSearchHint": {
+    "description": "Hint text for server search input"
+  },
+  "serversFilterAll": "Все",
+  "@serversFilterAll": {
+    "description": "Filter chip label showing all servers"
+  },
+  "serversFilterFavorites": "Избранные",
+  "@serversFilterFavorites": {
+    "description": "Filter chip label showing favorite servers only"
+  },
+  "serversPinnedAutoSection": "Автовыбор",
+  "@serversPinnedAutoSection": {
+    "description": "Section header for pinned Auto pool card"
+  },
+  "serversRecentSection": "Недавние",
+  "@serversRecentSection": {
+    "description": "Section header for recently used servers"
+  },
+  "serversAllSection": "Все серверы",
+  "@serversAllSection": {
+    "description": "Section header for server list when ungrouped"
+  },
+  "serversStubSection": "Заглушки провайдера ({count})",
+  "@serversStubSection": {
+    "description": "Collapsible section header for stub entries",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serversEmptyTitle": "Нет серверов",
+  "@serversEmptyTitle": {
+    "description": "Title when server list is empty"
+  },
+  "serversEmptySubtitle": "Добавьте или обновите подписку, чтобы загрузить список серверов",
+  "@serversEmptySubtitle": {
+    "description": "Subtitle when server list is empty"
+  },
+  "serversSearchEmptyTitle": "Ничего не найдено",
+  "@serversSearchEmptyTitle": {
+    "description": "Title when search or favorites filter matches zero servers"
+  },
+  "serversSearchEmptySubtitle": "Попробуйте изменить запрос или сбросить фильтр избранного",
+  "@serversSearchEmptySubtitle": {
+    "description": "Subtitle when search or favorites filter matches zero servers"
+  },
+  "serversResetFilters": "Сбросить фильтры",
+  "@serversResetFilters": {
+    "description": "Action button to clear search and favorites filter"
+  },
+  "serversPingAll": "Проверить пинг",
+  "@serversPingAll": {
+    "description": "Button label to start batch ping for servers"
+  },
+  "serversPingProgress": "Проверка пинга: {completed} из {total}",
+  "@serversPingProgress": {
+    "description": "Progress text during batch ping",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "serversPingActiveTunnelHint": "Пинг через активный туннель",
+  "@serversPingActiveTunnelHint": {
+    "description": "Indicator explaining ping runs while tunnel is active"
+  },
+  "serversPingCachedHint": "Кэш пинга · {network}",
+  "@serversPingCachedHint": {
+    "description": "Badge showing active network fingerprint for cached pings",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "serversAddFavoriteTooltip": "Добавить в избранное",
+  "@serversAddFavoriteTooltip": {
+    "description": "Tooltip for adding server to favorites"
+  },
+  "serversRemoveFavoriteTooltip": "Убрать из избранного",
+  "@serversRemoveFavoriteTooltip": {
+    "description": "Tooltip for removing server from favorites"
+  },
+  "serversNodeCount": "{count, plural, one{{count} узел} few{{count} узла} many{{count} узлов} other{{count} узлов}}",
+  "@serversNodeCount": {
+    "description": "Node count label on pool cards",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serversCountryOther": "Другие",
+  "@serversCountryOther": {
+    "description": "Fallback country group name when country code is empty"
+  },
+  "serversStubBadge": "Заглушка",
+  "@serversStubBadge": {
+    "description": "Badge label for provider stub entry"
+  },
+  "subscriptionTrafficLabel": "Трафик",
+  "@subscriptionTrafficLabel": {
+    "description": "Label for traffic ring in subscription sheet"
+  },
+  "subscriptionDeleteButton": "Удалить",
+  "@subscriptionDeleteButton": {
+    "description": "Delete subscription button label"
+  },
+  "subscriptionDeleteConfirmTitle": "Удалить подписку?",
+  "@subscriptionDeleteConfirmTitle": {
+    "description": "Confirmation title before deleting subscription"
+  },
+  "subscriptionDeleteConfirmMessage": "Профиль и список серверов этой подписки будут удалены с устройства.",
+  "@subscriptionDeleteConfirmMessage": {
+    "description": "Confirmation message before deleting subscription"
+  },
+  "subscriptionDeleteConfirmWarning": "После удаления потребуется повторно импортировать ссылку подписки.",
+  "@subscriptionDeleteConfirmWarning": {
+    "description": "Warning text in ConfirmSheet when deleting subscription"
+  },
+  "subscriptionDeviceSectionTitle": "Устройство (HWID)",
+  "@subscriptionDeviceSectionTitle": {
+    "description": "Section title for HWID info in subscription sheet"
+  },
+  "subscriptionHwidStatusActive": "Активен",
+  "@subscriptionHwidStatusActive": {
+    "description": "HWID status badge when active"
+  },
+  "subscriptionHwidStatusInactive": "Не активен",
+  "@subscriptionHwidStatusInactive": {
+    "description": "HWID status badge when inactive"
+  },
+  "subscriptionHwidStatusLimitReached": "Достигнут лимит устройств",
+  "@subscriptionHwidStatusLimitReached": {
+    "description": "HWID status badge when device limit reached"
+  },
+  "subscriptionHwidStatusNotSupported": "Не поддерживается провайдером",
+  "@subscriptionHwidStatusNotSupported": {
+    "description": "HWID status badge when provider returned not supported"
+  },
+  "subscriptionHwidLimitValue": "Лимит: {limit} устр.",
+  "@subscriptionHwidLimitValue": {
+    "description": "HWID device limit count label",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionHwidAlwaysEnabledNote": "Провайдер требует обязательный HWID для этой подписки",
+  "@subscriptionHwidAlwaysEnabledNote": {
+    "description": "Note shown when provider enforces always-HWID"
+  },
+  "subscriptionResetHwidButton": "Сбросить HWID",
+  "@subscriptionResetHwidButton": {
+    "description": "Reset HWID button label"
+  },
+  "subscriptionResetHwidTitle": "Сбросить HWID?",
+  "@subscriptionResetHwidTitle": {
+    "description": "Confirmation title before resetting HWID"
+  },
+  "subscriptionResetHwidMessage": "Для этого устройства будет сгенерирован новый идентификатор X-HWID.",
+  "@subscriptionResetHwidMessage": {
+    "description": "Confirmation message before resetting HWID"
+  },
+  "subscriptionResetHwidWarning": "В Remnawave новый X-HWID займёт новый слот устройства, а не освободит старый.",
+  "@subscriptionResetHwidWarning": {
+    "description": "Remnawave slot warning in ConfirmSheet for HWID reset"
+  },
+  "subscriptionValidUntil": "Действует бессрочно",
+  "@subscriptionValidUntil": {
+    "description": "Label when subscription has no expiration date"
+  },
+  "onboardingTitle": "Настройка Gungnir VPN",
+  "@onboardingTitle": {
+    "description": "Top title on Windows onboarding flow"
+  },
+  "onboardingStepImport": "1. Подписка",
+  "@onboardingStepImport": {
+    "description": "Step 1 label in onboarding"
+  },
+  "onboardingStepProfile": "2. Профиль",
+  "@onboardingStepProfile": {
+    "description": "Step 2 label in onboarding"
+  },
+  "onboardingStepTrust": "3. Доверие",
+  "@onboardingStepTrust": {
+    "description": "Step 3 label in onboarding"
+  },
+  "onboardingStepConnect": "4. Запуск",
+  "@onboardingStepConnect": {
+    "description": "Step 4 label in onboarding"
+  },
+  "onboardingImportHeading": "Добавьте подписку",
+  "@onboardingImportHeading": {
+    "description": "Heading for onboarding import step"
+  },
+  "onboardingImportSubtitle": "Вставьте ссылку https://, happ:// или v2raytun:// из буфера обмена или введите вручную.",
+  "@onboardingImportSubtitle": {
+    "description": "Subtitle for onboarding import step"
+  },
+  "onboardingUrlLabel": "Ссылка подписки или deep link",
+  "@onboardingUrlLabel": {
+    "description": "Text field label for subscription URL in onboarding"
+  },
+  "onboardingUrlHint": "https://example.com/sub/... или happ://...",
+  "@onboardingUrlHint": {
+    "description": "Text field placeholder for subscription URL in onboarding"
+  },
+  "onboardingPasteClipboard": "Вставить",
+  "@onboardingPasteClipboard": {
+    "description": "Button to paste URL from clipboard"
+  },
+  "onboardingClipboardDetected": "Найдена ссылка в буфере обмена",
+  "@onboardingClipboardDetected": {
+    "description": "Banner title when clipboard contains a subscription URL"
+  },
+  "onboardingClipboardUse": "Использовать",
+  "@onboardingClipboardUse": {
+    "description": "Action button on clipboard detection banner"
+  },
+  "onboardingSubmitUrl": "Загрузить профиль",
+  "@onboardingSubmitUrl": {
+    "description": "Primary submit button to import subscription URL"
+  },
+  "onboardingInvalidUrlError": "Введите корректную ссылку подписки (https://, http://, happ:// или v2raytun://)",
+  "@onboardingInvalidUrlError": {
+    "description": "Validation error for malformed subscription URL"
+  },
+  "onboardingLoadingProfile": "Загружаем профиль и серверы…",
+  "@onboardingLoadingProfile": {
+    "description": "Loading label while importing subscription"
+  },
+  "onboardingProfileReadyTitle": "Профиль загружен",
+  "@onboardingProfileReadyTitle": {
+    "description": "Title when subscription profile is loaded in onboarding"
+  },
+  "onboardingContinue": "Продолжить",
+  "@onboardingContinue": {
+    "description": "Continue button in onboarding"
+  },
+  "onboardingBack": "Назад",
+  "@onboardingBack": {
+    "description": "Back button in onboarding"
+  },
+  "onboardingTrustTitle": "Что с вашими данными",
+  "@onboardingTrustTitle": {
+    "description": "Trust card title in onboarding"
+  },
+  "onboardingTrustLocalTitle": "Локальное хранение секретов",
+  "@onboardingTrustLocalTitle": {
+    "description": "Trust card item 1 title"
+  },
+  "onboardingTrustLocalBody": "Ссылка подписки и ключи шифруются на вашем ПК через Windows DPAPI и не передаются сторонним серверам.",
+  "@onboardingTrustLocalBody": {
+    "description": "Trust card item 1 body"
+  },
+  "onboardingTrustGeoTitle": "Проверка точки выхода",
+  "@onboardingTrustGeoTitle": {
+    "description": "Trust card item 2 title"
+  },
+  "onboardingTrustGeoBody": "После запуска выполняется короткий запрос через туннель для показа страны и IP выхода. В режиме стримера IP скрывается.",
+  "@onboardingTrustGeoBody": {
+    "description": "Trust card item 2 body"
+  },
+  "onboardingTrustLogsTitle": "Приватность логов и отчётов",
+  "@onboardingTrustLogsTitle": {
+    "description": "Trust card item 3 title"
+  },
+  "onboardingTrustLogsBody": "Отправка отчётов о сбоях выключена по умолчанию, а токены и ключи автоматически маскируются.",
+  "@onboardingTrustLogsBody": {
+    "description": "Trust card item 3 body"
+  },
+  "onboardingTrustServiceTitle": "Работа в фоне и трее",
+  "@onboardingTrustServiceTitle": {
+    "description": "Trust card item 4 title"
+  },
+  "onboardingTrustServiceBody": "Служба Windows управляет туннелем независимо от окна: закрытие окна сворачивает приложение в системный трей.",
+  "@onboardingTrustServiceBody": {
+    "description": "Trust card item 4 body"
+  },
+  "onboardingFirstConnectTitle": "Первый запуск",
+  "@onboardingFirstConnectTitle": {
+    "description": "Heading for final onboarding step"
+  },
+  "onboardingFirstConnectSubtitle": "Нажмите «Подключиться», чтобы проверить маршрут и точку выхода.",
+  "@onboardingFirstConnectSubtitle": {
+    "description": "Subtitle for final onboarding step"
+  },
+  "onboardingTrayHint": "Совет: при закрытии окна VPN продолжит работать в системном трее Windows.",
+  "@onboardingTrayHint": {
+    "description": "Windows tray hint shown after first connect"
+  },
+  "onboardingFinishButton": "Перейти на Главную",
+  "@onboardingFinishButton": {
+    "description": "Finish onboarding button"
+  },
+  "onboardingRetryOffline": "Проверить снова",
+  "@onboardingRetryOffline": {
+    "description": "Retry button on offline EmptyState in onboarding"
+  },
+  "onboardingSkipToHome": "Пропустить",
+  "@onboardingSkipToHome": {
+    "description": "Skip onboarding button"
   }
 }

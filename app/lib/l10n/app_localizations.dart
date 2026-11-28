@@ -843,6 +843,432 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Ссылка скопирована: {url}'**
   String homeUrlCopiedNotice(String url);
+
+  /// Hint text for server search input
+  ///
+  /// In ru, this message translates to:
+  /// **'Поиск по названию или стране'**
+  String get serversSearchHint;
+
+  /// Filter chip label showing all servers
+  ///
+  /// In ru, this message translates to:
+  /// **'Все'**
+  String get serversFilterAll;
+
+  /// Filter chip label showing favorite servers only
+  ///
+  /// In ru, this message translates to:
+  /// **'Избранные'**
+  String get serversFilterFavorites;
+
+  /// Section header for pinned Auto pool card
+  ///
+  /// In ru, this message translates to:
+  /// **'Автовыбор'**
+  String get serversPinnedAutoSection;
+
+  /// Section header for recently used servers
+  ///
+  /// In ru, this message translates to:
+  /// **'Недавние'**
+  String get serversRecentSection;
+
+  /// Section header for server list when ungrouped
+  ///
+  /// In ru, this message translates to:
+  /// **'Все серверы'**
+  String get serversAllSection;
+
+  /// Collapsible section header for stub entries
+  ///
+  /// In ru, this message translates to:
+  /// **'Заглушки провайдера ({count})'**
+  String serversStubSection(int count);
+
+  /// Title when server list is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет серверов'**
+  String get serversEmptyTitle;
+
+  /// Subtitle when server list is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте или обновите подписку, чтобы загрузить список серверов'**
+  String get serversEmptySubtitle;
+
+  /// Title when search or favorites filter matches zero servers
+  ///
+  /// In ru, this message translates to:
+  /// **'Ничего не найдено'**
+  String get serversSearchEmptyTitle;
+
+  /// Subtitle when search or favorites filter matches zero servers
+  ///
+  /// In ru, this message translates to:
+  /// **'Попробуйте изменить запрос или сбросить фильтр избранного'**
+  String get serversSearchEmptySubtitle;
+
+  /// Action button to clear search and favorites filter
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить фильтры'**
+  String get serversResetFilters;
+
+  /// Button label to start batch ping for servers
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить пинг'**
+  String get serversPingAll;
+
+  /// Progress text during batch ping
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка пинга: {completed} из {total}'**
+  String serversPingProgress(int completed, int total);
+
+  /// Indicator explaining ping runs while tunnel is active
+  ///
+  /// In ru, this message translates to:
+  /// **'Пинг через активный туннель'**
+  String get serversPingActiveTunnelHint;
+
+  /// Badge showing active network fingerprint for cached pings
+  ///
+  /// In ru, this message translates to:
+  /// **'Кэш пинга · {network}'**
+  String serversPingCachedHint(String network);
+
+  /// Tooltip for adding server to favorites
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить в избранное'**
+  String get serversAddFavoriteTooltip;
+
+  /// Tooltip for removing server from favorites
+  ///
+  /// In ru, this message translates to:
+  /// **'Убрать из избранного'**
+  String get serversRemoveFavoriteTooltip;
+
+  /// Node count label on pool cards
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{{count} узел} few{{count} узла} many{{count} узлов} other{{count} узлов}}'**
+  String serversNodeCount(int count);
+
+  /// Fallback country group name when country code is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'Другие'**
+  String get serversCountryOther;
+
+  /// Badge label for provider stub entry
+  ///
+  /// In ru, this message translates to:
+  /// **'Заглушка'**
+  String get serversStubBadge;
+
+  /// Label for traffic ring in subscription sheet
+  ///
+  /// In ru, this message translates to:
+  /// **'Трафик'**
+  String get subscriptionTrafficLabel;
+
+  /// Delete subscription button label
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить'**
+  String get subscriptionDeleteButton;
+
+  /// Confirmation title before deleting subscription
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить подписку?'**
+  String get subscriptionDeleteConfirmTitle;
+
+  /// Confirmation message before deleting subscription
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль и список серверов этой подписки будут удалены с устройства.'**
+  String get subscriptionDeleteConfirmMessage;
+
+  /// Warning text in ConfirmSheet when deleting subscription
+  ///
+  /// In ru, this message translates to:
+  /// **'После удаления потребуется повторно импортировать ссылку подписки.'**
+  String get subscriptionDeleteConfirmWarning;
+
+  /// Section title for HWID info in subscription sheet
+  ///
+  /// In ru, this message translates to:
+  /// **'Устройство (HWID)'**
+  String get subscriptionDeviceSectionTitle;
+
+  /// HWID status badge when active
+  ///
+  /// In ru, this message translates to:
+  /// **'Активен'**
+  String get subscriptionHwidStatusActive;
+
+  /// HWID status badge when inactive
+  ///
+  /// In ru, this message translates to:
+  /// **'Не активен'**
+  String get subscriptionHwidStatusInactive;
+
+  /// HWID status badge when device limit reached
+  ///
+  /// In ru, this message translates to:
+  /// **'Достигнут лимит устройств'**
+  String get subscriptionHwidStatusLimitReached;
+
+  /// HWID status badge when provider returned not supported
+  ///
+  /// In ru, this message translates to:
+  /// **'Не поддерживается провайдером'**
+  String get subscriptionHwidStatusNotSupported;
+
+  /// HWID device limit count label
+  ///
+  /// In ru, this message translates to:
+  /// **'Лимит: {limit} устр.'**
+  String subscriptionHwidLimitValue(int limit);
+
+  /// Note shown when provider enforces always-HWID
+  ///
+  /// In ru, this message translates to:
+  /// **'Провайдер требует обязательный HWID для этой подписки'**
+  String get subscriptionHwidAlwaysEnabledNote;
+
+  /// Reset HWID button label
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить HWID'**
+  String get subscriptionResetHwidButton;
+
+  /// Confirmation title before resetting HWID
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить HWID?'**
+  String get subscriptionResetHwidTitle;
+
+  /// Confirmation message before resetting HWID
+  ///
+  /// In ru, this message translates to:
+  /// **'Для этого устройства будет сгенерирован новый идентификатор X-HWID.'**
+  String get subscriptionResetHwidMessage;
+
+  /// Remnawave slot warning in ConfirmSheet for HWID reset
+  ///
+  /// In ru, this message translates to:
+  /// **'В Remnawave новый X-HWID займёт новый слот устройства, а не освободит старый.'**
+  String get subscriptionResetHwidWarning;
+
+  /// Label when subscription has no expiration date
+  ///
+  /// In ru, this message translates to:
+  /// **'Действует бессрочно'**
+  String get subscriptionValidUntil;
+
+  /// Top title on Windows onboarding flow
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройка Gungnir VPN'**
+  String get onboardingTitle;
+
+  /// Step 1 label in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'1. Подписка'**
+  String get onboardingStepImport;
+
+  /// Step 2 label in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'2. Профиль'**
+  String get onboardingStepProfile;
+
+  /// Step 3 label in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'3. Доверие'**
+  String get onboardingStepTrust;
+
+  /// Step 4 label in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'4. Запуск'**
+  String get onboardingStepConnect;
+
+  /// Heading for onboarding import step
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте подписку'**
+  String get onboardingImportHeading;
+
+  /// Subtitle for onboarding import step
+  ///
+  /// In ru, this message translates to:
+  /// **'Вставьте ссылку https://, happ:// или v2raytun:// из буфера обмена или введите вручную.'**
+  String get onboardingImportSubtitle;
+
+  /// Text field label for subscription URL in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка подписки или deep link'**
+  String get onboardingUrlLabel;
+
+  /// Text field placeholder for subscription URL in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'https://example.com/sub/... или happ://...'**
+  String get onboardingUrlHint;
+
+  /// Button to paste URL from clipboard
+  ///
+  /// In ru, this message translates to:
+  /// **'Вставить'**
+  String get onboardingPasteClipboard;
+
+  /// Banner title when clipboard contains a subscription URL
+  ///
+  /// In ru, this message translates to:
+  /// **'Найдена ссылка в буфере обмена'**
+  String get onboardingClipboardDetected;
+
+  /// Action button on clipboard detection banner
+  ///
+  /// In ru, this message translates to:
+  /// **'Использовать'**
+  String get onboardingClipboardUse;
+
+  /// Primary submit button to import subscription URL
+  ///
+  /// In ru, this message translates to:
+  /// **'Загрузить профиль'**
+  String get onboardingSubmitUrl;
+
+  /// Validation error for malformed subscription URL
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите корректную ссылку подписки (https://, http://, happ:// или v2raytun://)'**
+  String get onboardingInvalidUrlError;
+
+  /// Loading label while importing subscription
+  ///
+  /// In ru, this message translates to:
+  /// **'Загружаем профиль и серверы…'**
+  String get onboardingLoadingProfile;
+
+  /// Title when subscription profile is loaded in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль загружен'**
+  String get onboardingProfileReadyTitle;
+
+  /// Continue button in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить'**
+  String get onboardingContinue;
+
+  /// Back button in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Назад'**
+  String get onboardingBack;
+
+  /// Trust card title in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Что с вашими данными'**
+  String get onboardingTrustTitle;
+
+  /// Trust card item 1 title
+  ///
+  /// In ru, this message translates to:
+  /// **'Локальное хранение секретов'**
+  String get onboardingTrustLocalTitle;
+
+  /// Trust card item 1 body
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка подписки и ключи шифруются на вашем ПК через Windows DPAPI и не передаются сторонним серверам.'**
+  String get onboardingTrustLocalBody;
+
+  /// Trust card item 2 title
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка точки выхода'**
+  String get onboardingTrustGeoTitle;
+
+  /// Trust card item 2 body
+  ///
+  /// In ru, this message translates to:
+  /// **'После запуска выполняется короткий запрос через туннель для показа страны и IP выхода. В режиме стримера IP скрывается.'**
+  String get onboardingTrustGeoBody;
+
+  /// Trust card item 3 title
+  ///
+  /// In ru, this message translates to:
+  /// **'Приватность логов и отчётов'**
+  String get onboardingTrustLogsTitle;
+
+  /// Trust card item 3 body
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправка отчётов о сбоях выключена по умолчанию, а токены и ключи автоматически маскируются.'**
+  String get onboardingTrustLogsBody;
+
+  /// Trust card item 4 title
+  ///
+  /// In ru, this message translates to:
+  /// **'Работа в фоне и трее'**
+  String get onboardingTrustServiceTitle;
+
+  /// Trust card item 4 body
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба Windows управляет туннелем независимо от окна: закрытие окна сворачивает приложение в системный трей.'**
+  String get onboardingTrustServiceBody;
+
+  /// Heading for final onboarding step
+  ///
+  /// In ru, this message translates to:
+  /// **'Первый запуск'**
+  String get onboardingFirstConnectTitle;
+
+  /// Subtitle for final onboarding step
+  ///
+  /// In ru, this message translates to:
+  /// **'Нажмите «Подключиться», чтобы проверить маршрут и точку выхода.'**
+  String get onboardingFirstConnectSubtitle;
+
+  /// Windows tray hint shown after first connect
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет: при закрытии окна VPN продолжит работать в системном трее Windows.'**
+  String get onboardingTrayHint;
+
+  /// Finish onboarding button
+  ///
+  /// In ru, this message translates to:
+  /// **'Перейти на Главную'**
+  String get onboardingFinishButton;
+
+  /// Retry button on offline EmptyState in onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить снова'**
+  String get onboardingRetryOffline;
+
+  /// Skip onboarding button
+  ///
+  /// In ru, this message translates to:
+  /// **'Пропустить'**
+  String get onboardingSkipToHome;
 }
 
 class _AppLocalizationsDelegate
