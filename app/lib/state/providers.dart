@@ -1,0 +1,116 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gungnir_api/gungnir_api.dart' as pb;
+
+import '../data/engine_client/engine_client.dart';
+import '../data/engine_client/sim_engine_client.dart';
+import '../data/reasons/reasons_repository.dart';
+import '../domain/reason_entry.dart';
+import 'connection_notifier.dart';
+import 'diagnostics_timeline_notifier.dart';
+import 'servers_notifier.dart';
+import 'settings_rules_notifier.dart';
+import 'subscription_notifier.dart';
+import 'zapret_notifier.dart';
+
+export 'connection_notifier.dart';
+export 'diagnostics_timeline_notifier.dart';
+export 'servers_notifier.dart';
+export 'settings_rules_notifier.dart';
+export 'subscription_notifier.dart';
+export 'zapret_notifier.dart';
+
+/// Active [EngineClient] backing the entire Flutter UI.
+///
+/// Defaults to an in-memory [SimEngineClient] for widget/unit tests and is
+/// overridden in `main.dart` with [PipeEngineClient] on Windows.
+final Provider<EngineClient> engineClientProvider = Provider<EngineClient>(
+  (Ref ref) {
+    final SimEngineClient client = SimEngineClient();
+    ref.onDispose(() {
+      client.dispose();
+    });
+    return client;
+  },
+);
+
+/// Repository loading `packages/gungnir_api/assets/reasons.ru.json`.
+final Provider<ReasonsRepository> reasonsRepositoryProvider =
+    Provider<ReasonsRepository>(
+  (Ref ref) => ReasonsRepository(),
+);
+
+/// Asynchronously loads [ReasonsRepository] from the `gungnir_api` asset.
+final FutureProvider<ReasonsRepository> reasonsCatalogProvider =
+    FutureProvider<ReasonsRepository>((Ref ref) async {
+  final ReasonsRepository repo = ref.watch(reasonsRepositoryProvider);
+  await repo.load();
+  return repo;
+});
+
+/// Resolves a [pb.ReasonCode] to its localized [ReasonEntry] with safe
+/// fallback before async loading completes or for unknown wire values.
+final ProviderFamily<ReasonEntry, pb.ReasonCode> reasonEntryProvider =
+    Provider.family<ReasonEntry, pb.ReasonCode>(
+  (Ref ref, pb.ReasonCode code) {
+    final ReasonsRepository repo = ref.watch(reasonsRepositoryProvider);
+    ref.watch(reasonsCatalogProvider);
+    return repo.resolve(code);
+  },
+);
+
+/// Connection FSM status, throughput, announcements, and update check state.
+final NotifierProvider<ConnectionNotifier, ConnectionViewState>
+    connectionProvider =
+    NotifierProvider<ConnectionNotifier, ConnectionViewState>(
+  ConnectionNotifier.new,
+);
+
+/// Server list, selection, favorites, search/filter, and batch ping state.
+final NotifierProvider<ServersNotifier, ServersState> serversProvider =
+    NotifierProvider<ServersNotifier, ServersState>(
+  ServersNotifier.new,
+);
+
+/// Subscription metadata, quota/expiry state, and HWID controls.
+final NotifierProvider<SubscriptionNotifier, SubscriptionState>
+    subscriptionProvider =
+    NotifierProvider<SubscriptionNotifier, SubscriptionState>(
+  SubscriptionNotifier.new,
+);
+
+/// Application settings backed by `GetSettings` / `SetSettings`.
+final NotifierProvider<SettingsNotifier, SettingsState> settingsProvider =
+    NotifierProvider<SettingsNotifier, SettingsState>(
+  SettingsNotifier.new,
+);
+
+/// Routing rules & `TestRoute` ("Почему так?") state.
+final NotifierProvider<RulesNotifier, RulesState> rulesProvider =
+    NotifierProvider<RulesNotifier, RulesState>(
+  RulesNotifier.new,
+);
+
+/// Windows Zapret status, user exclusion list, auto-probe, and Discord cleaner.
+final NotifierProvider<ZapretNotifier, ZapretState> zapretProvider =
+    NotifierProvider<ZapretNotifier, ZapretState>(
+  ZapretNotifier.new,
+);
+
+/// 6-step Diagnostics, Network Reset, and masked Diagnostics export state.
+final NotifierProvider<DiagnosticsNotifier, DiagnosticsState>
+    diagnosticsProvider =
+    NotifierProvider<DiagnosticsNotifier, DiagnosticsState>(
+  DiagnosticsNotifier.new,
+);
+
+/// FSM transition and Watchdog timeline journal state.
+final NotifierProvider<TimelineNotifier, TimelineState> timelineProvider =
+    NotifierProvider<TimelineNotifier, TimelineState>(
+  TimelineNotifier.new,
+);
+
+/// Global Streamer Mode flag synced with [settingsProvider].
+final NotifierProvider<StreamerModeNotifier, bool> streamerModeProvider =
+    NotifierProvider<StreamerModeNotifier, bool>(
+  StreamerModeNotifier.new,
+);

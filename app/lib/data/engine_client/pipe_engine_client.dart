@@ -1,0 +1,743 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
+import 'package:gungnir_api/gungnir_api.dart' as pb;
+
+import 'engine_client.dart';
+import 'ipc_framing.dart';
+import 'win32_overlapped_pipe.dart';
+
+/// Pure-Dart Protobuf IPC client speaking 4-byte BE length-prefixed framing
+/// over a Windows Named Pipe (`FILE_FLAG_OVERLAPPED` in background isolates).
+class PipeEngineClient implements EngineClient {
+  PipeEngineClient({
+    this.pipeName = kDefaultPipeName,
+    IpcPipeTransportFactory? transportFactory,
+    this.rpcTimeout = const Duration(seconds: 15),
+    String Function()? requestIdGenerator,
+  })  : _transportFactory =
+            transportFactory ?? Win32OverlappedPipeTransport.connect,
+        _requestIdGenerator = requestIdGenerator;
+
+  final String pipeName;
+  final IpcPipeTransportFactory _transportFactory;
+  final Duration rpcTimeout;
+  final String Function()? _requestIdGenerator;
+
+  final StreamController<pb.EngineEvent> _eventsController =
+      StreamController<pb.EngineEvent>.broadcast();
+  final StreamController<pb.GetSnapshotResponse> _resyncController =
+      StreamController<pb.GetSnapshotResponse>.broadcast();
+  final StreamController<EngineRpcException> _protocolErrorController =
+      StreamController<EngineRpcException>.broadcast();
+
+  final Map<String, Completer<pb.EngineResponse>> _pending =
+      <String, Completer<pb.EngineResponse>>{};
+
+  IpcPipeTransport? _transport;
+  StreamSubscription<Uint8List>? _incomingSub;
+  bool _disposed = false;
+  int _requestCounter = 0;
+
+  int _lastSeq = 0;
+  bool _hasSeenSeq = false;
+  Future<void>? _resyncInFlight;
+  int _gapResyncCount = 0;
+
+  @override
+  Stream<pb.EngineEvent> get events => _eventsController.stream;
+
+  @override
+  Stream<pb.GetSnapshotResponse> get resyncSnapshots => _resyncController.stream;
+
+  /// Broadcast stream of uncorrelated/framing protocol errors observed on the wire.
+  Stream<EngineRpcException> get protocolErrors =>
+      _protocolErrorController.stream;
+
+  bool get isConnected => _transport != null && !_transport!.isClosed;
+
+  int get lastSeq => _lastSeq;
+
+  @visibleForTesting
+  int get gapResyncCount => _gapResyncCount;
+
+  /// Opens the Named Pipe transport, performs the `Hello` protocol handshake,
+  /// and optionally subscribes to monotonic server events.
+  Future<pb.HelloResponse> connectPipe({
+    bool subscribeToEvents = true,
+    String clientName = 'gungnir-flutter',
+    String clientVersion = '1.0.0',
+  }) async {
+    if (_disposed) {
+      throw StateError('PipeEngineClient has been disposed');
+    }
+    if (isConnected) {
+      return hello(
+        pb.HelloRequest(
+          protocolVersion: kIpcProtocolVersion,
+          clientName: clientName,
+          clientVersion: clientVersion,
+        ),
+      );
+    }
+
+    final IpcPipeTransport transport = await _transportFactory(pipeName);
+    _transport = transport;
+    _incomingSub = transport.incomingFrames.listen(
+      _handleIncomingFrame,
+      onError: _handleTransportError,
+      onDone: _handleTransportDone,
+    );
+
+    final pb.HelloResponse helloResp = await hello(
+      pb.HelloRequest(
+        protocolVersion: kIpcProtocolVersion,
+        clientName: clientName,
+        clientVersion: clientVersion,
+      ),
+    );
+    if (!helloResp.compatible) {
+      await _closeTransport();
+      throw EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message:
+            'Incompatible engine protocol version ${helloResp.protocolVersion}',
+      );
+    }
+
+    if (subscribeToEvents) {
+      final pb.SubscribeEventsResponse subResp = await subscribeEvents(
+        lastSeenSeq: Int64(_lastSeq),
+      );
+      if (subResp.snapshotRequired) {
+        await _triggerGapResync();
+      }
+    }
+    return helloResp;
+  }
+
+  Future<void> _closeTransport() async {
+    final StreamSubscription<Uint8List>? sub = _incomingSub;
+    _incomingSub = null;
+    if (sub != null) {
+      await sub.cancel();
+    }
+    final IpcPipeTransport? transport = _transport;
+    _transport = null;
+    if (transport != null) {
+      await transport.close();
+    }
+    _failPendingRequests(
+      const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'IPC pipe transport closed',
+      ),
+    );
+  }
+
+  void _failPendingRequests(EngineRpcException error) {
+    if (_pending.isEmpty) {
+      return;
+    }
+    final List<MapEntry<String, Completer<pb.EngineResponse>>> entries =
+        _pending.entries.toList(growable: false);
+    _pending.clear();
+    for (final MapEntry<String, Completer<pb.EngineResponse>> entry in entries) {
+      if (!entry.value.isCompleted) {
+        entry.value.completeError(
+          EngineRpcException(
+            code: error.code,
+            message: error.message,
+            reasonCode: error.reasonCode,
+            detail: error.detail,
+            requestId: entry.key,
+          ),
+        );
+      }
+    }
+  }
+
+  void _handleIncomingFrame(Uint8List frameBytes) {
+    if (frameBytes.isEmpty || frameBytes.length > kMaxIpcFrameBytes) {
+      _handleTransportError(
+        IpcFramingException(
+          frameBytes.isEmpty
+              ? pb.ErrorCode.ERROR_CODE_EMPTY_FRAME
+              : pb.ErrorCode.ERROR_CODE_FRAME_TOO_LARGE,
+          'invalid incoming frame length ${frameBytes.length}',
+          declaredLength: frameBytes.length,
+        ),
+      );
+      return;
+    }
+
+    final pb.EngineEnvelope env;
+    try {
+      env = pb.EngineEnvelope.fromBuffer(frameBytes);
+    } catch (err) {
+      final EngineRpcException rpcErr = EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
+        message: 'malformed protobuf envelope: $err',
+      );
+      if (!_protocolErrorController.isClosed) {
+        _protocolErrorController.add(rpcErr);
+      }
+      return;
+    }
+
+    switch (env.whichBody()) {
+      case pb.EngineEnvelope_Body.response:
+        final String reqId = env.requestId;
+        final Completer<pb.EngineResponse>? completer =
+            reqId.isEmpty ? null : _pending.remove(reqId);
+        if (completer == null) {
+          final pb.EngineResponse resp = env.response;
+          final EngineRpcException orphan =
+              resp.whichResult() == pb.EngineResponse_Result.error
+                  ? EngineRpcException.fromRpcError(
+                      resp.error,
+                      requestId: reqId,
+                    )
+                  : EngineRpcException(
+                      code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
+                      message: 'unmatched response request_id "$reqId"',
+                      requestId: reqId,
+                    );
+          if (!_protocolErrorController.isClosed) {
+            _protocolErrorController.add(orphan);
+          }
+          if (orphan.code == pb.ErrorCode.ERROR_CODE_FRAME_TOO_LARGE ||
+              orphan.code == pb.ErrorCode.ERROR_CODE_EMPTY_FRAME) {
+            _failPendingRequests(orphan);
+          }
+          return;
+        }
+        if (!completer.isCompleted) {
+          completer.complete(env.response);
+        }
+        break;
+
+      case pb.EngineEnvelope_Body.event:
+        _handleIncomingEvent(env.event);
+        break;
+
+      case pb.EngineEnvelope_Body.request:
+      case pb.EngineEnvelope_Body.notSet:
+        break;
+    }
+  }
+
+  void _handleIncomingEvent(pb.EngineEvent event) {
+    final int seq = event.seq.toInt();
+    final bool hasGapPayload =
+        event.whichPayload() == pb.EngineEvent_Payload.gap;
+    final bool hasSeqJump = _hasSeenSeq && seq > (_lastSeq + 1);
+
+    if (seq > 0) {
+      _hasSeenSeq = true;
+      if (seq > _lastSeq) {
+        _lastSeq = seq;
+      }
+    }
+
+    if (!_eventsController.isClosed) {
+      _eventsController.add(event);
+    }
+
+    if (hasGapPayload || hasSeqJump) {
+      unawaited(_triggerGapResync());
+    }
+  }
+
+  Future<void> _triggerGapResync() {
+    if (_resyncInFlight != null) {
+      return _resyncInFlight!;
+    }
+    if (_disposed || !isConnected) {
+      return Future<void>.value();
+    }
+    _gapResyncCount++;
+    final Future<void> task = () async {
+      try {
+        final pb.GetSnapshotResponse snap = await getSnapshot(
+          includeServers: true,
+          includeTimeline: true,
+        );
+        if (!_resyncController.isClosed) {
+          _resyncController.add(snap);
+        }
+      } catch (_) {
+        // Transport may have closed while resync was pending.
+      } finally {
+        _resyncInFlight = null;
+      }
+    }();
+    _resyncInFlight = task;
+    return task;
+  }
+
+  void _handleTransportError(Object error) {
+    final EngineRpcException rpcErr;
+    if (error is IpcFramingException) {
+      rpcErr = EngineRpcException(
+        code: error.code,
+        message: error.message,
+      );
+    } else {
+      rpcErr = EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: error.toString(),
+      );
+    }
+    if (!_protocolErrorController.isClosed) {
+      _protocolErrorController.add(rpcErr);
+    }
+    _failPendingRequests(rpcErr);
+  }
+
+  void _handleTransportDone() {
+    _failPendingRequests(
+      const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'IPC pipe disconnected',
+      ),
+    );
+  }
+
+  String _nextRequestId() {
+    if (_requestIdGenerator != null) {
+      return _requestIdGenerator();
+    }
+    _requestCounter++;
+    return 'req-$_requestCounter';
+  }
+
+  /// Sends [request] over the pipe and returns the raw [pb.EngineResponse],
+  /// throwing [EngineRpcException] with exact `requestId` on RPC error.
+  @visibleForTesting
+  Future<pb.EngineResponse> sendRawRequest(
+    pb.EngineRequest request, {
+    String? requestId,
+  }) async {
+    if (_disposed) {
+      throw const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'PipeEngineClient disposed',
+      );
+    }
+    final IpcPipeTransport? transport = _transport;
+    if (transport == null || transport.isClosed) {
+      throw const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'IPC pipe is not connected',
+      );
+    }
+
+    final String id =
+        (requestId != null && requestId.isNotEmpty) ? requestId : _nextRequestId();
+    final Completer<pb.EngineResponse> completer =
+        Completer<pb.EngineResponse>();
+    _pending[id] = completer;
+
+    final pb.EngineEnvelope env = pb.EngineEnvelope(
+      requestId: id,
+      request: request,
+    );
+    final Uint8List wire = Uint8List.fromList(env.writeToBuffer());
+
+    try {
+      await transport.sendFrame(wire);
+    } catch (err) {
+      _pending.remove(id);
+      if (err is IpcFramingException) {
+        throw EngineRpcException(
+          code: err.code,
+          message: err.message,
+          requestId: id,
+        );
+      }
+      throw EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: err.toString(),
+        requestId: id,
+      );
+    }
+
+    final pb.EngineResponse resp = await completer.future.timeout(
+      rpcTimeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_TIMEOUT,
+          message: 'RPC request timed out after ${rpcTimeout.inMilliseconds}ms',
+          requestId: id,
+        );
+      },
+    );
+
+    if (resp.whichResult() == pb.EngineResponse_Result.error) {
+      throw EngineRpcException.fromRpcError(resp.error, requestId: id);
+    }
+    return resp;
+  }
+
+  Future<T> _call<T>(
+    pb.EngineRequest request,
+    T Function(pb.EngineResponse resp) extract, {
+    String? requestId,
+  }) async {
+    final pb.EngineResponse resp =
+        await sendRawRequest(request, requestId: requestId);
+    return extract(resp);
+  }
+
+  @override
+  Future<pb.HelloResponse> hello(pb.HelloRequest request) {
+    return _call(
+      pb.EngineRequest(hello: request),
+      (pb.EngineResponse r) => r.hello,
+    );
+  }
+
+  @override
+  Future<pb.GetSnapshotResponse> getSnapshot({
+    bool includeServers = true,
+    bool includeTimeline = true,
+  }) async {
+    final pb.GetSnapshotResponse snap = await _call(
+      pb.EngineRequest(
+        getSnapshot: pb.GetSnapshotRequest(
+          includeServers: includeServers,
+          includeTimeline: includeTimeline,
+        ),
+      ),
+      (pb.EngineResponse r) => r.getSnapshot,
+    );
+    final int snapSeq = snap.currentSeq.toInt();
+    if (snapSeq > 0) {
+      _hasSeenSeq = true;
+      _lastSeq = math.max(_lastSeq, snapSeq);
+    }
+    return snap;
+  }
+
+  @override
+  Future<pb.ConnectResponse> connect(pb.ConnectRequest request) {
+    return _call(
+      pb.EngineRequest(connect: request),
+      (pb.EngineResponse r) => r.connect,
+    );
+  }
+
+  @override
+  Future<pb.DisconnectResponse> disconnect() {
+    return _call(
+      pb.EngineRequest(disconnect: pb.DisconnectRequest()),
+      (pb.EngineResponse r) => r.disconnect,
+    );
+  }
+
+  @override
+  Future<pb.ResetErrorResponse> resetError() {
+    return _call(
+      pb.EngineRequest(resetError: pb.ResetErrorRequest()),
+      (pb.EngineResponse r) => r.resetError,
+    );
+  }
+
+  @override
+  Future<pb.SubscribeEventsResponse> subscribeEvents({
+    Int64? lastSeenSeq,
+  }) async {
+    final pb.SubscribeEventsResponse resp = await _call(
+      pb.EngineRequest(
+        subscribeEvents: pb.SubscribeEventsRequest(
+          lastSeenSeq: lastSeenSeq ?? Int64(_lastSeq),
+        ),
+      ),
+      (pb.EngineResponse r) => r.subscribeEvents,
+    );
+    final int curSeq = resp.currentSeq.toInt();
+    if (curSeq > _lastSeq) {
+      _lastSeq = curSeq;
+    }
+    if (curSeq > 0) {
+      _hasSeenSeq = true;
+    }
+    return resp;
+  }
+
+  @override
+  Future<pb.AddSubscriptionResponse> addSubscription(
+    pb.AddSubscriptionRequest request,
+  ) {
+    return _call(
+      pb.EngineRequest(addSubscription: request),
+      (pb.EngineResponse r) => r.addSubscription,
+    );
+  }
+
+  @override
+  Future<pb.RefreshSubscriptionResponse> refreshSubscription(
+    pb.RefreshSubscriptionRequest request,
+  ) {
+    return _call(
+      pb.EngineRequest(refreshSubscription: request),
+      (pb.EngineResponse r) => r.refreshSubscription,
+    );
+  }
+
+  @override
+  Future<pb.DeleteSubscriptionResponse> deleteSubscription(
+    String subscriptionId,
+  ) {
+    return _call(
+      pb.EngineRequest(
+        deleteSubscription: pb.DeleteSubscriptionRequest(
+          subscriptionId: subscriptionId,
+        ),
+      ),
+      (pb.EngineResponse r) => r.deleteSubscription,
+    );
+  }
+
+  @override
+  Future<pb.ListServersResponse> listServers(pb.ListServersRequest request) {
+    return _call(
+      pb.EngineRequest(listServers: request),
+      (pb.EngineResponse r) => r.listServers,
+    );
+  }
+
+  @override
+  Future<pb.SelectServerResponse> selectServer(
+    pb.SelectServerRequest request,
+  ) {
+    return _call(
+      pb.EngineRequest(selectServer: request),
+      (pb.EngineResponse r) => r.selectServer,
+    );
+  }
+
+  @override
+  Future<pb.ToggleFavoriteResponse> toggleFavorite(
+    pb.ToggleFavoriteRequest request,
+  ) {
+    return _call(
+      pb.EngineRequest(toggleFavorite: request),
+      (pb.EngineResponse r) => r.toggleFavorite,
+    );
+  }
+
+  @override
+  Future<pb.PingServersResponse> pingServers(pb.PingServersRequest request) {
+    return _call(
+      pb.EngineRequest(pingServers: request),
+      (pb.EngineResponse r) => r.pingServers,
+    );
+  }
+
+  @override
+  Future<pb.CancelPingResponse> cancelPing(String operationId) {
+    return _call(
+      pb.EngineRequest(
+        cancelPing: pb.CancelPingRequest(operationId: operationId),
+      ),
+      (pb.EngineResponse r) => r.cancelPing,
+    );
+  }
+
+  @override
+  Future<pb.GetSettingsResponse> getSettings() {
+    return _call(
+      pb.EngineRequest(getSettings: pb.GetSettingsRequest()),
+      (pb.EngineResponse r) => r.getSettings,
+    );
+  }
+
+  @override
+  Future<pb.SetSettingsResponse> setSettings(pb.Settings settings) {
+    return _call(
+      pb.EngineRequest(setSettings: pb.SetSettingsRequest(settings: settings)),
+      (pb.EngineResponse r) => r.setSettings,
+    );
+  }
+
+  @override
+  Future<pb.ResetHwidResponse> resetHwid(pb.ResetHwidRequest request) {
+    return _call(
+      pb.EngineRequest(resetHwid: request),
+      (pb.EngineResponse r) => r.resetHwid,
+    );
+  }
+
+  @override
+  Future<pb.TestRouteResponse> testRoute(pb.TestRouteRequest request) {
+    return _call(
+      pb.EngineRequest(testRoute: request),
+      (pb.EngineResponse r) => r.testRoute,
+    );
+  }
+
+  @override
+  Future<pb.GetZapretStatusResponse> getZapretStatus() {
+    return _call(
+      pb.EngineRequest(getZapretStatus: pb.GetZapretStatusRequest()),
+      (pb.EngineResponse r) => r.getZapretStatus,
+    );
+  }
+
+  @override
+  Future<pb.SetZapretConfigResponse> setZapretConfig(
+    pb.SetZapretConfigRequest request,
+  ) {
+    return _call(
+      pb.EngineRequest(setZapretConfig: request),
+      (pb.EngineResponse r) => r.setZapretConfig,
+    );
+  }
+
+  @override
+  Future<pb.InstallOrUpdateZapretResponse> installOrUpdateZapret({
+    bool force = false,
+  }) {
+    return _call(
+      pb.EngineRequest(
+        installOrUpdateZapret: pb.InstallOrUpdateZapretRequest(force: force),
+      ),
+      (pb.EngineResponse r) => r.installOrUpdateZapret,
+    );
+  }
+
+  @override
+  Future<pb.RollbackZapretResponse> rollbackZapret() {
+    return _call(
+      pb.EngineRequest(rollbackZapret: pb.RollbackZapretRequest()),
+      (pb.EngineResponse r) => r.rollbackZapret,
+    );
+  }
+
+  @override
+  Future<pb.ReadZapretUserListResponse> readZapretUserList() {
+    return _call(
+      pb.EngineRequest(readZapretUserList: pb.ReadZapretUserListRequest()),
+      (pb.EngineResponse r) => r.readZapretUserList,
+    );
+  }
+
+  @override
+  Future<pb.WriteZapretUserListResponse> writeZapretUserList(
+    List<String> lines,
+  ) {
+    return _call(
+      pb.EngineRequest(
+        writeZapretUserList: pb.WriteZapretUserListRequest(lines: lines),
+      ),
+      (pb.EngineResponse r) => r.writeZapretUserList,
+    );
+  }
+
+  @override
+  Future<pb.StartZapretAutoProbeResponse> startZapretAutoProbe() {
+    return _call(
+      pb.EngineRequest(startZapretAutoProbe: pb.StartZapretAutoProbeRequest()),
+      (pb.EngineResponse r) => r.startZapretAutoProbe,
+    );
+  }
+
+  @override
+  Future<pb.CancelStepOperationResponse> cancelStepOperation(
+    String operationId,
+  ) {
+    return _call(
+      pb.EngineRequest(
+        cancelStepOperation: pb.CancelStepOperationRequest(
+          operationId: operationId,
+        ),
+      ),
+      (pb.EngineResponse r) => r.cancelStepOperation,
+    );
+  }
+
+  @override
+  Future<pb.ClearDiscordCacheResponse> clearDiscordCache() {
+    return _call(
+      pb.EngineRequest(clearDiscordCache: pb.ClearDiscordCacheRequest()),
+      (pb.EngineResponse r) => r.clearDiscordCache,
+    );
+  }
+
+  @override
+  Future<pb.StartDiagnosticsResponse> startDiagnostics() {
+    return _call(
+      pb.EngineRequest(startDiagnostics: pb.StartDiagnosticsRequest()),
+      (pb.EngineResponse r) => r.startDiagnostics,
+    );
+  }
+
+  @override
+  Future<pb.GetTimelineResponse> getTimeline({
+    int limit = 50,
+    Int64? beforeId,
+  }) {
+    return _call(
+      pb.EngineRequest(
+        getTimeline: pb.GetTimelineRequest(
+          limit: limit,
+          beforeId: beforeId ?? Int64.ZERO,
+        ),
+      ),
+      (pb.EngineResponse r) => r.getTimeline,
+    );
+  }
+
+  @override
+  Future<pb.ResetNetworkResponse> resetNetwork({bool confirmed = true}) {
+    return _call(
+      pb.EngineRequest(
+        resetNetwork: pb.ResetNetworkRequest(confirmed: confirmed),
+      ),
+      (pb.EngineResponse r) => r.resetNetwork,
+    );
+  }
+
+  @override
+  Future<pb.ExportDiagnosticsResponse> exportDiagnostics({
+    bool includeLogs = true,
+  }) {
+    return _call(
+      pb.EngineRequest(
+        exportDiagnostics: pb.ExportDiagnosticsRequest(
+          includeLogs: includeLogs,
+        ),
+      ),
+      (pb.EngineResponse r) => r.exportDiagnostics,
+    );
+  }
+
+  @override
+  Future<pb.CheckUpdateResponse> checkUpdate({bool includePrerelease = false}) {
+    return _call(
+      pb.EngineRequest(
+        checkUpdate: pb.CheckUpdateRequest(
+          includePrerelease: includePrerelease,
+        ),
+      ),
+      (pb.EngineResponse r) => r.checkUpdate,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    await _closeTransport();
+    await _eventsController.close();
+    await _resyncController.close();
+    await _protocolErrorController.close();
+  }
+}

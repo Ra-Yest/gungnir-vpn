@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,34 @@ import 'package:window_manager/window_manager.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'data/engine_client/engine_client.dart';
+import 'data/engine_client/pipe_engine_client.dart';
+import 'data/engine_client/sim_engine_client.dart';
 import 'l10n/app_localizations.dart';
+import 'state/providers.dart';
+
+const bool _useSimClient = bool.fromEnvironment('GUNGNIR_USE_SIM');
+
+/// Creates the platform [EngineClient] (`PipeEngineClient` on Windows unless
+/// `GUNGNIR_USE_SIM=true` is passed).
+EngineClient createDefaultEngineClient() {
+  if (_useSimClient || !Platform.isWindows) {
+    return SimEngineClient();
+  }
+  return PipeEngineClient();
+}
+
+/// Connects [PipeEngineClient] in the background without blocking startup if
+/// the Windows daemon pipe is not yet available.
+Future<void> bootstrapEngineClient(EngineClient client) async {
+  if (client is PipeEngineClient) {
+    try {
+      await client.connectPipe();
+    } catch (_) {
+      // UI screens surface connection errors and allow manual retry.
+    }
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,9 +53,15 @@ Future<void> main() async {
     });
   }
 
+  final EngineClient client = createDefaultEngineClient();
+  unawaited(bootstrapEngineClient(client));
+
   runApp(
-    const ProviderScope(
-      child: GungnirApp(),
+    ProviderScope(
+      overrides: <Override>[
+        engineClientProvider.overrideWithValue(client),
+      ],
+      child: const GungnirApp(),
     ),
   );
 }
