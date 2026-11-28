@@ -705,6 +705,15 @@ func (a *Actor) PrewarmCache() *PrewarmCache {
 	return a.cfg.prewarm
 }
 
+// InvalidatePrewarm clears all cached patched configs and probeConfigs so
+// subsequent connections recompute routing from updated external lists.
+func (a *Actor) InvalidatePrewarm() {
+	if a == nil || a.cfg.prewarm == nil {
+		return
+	}
+	a.cfg.prewarm.Clear()
+}
+
 // Connect initiates VPN/Zapret/Hybrid connection (TR-01 Instant Connect or TR-02 Probing).
 func (a *Actor) Connect(ctx context.Context, req *enginev1.ConnectRequest) (*enginev1.EngineStatus, error) {
 	if req == nil {

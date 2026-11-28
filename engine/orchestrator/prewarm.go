@@ -138,6 +138,18 @@ func (c *PrewarmCache) MarkTested(key string) {
 	}
 }
 
+// Clear removes all cached entries from the prewarm cache.
+func (c *PrewarmCache) Clear() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.byKey)
+	clear(c.byEntry)
+	c.order = nil
+}
+
 // Len returns the number of cached entries.
 func (c *PrewarmCache) Len() int {
 	if c == nil {

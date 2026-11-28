@@ -336,9 +336,7 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 	m.mu.Unlock()
 
 	if wasRunning {
-		_ = m.Stop(ctx)
-		if err := m.startWinws(ctx); err != nil {
-			m.recordLastError(err.Error())
+		if err := m.restartWinws(ctx); err != nil {
 			return nil, err
 		}
 		return m.Status(ctx), nil
@@ -589,14 +587,36 @@ func (m *Manager) ReadUserList(_ context.Context) (*enginev1.ReadZapretUserListR
 }
 
 // WriteUserList validates and atomically writes lists/list-general-user.txt.
-func (m *Manager) WriteUserList(_ context.Context, lines []string) (*enginev1.WriteZapretUserListResponse, error) {
+// If winws.exe is currently running, it restarts winws.exe with the updated list
+// while preserving the active strategy, GameFilter mode, and ipset mode.
+func (m *Manager) WriteUserList(ctx context.Context, lines []string) (*enginev1.WriteZapretUserListResponse, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	count, err := WriteUserList(m.cfg.ZapretDir, lines)
 	if err != nil {
 		return nil, err
 	}
+	if m.IsRunning() {
+		if err := m.restartWinws(ctx); err != nil {
+			return nil, err
+		}
+	}
 	return &enginev1.WriteZapretUserListResponse{
 		LineCount: count,
 	}, nil
+}
+
+func (m *Manager) restartWinws(ctx context.Context) error {
+	if err := m.Stop(ctx); err != nil {
+		m.recordLastError(err.Error())
+		return err
+	}
+	if err := m.startWinws(ctx); err != nil {
+		m.recordLastError(err.Error())
+		return err
+	}
+	return nil
 }
 
 func (m *Manager) startWinws(ctx context.Context) error {

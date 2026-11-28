@@ -16,8 +16,15 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
 
+const (
+	// MaxUserListBytes mirrors zapret.MaxUserListBytes so WriteZapretUserList
+	// payloads stay within rpc.MaxFrameBytes when read back as lines + raw_text (WIRE-1).
+	MaxUserListBytes = 96 * 1024
+)
+
 var (
-	strategyIDRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+	strategyIDRegex      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+	xrayOnlyListPrefixes = []string{"domain:", "full:", "regexp:", "geosite:"}
 	// DefaultAllowedZapretStrategies enumerates canonical Flowseal v1.10.4+ manifest strategy IDs.
 	// Runtime manifest updates can refresh the active set via Validator.SetAllowedStrategies.
 	DefaultAllowedZapretStrategies = []string{
@@ -163,16 +170,34 @@ func validateZapretUserList(req *enginev1.WriteZapretUserListRequest) error {
 	if req == nil {
 		return errors.New("write_zapret_user_list request is required")
 	}
+	totalBytes := 0
 	for i, line := range req.GetLines() {
 		if hasControlChars(line) {
 			return fmt.Errorf("zapret user list line %d rejected: control characters forbidden", i+1)
 		}
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if trimmed == "" {
+			totalBytes++
+			if totalBytes > MaxUserListBytes {
+				return fmt.Errorf("zapret user list exceeds maximum allowed size of %d bytes", MaxUserListBytes)
+			}
+			continue
+		}
+		totalBytes += len(trimmed) + 1
+		if totalBytes > MaxUserListBytes {
+			return fmt.Errorf("zapret user list exceeds maximum allowed size of %d bytes", MaxUserListBytes)
+		}
+		if strings.HasPrefix(trimmed, "#") {
 			continue
 		}
 		if containsRawCLIFlags(trimmed) || containsShellMeta(trimmed) {
 			return fmt.Errorf("zapret user list line %d rejected: invalid characters or CLI flags", i+1)
+		}
+		lower := strings.ToLower(trimmed)
+		for _, pfx := range xrayOnlyListPrefixes {
+			if strings.HasPrefix(lower, pfx) {
+				return fmt.Errorf("zapret user list line %d rejected: unsupported Xray prefix %q", i+1, pfx)
+			}
 		}
 		if err := validateDomainOrCIDRToken(trimmed); err != nil {
 			return fmt.Errorf("zapret user list line %d rejected: %w", i+1, err)
@@ -332,7 +357,8 @@ func containsPathTraversal(s string) bool {
 }
 
 func containsRawCLIFlags(s string) bool {
-	if strings.HasPrefix(s, "-") || strings.Contains(s, "--") {
+	trimmed := strings.TrimSpace(s)
+	if strings.HasPrefix(trimmed, "-") {
 		return true
 	}
 	if strings.Contains(s, " -") || strings.Contains(s, "\t-") {

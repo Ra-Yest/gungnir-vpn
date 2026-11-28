@@ -260,16 +260,26 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 }
 
 func (d *Daemon) registerOperationalHandlers() {
+	invalidateAfter := func(fn rpc.HandlerFunc) rpc.HandlerFunc {
+		return func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+			resp := fn(ctx, req)
+			if resp != nil && resp.GetError() == nil && d.actor != nil {
+				d.actor.InvalidatePrewarm()
+			}
+			return resp
+		}
+	}
+
 	d.pipeServer.RegisterHandler(rpc.MethodStartDiagnostics, d.diagRunner.HandleStartDiagnostics)
 	d.pipeServer.RegisterHandler(rpc.MethodCancelStepOperation, d.handleCancelStepOperation)
 	d.pipeServer.RegisterHandler(rpc.MethodExportDiagnostics, d.diagRunner.HandleExportDiagnostics)
 	d.pipeServer.RegisterHandler(rpc.MethodClearDiscordCache, d.discordCleaner.HandleClearDiscordCache)
 	d.pipeServer.RegisterHandler(rpc.MethodGetZapretStatus, d.zapretMgr.HandleGetZapretStatus)
 	d.pipeServer.RegisterHandler(rpc.MethodSetZapretConfig, d.zapretMgr.HandleSetZapretConfig)
-	d.pipeServer.RegisterHandler(rpc.MethodInstallOrUpdateZap, d.zapretMgr.HandleInstallOrUpdateZapret)
-	d.pipeServer.RegisterHandler(rpc.MethodRollbackZapret, d.zapretMgr.HandleRollbackZapret)
+	d.pipeServer.RegisterHandler(rpc.MethodInstallOrUpdateZap, invalidateAfter(d.zapretMgr.HandleInstallOrUpdateZapret))
+	d.pipeServer.RegisterHandler(rpc.MethodRollbackZapret, invalidateAfter(d.zapretMgr.HandleRollbackZapret))
 	d.pipeServer.RegisterHandler(rpc.MethodReadZapretUserList, d.zapretMgr.HandleReadZapretUserList)
-	d.pipeServer.RegisterHandler(rpc.MethodWriteZapretUserList, d.zapretMgr.HandleWriteZapretUserList)
+	d.pipeServer.RegisterHandler(rpc.MethodWriteZapretUserList, invalidateAfter(d.zapretMgr.HandleWriteZapretUserList))
 	d.pipeServer.RegisterHandler(rpc.MethodStartZapretAutoProbe, d.zapretMgr.HandleStartZapretAutoProbe)
 	d.pipeServer.RegisterHandler(rpc.MethodResetNetwork, func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
 		return d.recoveryMgr.HandleResetNetwork(ctx, req, func(stopCtx context.Context) error {

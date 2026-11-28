@@ -131,7 +131,11 @@ func NormalizeFlowsealDomainLine(line string) (string, bool) {
 	if _, err := netip.ParseAddr(s); err == nil {
 		return "", false
 	}
-	if !strings.Contains(s, ".") {
+	isPunycodeLabel := strings.HasPrefix(s, "xn--") && len(s) > 4
+	if !strings.Contains(s, ".") && !isPunycodeLabel {
+		return "", false
+	}
+	if strings.HasPrefix(s, "-") || strings.HasSuffix(s, "-") {
 		return "", false
 	}
 	for _, r := range s {
@@ -163,7 +167,16 @@ func FilterFlowsealDomainLines(lines []string) []string {
 
 // ParseFlowsealDomainLines reads and filters domain lines from r.
 func ParseFlowsealDomainLines(r io.Reader) ([]string, error) {
+	raw, err := readFlowsealLines(r)
+	if err != nil {
+		return nil, err
+	}
+	return FilterFlowsealDomainLines(raw), nil
+}
+
+func readFlowsealLines(r io.Reader) ([]string, error) {
 	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
 	var raw []string
 	for scanner.Scan() {
 		raw = append(raw, scanner.Text())
@@ -171,34 +184,42 @@ func ParseFlowsealDomainLines(r io.Reader) ([]string, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	return FilterFlowsealDomainLines(raw), nil
+	return raw, nil
 }
 
 // LoadHybridDirectDomains reads Flowseal lists/list-general.txt and
 // lists/list-general-user.txt (when present) without modifying any files,
 // returning normalized deduplicated domains for Hybrid direct-routing.
 func LoadHybridDirectDomains(zapretDir string) ([]string, error) {
+	domains, _, err := LoadHybridDirectEntries(zapretDir)
+	return domains, err
+}
+
+// LoadHybridDirectEntries reads Flowseal lists/list-general.txt and
+// lists/list-general-user.txt (when present) without modifying any files,
+// returning normalized deduplicated domains and IP/CIDR entries for Hybrid direct-routing.
+func LoadHybridDirectEntries(zapretDir string) (domains []string, ips []string, err error) {
 	if strings.TrimSpace(zapretDir) == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var combined []string
 	for _, rel := range FlowsealHybridDirectSourceRelPaths {
 		full := filepath.Join(zapretDir, filepath.FromSlash(rel))
-		f, err := os.Open(full)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
+		f, openErr := os.Open(full)
+		if openErr != nil {
+			if errors.Is(openErr, os.ErrNotExist) {
 				continue
 			}
-			return nil, err
+			return nil, nil, openErr
 		}
-		lines, scanErr := ParseFlowsealDomainLines(f)
+		lines, scanErr := readFlowsealLines(f)
 		_ = f.Close()
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, nil, scanErr
 		}
 		combined = append(combined, lines...)
 	}
-	return FilterFlowsealDomainLines(combined), nil
+	return FilterFlowsealDomainLines(combined), FilterFlowsealIPSetLines(combined), nil
 }
 
 // FormatXrayDomainRuleEntries converts normalized Flowseal domains into Xray

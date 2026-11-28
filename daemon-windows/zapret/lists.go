@@ -11,8 +11,16 @@ import (
 	"strings"
 	"unicode"
 
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
+	"google.golang.org/protobuf/proto"
 )
+
+// MaxUserListBytes caps lists/list-general-user.txt so ReadZapretUserListResponse
+// (which serializes both lines and raw_text) always fits comfortably inside
+// rpc.MaxFrameBytes (256 KiB) per C-IPC-WIRE [WIRE-1].
+const MaxUserListBytes = 96 * 1024
 
 var (
 	// ErrBaseListReadOnly is returned if an operation attempts to modify a read-only
@@ -20,6 +28,10 @@ var (
 	ErrBaseListReadOnly = errors.New("zapret: base Flowseal list files are read-only")
 	// ErrInvalidUserListLine is returned when a user list entry violates zero-trust validation.
 	ErrInvalidUserListLine = errors.New("zapret: invalid user list entry")
+	// ErrUserListTooLarge is returned when a user list exceeds MaxUserListBytes or the IPC frame budget.
+	ErrUserListTooLarge = errors.New("zapret: user list exceeds maximum allowed size")
+
+	xrayOnlyListPrefixes = []string{"domain:", "full:", "regexp:", "geosite:"}
 )
 
 var writableUserListRelPaths = []string{
@@ -30,6 +42,7 @@ var writableUserListRelPaths = []string{
 
 // ReadUserList reads lists/list-general-user.txt from zapretDir without modifying
 // any base Flowseal files. Missing files return an empty slice cleanly.
+// Files exceeding MaxUserListBytes or the IPC frame limit return ErrUserListTooLarge.
 func ReadUserList(zapretDir string) ([]string, string, error) {
 	if strings.TrimSpace(zapretDir) == "" {
 		return nil, "", errors.New("zapret: zapret directory is empty")
@@ -38,6 +51,16 @@ func ReadUserList(zapretDir string) ([]string, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	info, err := os.Stat(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return []string{}, "", nil
+		}
+		return nil, "", fmt.Errorf("zapret: stat user list: %w", err)
+	}
+	if info.Size() > MaxUserListBytes {
+		return nil, "", fmt.Errorf("%w: file size %d exceeds %d bytes", ErrUserListTooLarge, info.Size(), MaxUserListBytes)
+	}
 	data, err := os.ReadFile(target)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -45,12 +68,18 @@ func ReadUserList(zapretDir string) ([]string, string, error) {
 		}
 		return nil, "", fmt.Errorf("zapret: read user list: %w", err)
 	}
+	if len(data) > MaxUserListBytes {
+		return nil, "", fmt.Errorf("%w: file size %d exceeds %d bytes", ErrUserListTooLarge, len(data), MaxUserListBytes)
+	}
 	raw := strings.ReplaceAll(string(data), "\r\n", "\n")
 	raw = strings.TrimSuffix(raw, "\n")
 	if raw == "" {
 		return []string{}, "", nil
 	}
 	lines := strings.Split(raw, "\n")
+	if frameSize := proto.Size(&enginev1.ReadZapretUserListResponse{Lines: lines, RawText: raw}); uint32(frameSize) > rpc.MaxFrameBytes-1024 {
+		return nil, "", fmt.Errorf("%w: serialized response (%d bytes) exceeds IPC frame budget", ErrUserListTooLarge, frameSize)
+	}
 	return lines, raw, nil
 }
 
@@ -71,22 +100,32 @@ func WriteUserList(zapretDir string, lines []string) (uint32, error) {
 }
 
 // ValidateAndSanitizeUserListLines enforces zero-trust validation matching ipc.Validator
-// while preserving comments, domains, and valid IPv4/IPv6 CIDR entries.
+// while preserving comments, domains (including IDN punycode xn--*), and valid IPv4/IPv6
+// addresses/CIDRs, rejecting Xray-only prefixes and oversized payloads.
 func ValidateAndSanitizeUserListLines(lines []string) ([]string, error) {
 	cleaned := make([]string, 0, len(lines))
+	totalBytes := 0
 	for i, line := range lines {
 		if hasControlRunes(line) {
 			return nil, fmt.Errorf("%w: line %d contains control characters", ErrInvalidUserListLine, i+1)
 		}
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
+			totalBytes++
+			if totalBytes > MaxUserListBytes {
+				return nil, fmt.Errorf("%w: payload exceeds %d bytes", ErrUserListTooLarge, MaxUserListBytes)
+			}
 			continue
+		}
+		totalBytes += len(trimmed) + 1
+		if totalBytes > MaxUserListBytes {
+			return nil, fmt.Errorf("%w: payload exceeds %d bytes", ErrUserListTooLarge, MaxUserListBytes)
 		}
 		if strings.HasPrefix(trimmed, "#") {
 			cleaned = append(cleaned, trimmed)
 			continue
 		}
-		if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "--") ||
+		if strings.HasPrefix(trimmed, "-") ||
 			strings.Contains(trimmed, " -") || strings.Contains(trimmed, "\t-") ||
 			strings.ContainsAny(trimmed, "|&;<>`$\"'") {
 			return nil, fmt.Errorf("%w: line %d contains forbidden CLI flags or shell characters", ErrInvalidUserListLine, i+1)
@@ -96,6 +135,12 @@ func ValidateAndSanitizeUserListLines(lines []string) ([]string, error) {
 		}
 		if strings.ContainsAny(trimmed, " \t") {
 			return nil, fmt.Errorf("%w: line %d contains whitespace", ErrInvalidUserListLine, i+1)
+		}
+		lower := strings.ToLower(trimmed)
+		for _, pfx := range xrayOnlyListPrefixes {
+			if strings.HasPrefix(lower, pfx) {
+				return nil, fmt.Errorf("%w: line %d uses unsupported Xray prefix %q", ErrInvalidUserListLine, i+1, pfx)
+			}
 		}
 		if strings.ContainsRune(trimmed, '/') {
 			pfx, err := netip.ParsePrefix(trimmed)

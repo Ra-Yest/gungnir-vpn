@@ -181,19 +181,21 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []St
 			isLast = true
 		}
 
+		// Commit winning strategy to state and disk BEFORE publishing the terminal
+		// finished=true event so subscribers immediately reading GetZapretStatus see it (WIRE-3).
+		if isLast && bestID != "" {
+			m.mu.Lock()
+			m.state.ActiveStrategyID = bestID
+			m.state.LastError = ""
+			_ = m.saveStateLocked()
+			m.mu.Unlock()
+		}
+
 		m.publishProbeStep(opID, stepIndex, total, spec, status, detail, elapsedMs, isLast, false)
 
 		if isLast {
 			break
 		}
-	}
-
-	if bestID != "" {
-		m.mu.Lock()
-		m.state.ActiveStrategyID = bestID
-		m.state.LastError = ""
-		_ = m.saveStateLocked()
-		m.mu.Unlock()
 	}
 
 	if wasRunning {
@@ -411,6 +413,7 @@ func mapZapretError(err error) *enginev1.EngineResponse {
 	switch {
 	case errors.Is(err, ErrInvalidStrategy),
 		errors.Is(err, ErrInvalidUserListLine),
+		errors.Is(err, ErrUserListTooLarge),
 		errors.Is(err, ErrConsentRequired),
 		errors.Is(err, ErrBaseListReadOnly):
 		return rpc.ErrorResponse(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)

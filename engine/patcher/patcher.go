@@ -53,6 +53,7 @@ type PatchOptions struct {
 	AutoOutboundsInterface string
 	ZapretDir              string
 	HybridDomains          []string
+	HybridIPs              []string
 	ExcludePorts           []int
 	FixedPorts             *AllocatedPorts
 	ProbeAuth              *ProbeAuth
@@ -672,14 +673,15 @@ func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[strin
 		"outboundTag": dnsOutTag,
 	})
 
-	// Rule 9: Hybrid mode — send Flowseal list-general + list-general-user domains to direct.
+	// Rule 9: Hybrid mode — send Flowseal list-general + list-general-user domains and IPs/CIDRs to direct.
 	if opts.Mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
 		domains := opts.HybridDomains
-		if len(domains) == 0 && strings.TrimSpace(opts.ZapretDir) != "" {
+		ips := opts.HybridIPs
+		if len(domains) == 0 && len(ips) == 0 && strings.TrimSpace(opts.ZapretDir) != "" {
 			var err error
-			domains, err = LoadHybridDirectDomains(opts.ZapretDir)
+			domains, ips, err = LoadHybridDirectEntries(opts.ZapretDir)
 			if err != nil {
-				return nil, fmt.Errorf("patcher: load hybrid direct domains: %w", err)
+				return nil, fmt.Errorf("patcher: load hybrid direct entries: %w", err)
 			}
 		}
 		xrayDomains := FormatXrayDomainRuleEntries(domains)
@@ -691,6 +693,18 @@ func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[strin
 			out = append(out, map[string]any{
 				"type":        "field",
 				"domain":      anyDomains,
+				"outboundTag": directTag,
+			})
+		}
+		xrayIPs := FilterFlowsealIPSetLines(ips)
+		if len(xrayIPs) > 0 {
+			anyIPs := make([]any, len(xrayIPs))
+			for i, ip := range xrayIPs {
+				anyIPs[i] = ip
+			}
+			out = append(out, map[string]any{
+				"type":        "field",
+				"ip":          anyIPs,
 				"outboundTag": directTag,
 			})
 		}
