@@ -7,9 +7,12 @@ import 'format_utils.dart';
 /// Displays subscription traffic usage, expiry countdown, and optional Renew CTA.
 ///
 /// Honors `C-SUB-EXPIRY-VAL`:
-/// - `totalBytes == 0` (or `isUnlimited == true`) renders `'∞'`.
-/// - When `isExpired == false` and `daysRemaining == 0`, renders non-expired
-///   `< 1 дн.` (with remaining hours if > 0) and never treats it as expired.
+/// - `totalBytes <= 0` (or `isUnlimited == true`) renders `'∞'`.
+/// - When `hasExpiry == false`, hides the expiry countdown and suppresses
+///   expiry-based Renew CTA fallback.
+/// - When `hasExpiry == true`, `isExpired == false`, and `daysRemaining == 0`,
+///   renders non-expired `< 1 дн.` (with remaining hours if > 0) and never
+///   treats it as expired.
 class UsageBar extends StatelessWidget {
   const UsageBar({
     super.key,
@@ -19,6 +22,7 @@ class UsageBar extends StatelessWidget {
     required this.isExpired,
     required this.daysRemaining,
     this.hoursRemaining = 0,
+    this.hasExpiry = true,
     this.isUnlimited,
     this.isQuotaExceeded,
     this.usagePercent,
@@ -32,6 +36,7 @@ class UsageBar extends StatelessWidget {
   final bool isExpired;
   final int daysRemaining;
   final int hoursRemaining;
+  final bool hasExpiry;
   final bool? isUnlimited;
   final bool? isQuotaExceeded;
   final int? usagePercent;
@@ -46,7 +51,7 @@ class UsageBar extends StatelessWidget {
 
     final int usedBytes =
         (uploadBytes < 0 ? 0 : uploadBytes) + (downloadBytes < 0 ? 0 : downloadBytes);
-    final bool effectiveUnlimited = isUnlimited ?? (totalBytes <= 0);
+    final bool effectiveUnlimited = (isUnlimited ?? false) || totalBytes <= 0;
     final int effectivePercent = effectiveUnlimited
         ? 0
         : (usagePercent ??
@@ -70,10 +75,13 @@ class UsageBar extends StatelessWidget {
         ? '${formatBytes(usedBytes, l10n)} / ${l10n.subscriptionUnlimitedSymbol}'
         : '${formatBytes(usedBytes, l10n)} / ${formatBytes(totalBytes, l10n)} · $effectivePercent%';
 
-    // CRITICAL: Check isExpired strictly before daysRemaining == 0.
-    final String expiryText;
-    final Color expiryColor;
-    if (isExpired) {
+    // CRITICAL: Check hasExpiry before expiry/daysRemaining, and isExpired strictly before daysRemaining == 0.
+    final String? expiryText;
+    final Color? expiryColor;
+    if (!hasExpiry) {
+      expiryText = null;
+      expiryColor = null;
+    } else if (isExpired) {
       expiryText = l10n.subscriptionExpired;
       expiryColor = palette.danger;
     } else if (daysRemaining <= 0) {
@@ -86,8 +94,8 @@ class UsageBar extends StatelessWidget {
       expiryColor = daysRemaining <= 3 ? palette.warnText : palette.textDim;
     }
 
-    final bool shouldShowRenew =
-        showRenewButton ?? (isExpired || daysRemaining <= 3 || quotaExceeded);
+    final bool shouldShowRenew = showRenewButton ??
+        ((hasExpiry && (isExpired || daysRemaining <= 3)) || quotaExceeded);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -149,31 +157,37 @@ class UsageBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: AppTokens.space12),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    expiryText,
-                    style: AppTokens.tabularFigures(
-                      (textTheme.bodySmall ?? const TextStyle()).copyWith(
-                        color: expiryColor,
-                        fontWeight: isExpired || daysRemaining <= 3
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+            if (expiryText != null || shouldShowRenew) ...<Widget>[
+              const SizedBox(height: AppTokens.space12),
+              Row(
+                children: <Widget>[
+                  if (expiryText != null)
+                    Expanded(
+                      child: Text(
+                        expiryText,
+                        style: AppTokens.tabularFigures(
+                          (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                            color: expiryColor,
+                            fontWeight: isExpired || daysRemaining <= 3
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
                       ),
+                    )
+                  else
+                    const Spacer(),
+                  if (shouldShowRenew) ...<Widget>[
+                    if (expiryText != null)
+                      const SizedBox(width: AppTokens.space12),
+                    FilledButton(
+                      onPressed: onRenew,
+                      child: Text(l10n.actionRenew),
                     ),
-                  ),
-                ),
-                if (shouldShowRenew) ...<Widget>[
-                  const SizedBox(width: AppTokens.space12),
-                  FilledButton(
-                    onPressed: onRenew,
-                    child: Text(l10n.actionRenew),
-                  ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),

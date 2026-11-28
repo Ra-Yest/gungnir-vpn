@@ -367,6 +367,68 @@ void main() {
       expect(find.text('Продлить'), findsNothing);
     });
 
+    testWidgets('renders infinity symbol when totalBytes == 0 even if isUnlimited == false', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        buildComponentTestApp(
+          child: const UsageBar(
+            uploadBytes: 1073741824,
+            downloadBytes: 2147483648,
+            totalBytes: 0,
+            isExpired: false,
+            daysRemaining: 14,
+            isUnlimited: false,
+            showRenewButton: false,
+          ),
+        ),
+      );
+
+      expect(find.textContaining('∞'), findsOneWidget);
+      expect(find.text('Осталось 14 дней'), findsOneWidget);
+    });
+
+    testWidgets('hides expiry countdown and renew fallback when hasExpiry == false', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        buildComponentTestApp(
+          child: const UsageBar(
+            uploadBytes: 1073741824,
+            downloadBytes: 4294967296,
+            totalBytes: 10737418240,
+            isExpired: false,
+            daysRemaining: 0,
+            hoursRemaining: 11,
+            hasExpiry: false,
+          ),
+        ),
+      );
+
+      expect(find.textContaining('< 1 дн.'), findsNothing);
+      expect(find.text('Подписка закончилась'), findsNothing);
+      expect(find.text('Продлить'), findsNothing);
+
+      // Explicit showRenewButton: true still takes precedence when hasExpiry == false.
+      await tester.pumpWidget(
+        buildComponentTestApp(
+          child: UsageBar(
+            uploadBytes: 1073741824,
+            downloadBytes: 4294967296,
+            totalBytes: 10737418240,
+            isExpired: false,
+            daysRemaining: 0,
+            hasExpiry: false,
+            showRenewButton: true,
+            onRenew: () {},
+          ),
+        ),
+      );
+
+      expect(find.textContaining('< 1 дн.'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Продлить'), findsOneWidget);
+    });
+
     testWidgets('renders non-expired <1 day with hours when isExpired=false and daysRemaining=0', (
       WidgetTester tester,
     ) async {
