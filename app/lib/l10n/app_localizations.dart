@@ -1269,6 +1269,720 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Пропустить'**
   String get onboardingSkipToHome;
+
+  /// Apps tab label on Rules screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Приложения'**
+  String get rulesTabApps;
+
+  /// Sites tab label on Rules screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Сайты'**
+  String get rulesTabSites;
+
+  /// Mode tab label on Rules screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим'**
+  String get rulesTabMode;
+
+  /// Heading for app routing policy selector
+  ///
+  /// In ru, this message translates to:
+  /// **'Политика для приложений'**
+  String get rulesAppPolicyTitle;
+
+  /// App routing policy option: all apps via VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Все через VPN'**
+  String get rulesAppPolicyAllViaVpn;
+
+  /// App routing policy option: selected apps bypass VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Все, кроме выбранных'**
+  String get rulesAppPolicyAllExceptSelected;
+
+  /// App routing policy option: only selected apps via VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Только выбранные'**
+  String get rulesAppPolicyOnlySelected;
+
+  /// Search field hint on Rules Apps tab
+  ///
+  /// In ru, this message translates to:
+  /// **'Поиск по приложениям и пресетам'**
+  String get rulesAppSearchHint;
+
+  /// Text field label for adding Windows .exe or directory rule
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл .exe или путь к директории'**
+  String get rulesAppInputLabel;
+
+  /// Text field placeholder for Windows .exe or directory rule
+  ///
+  /// In ru, this message translates to:
+  /// **'Например: discord.exe или C:\\Program Files\\App'**
+  String get rulesAppInputHint;
+
+  /// Button label to pick a Windows executable
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать .exe'**
+  String get rulesAppPickExe;
+
+  /// Button label to pick a Windows application directory
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать папку'**
+  String get rulesAppPickDirectory;
+
+  /// Add app rule button label
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить'**
+  String get rulesAppAddButton;
+
+  /// Validation error for malformed app rule path
+  ///
+  /// In ru, this message translates to:
+  /// **'Укажите имя .exe или путь к папке без управляющих символов и ..'**
+  String get rulesAppInvalidPath;
+
+  /// Informational hint when app rules exist under ALL_VIA_VPN policy
+  ///
+  /// In ru, this message translates to:
+  /// **'При политике «Все через VPN» список исключений сохранён, но не применяется.'**
+  String get rulesAppAllViaVpnHint;
+
+  /// Presets section heading on Rules Apps tab
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресеты'**
+  String get rulesPresetsTitle;
+
+  /// Provider per-app-proxy-list preset title
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройки провайдера'**
+  String get rulesPresetProvider;
+
+  /// Subtitle showing provider app preset item count
+  ///
+  /// In ru, this message translates to:
+  /// **'Список приложений из подписки (per-app-proxy-list): {count}'**
+  String rulesPresetProviderSubtitle(int count);
+
+  /// Subtitle when subscription has no provider app list
+  ///
+  /// In ru, this message translates to:
+  /// **'Провайдер не передал список приложений (per-app-proxy-list)'**
+  String get rulesPresetProviderEmpty;
+
+  /// Preset button label for banking apps
+  ///
+  /// In ru, this message translates to:
+  /// **'Банки'**
+  String get rulesPresetBanks;
+
+  /// Preset button label for messenger apps
+  ///
+  /// In ru, this message translates to:
+  /// **'Мессенджеры'**
+  String get rulesPresetMessengers;
+
+  /// Preset button label for Russian apps
+  ///
+  /// In ru, this message translates to:
+  /// **'РФ напрямую'**
+  String get rulesPresetRu;
+
+  /// Heading for configured app rules list
+  ///
+  /// In ru, this message translates to:
+  /// **'Правила приложений ({count})'**
+  String rulesAppListTitle(int count);
+
+  /// Empty state title when no app rules are configured
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет правил для приложений'**
+  String get rulesAppEmptyTitle;
+
+  /// Empty state subtitle when no app rules are configured
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте .exe, путь к папке или примените пресет выше'**
+  String get rulesAppEmptySubtitle;
+
+  /// Tooltip for deleting a routing rule
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить правило'**
+  String get rulesRemoveTooltip;
+
+  /// Dialog title when entering an .exe path
+  ///
+  /// In ru, this message translates to:
+  /// **'Путь к .exe'**
+  String get rulesPickDialogTitleExe;
+
+  /// Dialog title when entering an application directory path
+  ///
+  /// In ru, this message translates to:
+  /// **'Путь к директории приложения'**
+  String get rulesPickDialogTitleDir;
+
+  /// Toggle title for Russian domains direct preset
+  ///
+  /// In ru, this message translates to:
+  /// **'Российские сервисы напрямую'**
+  String get rulesRuPresetTitle;
+
+  /// Toggle subtitle for Russian domains direct preset
+  ///
+  /// In ru, this message translates to:
+  /// **'Домены .ru, .su и .рф направляются в обход VPN'**
+  String get rulesRuPresetSubtitle;
+
+  /// Label for domain/CIDR rule text field
+  ///
+  /// In ru, this message translates to:
+  /// **'Домен или CIDR'**
+  String get rulesDomainInputLabel;
+
+  /// Hint for domain/CIDR rule text field
+  ///
+  /// In ru, this message translates to:
+  /// **'example.com или 192.168.0.0/16'**
+  String get rulesDomainInputHint;
+
+  /// Domain rule action label: direct
+  ///
+  /// In ru, this message translates to:
+  /// **'Напрямую'**
+  String get rulesDomainActionDirect;
+
+  /// Domain rule action label: proxy/VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Через VPN'**
+  String get rulesDomainActionProxy;
+
+  /// Domain rule action label: block
+  ///
+  /// In ru, this message translates to:
+  /// **'Блок'**
+  String get rulesDomainActionBlock;
+
+  /// Button label to add a domain rule
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить правило'**
+  String get rulesDomainAddButton;
+
+  /// Button label to import domain rules from clipboard
+  ///
+  /// In ru, this message translates to:
+  /// **'Импорт из буфера'**
+  String get rulesDomainPasteClipboard;
+
+  /// Validation error for malformed domain or CIDR rule
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите корректный домен или IPv4/IPv6 CIDR'**
+  String get rulesDomainInvalid;
+
+  /// Notice when clipboard contains no valid domain rules
+  ///
+  /// In ru, this message translates to:
+  /// **'В буфере обмена не найдено корректных доменов или CIDR'**
+  String get rulesDomainClipboardEmpty;
+
+  /// Snackbar message after importing domain rules from clipboard
+  ///
+  /// In ru, this message translates to:
+  /// **'Импортировано правил: {count}'**
+  String rulesDomainImportedCount(int count);
+
+  /// Heading for configured domain rules list
+  ///
+  /// In ru, this message translates to:
+  /// **'Правила сайтов ({count})'**
+  String rulesDomainListTitle(int count);
+
+  /// Empty state title when no domain rules exist
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет пользовательских правил сайтов'**
+  String get rulesDomainEmptyTitle;
+
+  /// Empty state subtitle when no domain rules exist
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте домен вручную или импортируйте список из буфера обмена'**
+  String get rulesDomainEmptySubtitle;
+
+  /// Heading for Rules mode selector
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим правил маршрутизации'**
+  String get rulesModeTitle;
+
+  /// RulesMode option: use provider rules after user rules
+  ///
+  /// In ru, this message translates to:
+  /// **'Использовать правила провайдера'**
+  String get rulesModeUseProvider;
+
+  /// Subtitle for USE_PROVIDER rules mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Сначала срабатывают ваши правила (после Правила 0), затем правила режима и подписки'**
+  String get rulesModeUseProviderSubtitle;
+
+  /// RulesMode option: disable provider rules
+  ///
+  /// In ru, this message translates to:
+  /// **'Только мои правила'**
+  String get rulesModeOnlyUser;
+
+  /// Subtitle for ONLY_USER rules mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключает правила маршрутизации провайдера из подписки'**
+  String get rulesModeOnlyUserSubtitle;
+
+  /// Heading for TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Почему так?'**
+  String get rulesTestRouteTitle;
+
+  /// Subtitle explaining TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверьте итоговый маршрут с учётом Правила 0, пользовательских правил и режима'**
+  String get rulesTestRouteSubtitle;
+
+  /// Domain input label in TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Домен'**
+  String get rulesTestRouteDomainLabel;
+
+  /// IP input label in TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'IP-адрес'**
+  String get rulesTestRouteIpLabel;
+
+  /// Process input label in TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Процесс (.exe)'**
+  String get rulesTestRouteProcessLabel;
+
+  /// Port input label in TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Порт'**
+  String get rulesTestRoutePortLabel;
+
+  /// Protocol input label in TestRoute inspector
+  ///
+  /// In ru, this message translates to:
+  /// **'Протокол'**
+  String get rulesTestRouteProtocolLabel;
+
+  /// Submit button for TestRoute query
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить маршрут'**
+  String get rulesTestRouteButton;
+
+  /// Validation message when TestRoute form is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'Укажите домен, IP, процесс, порт или протокол для проверки'**
+  String get rulesTestRouteInputRequired;
+
+  /// Validation message when TestRoute port is out of range
+  ///
+  /// In ru, this message translates to:
+  /// **'Порт должен быть числом от 1 до 65535'**
+  String get rulesTestRouteInvalidPort;
+
+  /// Badge text when TestRoute routes via VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Через VPN'**
+  String get rulesTestRouteViaVpn;
+
+  /// Badge text when TestRoute routes directly
+  ///
+  /// In ru, this message translates to:
+  /// **'Напрямую'**
+  String get rulesTestRouteDirect;
+
+  /// Badge text when TestRoute blocks traffic
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировано'**
+  String get rulesTestRouteBlocked;
+
+  /// Matched outbound tag in TestRoute result
+  ///
+  /// In ru, this message translates to:
+  /// **'Outbound: {tag}'**
+  String rulesTestRouteOutboundLabel(String tag);
+
+  /// Matched rule identifier in TestRoute result
+  ///
+  /// In ru, this message translates to:
+  /// **'Правило: {rule}'**
+  String rulesTestRouteMatchedLabel(String rule);
+
+  /// Notice when SetSettings hot-applied live configuration
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменения применены без перезапуска'**
+  String get rulesHotAppliedNotice;
+
+  /// Settings section heading: General
+  ///
+  /// In ru, this message translates to:
+  /// **'Общие'**
+  String get settingsSectionGeneral;
+
+  /// Setting toggle for OS boot autoconnect
+  ///
+  /// In ru, this message translates to:
+  /// **'Автоподключение при запуске Windows'**
+  String get settingsAutoconnectBoot;
+
+  /// Setting toggle for app launch autoconnect
+  ///
+  /// In ru, this message translates to:
+  /// **'Автоподключение при старте приложения'**
+  String get settingsAutoconnectLaunch;
+
+  /// Setting toggle for hiding window to system tray
+  ///
+  /// In ru, this message translates to:
+  /// **'Сворачивать в трей при закрытии окна'**
+  String get settingsMinimizeToTray;
+
+  /// Setting label for global shortcut hotkey
+  ///
+  /// In ru, this message translates to:
+  /// **'Глобальный хоткей'**
+  String get settingsGlobalHotkey;
+
+  /// Placeholder for global hotkey input
+  ///
+  /// In ru, this message translates to:
+  /// **'Ctrl+Alt+V'**
+  String get settingsGlobalHotkeyHint;
+
+  /// Apply settings button label
+  ///
+  /// In ru, this message translates to:
+  /// **'Применить'**
+  String get settingsApplyButton;
+
+  /// Settings section heading: Connection
+  ///
+  /// In ru, this message translates to:
+  /// **'Подключение'**
+  String get settingsSectionConnection;
+
+  /// Watchdog power profile selector label
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль энергосбережения Watchdog'**
+  String get settingsWatchdogProfile;
+
+  /// Watchdog power profile: Auto
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто'**
+  String get settingsWatchdogAuto;
+
+  /// Watchdog power profile: Normal
+  ///
+  /// In ru, this message translates to:
+  /// **'Обычный'**
+  String get settingsWatchdogNormal;
+
+  /// Watchdog power profile: Eco
+  ///
+  /// In ru, this message translates to:
+  /// **'Экономный'**
+  String get settingsWatchdogEco;
+
+  /// IPv6 policy selector label
+  ///
+  /// In ru, this message translates to:
+  /// **'Политика IPv6'**
+  String get settingsIpv6Policy;
+
+  /// IPv6 policy: block
+  ///
+  /// In ru, this message translates to:
+  /// **'Блокировать'**
+  String get settingsIpv6Block;
+
+  /// IPv6 policy: route via TUN
+  ///
+  /// In ru, this message translates to:
+  /// **'Через туннель'**
+  String get settingsIpv6RouteViaTun;
+
+  /// IPv6 policy: direct
+  ///
+  /// In ru, this message translates to:
+  /// **'Напрямую'**
+  String get settingsIpv6Direct;
+
+  /// Allow local network access toggle label
+  ///
+  /// In ru, this message translates to:
+  /// **'Разрешить доступ к LAN'**
+  String get settingsAllowLan;
+
+  /// Settings section heading: Subscriptions
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписки'**
+  String get settingsSectionSubscriptions;
+
+  /// Subscription auto-update interval override label
+  ///
+  /// In ru, this message translates to:
+  /// **'Интервал автообновления'**
+  String get settingsUpdateInterval;
+
+  /// Interval option in hours
+  ///
+  /// In ru, this message translates to:
+  /// **'Каждые {hours} ч'**
+  String settingsUpdateIntervalHours(int hours);
+
+  /// Explanation shown when always_hwid_enabled locks HWID reset
+  ///
+  /// In ru, this message translates to:
+  /// **'Сброс HWID заблокирован политикой подписки (subscription-always-hwid-enable)'**
+  String get settingsHwidLockedNote;
+
+  /// Placeholder when no subscription is loaded in HWID section
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте подписку для просмотра и сброса X-HWID'**
+  String get settingsNoSubscriptionHwid;
+
+  /// Settings section heading: Updates
+  ///
+  /// In ru, this message translates to:
+  /// **'Обновления'**
+  String get settingsSectionUpdates;
+
+  /// Button to check GitHub Releases for app updates
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить обновления приложения'**
+  String get settingsCheckAppUpdates;
+
+  /// Shown when no newer app version is available
+  ///
+  /// In ru, this message translates to:
+  /// **'Установлена актуальная версия ({version})'**
+  String settingsAppUpToDate(String version);
+
+  /// Shown when a newer app release is available
+  ///
+  /// In ru, this message translates to:
+  /// **'Доступна новая версия: {version}'**
+  String settingsAppUpdateAvailable(String version);
+
+  /// Zapret package status heading in Updates section
+  ///
+  /// In ru, this message translates to:
+  /// **'Пакет Zapret'**
+  String get settingsZapretPackageTitle;
+
+  /// Zapret installed version label
+  ///
+  /// In ru, this message translates to:
+  /// **'Версия: {version}'**
+  String settingsZapretVersion(String version);
+
+  /// Shown when Zapret is not yet installed
+  ///
+  /// In ru, this message translates to:
+  /// **'Не установлен'**
+  String get settingsZapretNotInstalled;
+
+  /// Button to install or update Zapret package
+  ///
+  /// In ru, this message translates to:
+  /// **'Обновить Zapret'**
+  String get settingsZapretUpdateButton;
+
+  /// Button to rollback Zapret package to previous version
+  ///
+  /// In ru, this message translates to:
+  /// **'Откатить Zapret'**
+  String get settingsZapretRollbackButton;
+
+  /// Collapsible Advanced settings section title
+  ///
+  /// In ru, this message translates to:
+  /// **'Для опытных'**
+  String get settingsSectionAdvanced;
+
+  /// Collapsible Advanced settings section subtitle
+  ///
+  /// In ru, this message translates to:
+  /// **'MTU, bootstrap DNS, закрепление IP узла'**
+  String get settingsAdvancedSubtitle;
+
+  /// MTU text field label
+  ///
+  /// In ru, this message translates to:
+  /// **'MTU туннеля (576–9000)'**
+  String get settingsMtuLabel;
+
+  /// Validation error for invalid MTU
+  ///
+  /// In ru, this message translates to:
+  /// **'MTU должен быть целым числом от 576 до 9000'**
+  String get settingsMtuInvalid;
+
+  /// Bootstrap DNS text field label
+  ///
+  /// In ru, this message translates to:
+  /// **'Bootstrap DNS'**
+  String get settingsBootstrapDnsLabel;
+
+  /// Bootstrap DNS text field hint
+  ///
+  /// In ru, this message translates to:
+  /// **'1.1.1.1 или https://dns.example/dns-query'**
+  String get settingsBootstrapDnsHint;
+
+  /// Validation error for invalid bootstrap DNS
+  ///
+  /// In ru, this message translates to:
+  /// **'Укажите IP-адрес или https:// / tls:// URL'**
+  String get settingsBootstrapDnsInvalid;
+
+  /// Toggle label for pinning last working node IP
+  ///
+  /// In ru, this message translates to:
+  /// **'Закрепить последний рабочий IP узлов'**
+  String get settingsPinLastWorkingIp;
+
+  /// Toggle subtitle for pinning last working node IP
+  ///
+  /// In ru, this message translates to:
+  /// **'Подменяет address на последний рабочий IP при наличии serverName'**
+  String get settingsPinLastWorkingIpSubtitle;
+
+  /// Settings section heading: Privacy
+  ///
+  /// In ru, this message translates to:
+  /// **'Приватность'**
+  String get settingsSectionPrivacy;
+
+  /// Streamer Mode toggle label
+  ///
+  /// In ru, this message translates to:
+  /// **'Streamer Mode'**
+  String get settingsStreamerMode;
+
+  /// Streamer Mode toggle subtitle
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрывает IP-адрес выхода на Главной, в Серверах и проверке утечек'**
+  String get settingsStreamerModeSubtitle;
+
+  /// Crash reports toggle label
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправка отчётов о сбоях'**
+  String get settingsCrashReports;
+
+  /// Crash reports toggle subtitle
+  ///
+  /// In ru, this message translates to:
+  /// **'По умолчанию выключена'**
+  String get settingsCrashReportsSubtitle;
+
+  /// Read-only privacy status row for log secret masking
+  ///
+  /// In ru, this message translates to:
+  /// **'Маскировка секретов в логах'**
+  String get settingsLogMaskingTitle;
+
+  /// Value showing log secret masking is always enabled
+  ///
+  /// In ru, this message translates to:
+  /// **'Всегда включена'**
+  String get settingsLogMaskingAlwaysOn;
+
+  /// Privacy explanation for locationUrl verification
+  ///
+  /// In ru, this message translates to:
+  /// **'Определение страны и IP выхода (locationUrl) выполняется через туннель (probe-inbound) без передачи ваших ключей и подписки.'**
+  String get settingsLocationUrlNote;
+
+  /// Settings section heading: About
+  ///
+  /// In ru, this message translates to:
+  /// **'О программе'**
+  String get settingsSectionAbout;
+
+  /// App version line in About section
+  ///
+  /// In ru, this message translates to:
+  /// **'Приложение: {version}'**
+  String settingsAppVersionLabel(String version);
+
+  /// Engine version line in About section
+  ///
+  /// In ru, this message translates to:
+  /// **'Engine: {version}'**
+  String settingsEngineVersionLabel(String version);
+
+  /// Xray version line in About section
+  ///
+  /// In ru, this message translates to:
+  /// **'Xray: {version}'**
+  String settingsXrayVersionLabel(String version);
+
+  /// libXray version line in About section
+  ///
+  /// In ru, this message translates to:
+  /// **'libXray: {version}'**
+  String settingsLibxrayVersionLabel(String version);
+
+  /// Fallback when engine/xray version is not loaded yet
+  ///
+  /// In ru, this message translates to:
+  /// **'—'**
+  String get settingsVersionUnknown;
+
+  /// Open-source licenses button label
+  ///
+  /// In ru, this message translates to:
+  /// **'Лицензии открытого ПО'**
+  String get settingsLicensesButton;
 }
 
 class _AppLocalizationsDelegate

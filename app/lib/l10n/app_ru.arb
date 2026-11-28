@@ -962,5 +962,551 @@
   "onboardingSkipToHome": "Пропустить",
   "@onboardingSkipToHome": {
     "description": "Skip onboarding button"
+  },
+  "rulesTabApps": "Приложения",
+  "@rulesTabApps": {
+    "description": "Apps tab label on Rules screen"
+  },
+  "rulesTabSites": "Сайты",
+  "@rulesTabSites": {
+    "description": "Sites tab label on Rules screen"
+  },
+  "rulesTabMode": "Режим",
+  "@rulesTabMode": {
+    "description": "Mode tab label on Rules screen"
+  },
+  "rulesAppPolicyTitle": "Политика для приложений",
+  "@rulesAppPolicyTitle": {
+    "description": "Heading for app routing policy selector"
+  },
+  "rulesAppPolicyAllViaVpn": "Все через VPN",
+  "@rulesAppPolicyAllViaVpn": {
+    "description": "App routing policy option: all apps via VPN"
+  },
+  "rulesAppPolicyAllExceptSelected": "Все, кроме выбранных",
+  "@rulesAppPolicyAllExceptSelected": {
+    "description": "App routing policy option: selected apps bypass VPN"
+  },
+  "rulesAppPolicyOnlySelected": "Только выбранные",
+  "@rulesAppPolicyOnlySelected": {
+    "description": "App routing policy option: only selected apps via VPN"
+  },
+  "rulesAppSearchHint": "Поиск по приложениям и пресетам",
+  "@rulesAppSearchHint": {
+    "description": "Search field hint on Rules Apps tab"
+  },
+  "rulesAppInputLabel": "Файл .exe или путь к директории",
+  "@rulesAppInputLabel": {
+    "description": "Text field label for adding Windows .exe or directory rule"
+  },
+  "rulesAppInputHint": "Например: discord.exe или C:\\Program Files\\App",
+  "@rulesAppInputHint": {
+    "description": "Text field placeholder for Windows .exe or directory rule"
+  },
+  "rulesAppPickExe": "Выбрать .exe",
+  "@rulesAppPickExe": {
+    "description": "Button label to pick a Windows executable"
+  },
+  "rulesAppPickDirectory": "Выбрать папку",
+  "@rulesAppPickDirectory": {
+    "description": "Button label to pick a Windows application directory"
+  },
+  "rulesAppAddButton": "Добавить",
+  "@rulesAppAddButton": {
+    "description": "Add app rule button label"
+  },
+  "rulesAppInvalidPath": "Укажите имя .exe или путь к папке без управляющих символов и ..",
+  "@rulesAppInvalidPath": {
+    "description": "Validation error for malformed app rule path"
+  },
+  "rulesAppAllViaVpnHint": "При политике «Все через VPN» список исключений сохранён, но не применяется.",
+  "@rulesAppAllViaVpnHint": {
+    "description": "Informational hint when app rules exist under ALL_VIA_VPN policy"
+  },
+  "rulesPresetsTitle": "Пресеты",
+  "@rulesPresetsTitle": {
+    "description": "Presets section heading on Rules Apps tab"
+  },
+  "rulesPresetProvider": "Настройки провайдера",
+  "@rulesPresetProvider": {
+    "description": "Provider per-app-proxy-list preset title"
+  },
+  "rulesPresetProviderSubtitle": "Список приложений из подписки (per-app-proxy-list): {count}",
+  "@rulesPresetProviderSubtitle": {
+    "description": "Subtitle showing provider app preset item count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesPresetProviderEmpty": "Провайдер не передал список приложений (per-app-proxy-list)",
+  "@rulesPresetProviderEmpty": {
+    "description": "Subtitle when subscription has no provider app list"
+  },
+  "rulesPresetBanks": "Банки",
+  "@rulesPresetBanks": {
+    "description": "Preset button label for banking apps"
+  },
+  "rulesPresetMessengers": "Мессенджеры",
+  "@rulesPresetMessengers": {
+    "description": "Preset button label for messenger apps"
+  },
+  "rulesPresetRu": "РФ напрямую",
+  "@rulesPresetRu": {
+    "description": "Preset button label for Russian apps"
+  },
+  "rulesAppListTitle": "Правила приложений ({count})",
+  "@rulesAppListTitle": {
+    "description": "Heading for configured app rules list",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppEmptyTitle": "Нет правил для приложений",
+  "@rulesAppEmptyTitle": {
+    "description": "Empty state title when no app rules are configured"
+  },
+  "rulesAppEmptySubtitle": "Добавьте .exe, путь к папке или примените пресет выше",
+  "@rulesAppEmptySubtitle": {
+    "description": "Empty state subtitle when no app rules are configured"
+  },
+  "rulesRemoveTooltip": "Удалить правило",
+  "@rulesRemoveTooltip": {
+    "description": "Tooltip for deleting a routing rule"
+  },
+  "rulesPickDialogTitleExe": "Путь к .exe",
+  "@rulesPickDialogTitleExe": {
+    "description": "Dialog title when entering an .exe path"
+  },
+  "rulesPickDialogTitleDir": "Путь к директории приложения",
+  "@rulesPickDialogTitleDir": {
+    "description": "Dialog title when entering an application directory path"
+  },
+  "rulesRuPresetTitle": "Российские сервисы напрямую",
+  "@rulesRuPresetTitle": {
+    "description": "Toggle title for Russian domains direct preset"
+  },
+  "rulesRuPresetSubtitle": "Домены .ru, .su и .рф направляются в обход VPN",
+  "@rulesRuPresetSubtitle": {
+    "description": "Toggle subtitle for Russian domains direct preset"
+  },
+  "rulesDomainInputLabel": "Домен или CIDR",
+  "@rulesDomainInputLabel": {
+    "description": "Label for domain/CIDR rule text field"
+  },
+  "rulesDomainInputHint": "example.com или 192.168.0.0/16",
+  "@rulesDomainInputHint": {
+    "description": "Hint for domain/CIDR rule text field"
+  },
+  "rulesDomainActionDirect": "Напрямую",
+  "@rulesDomainActionDirect": {
+    "description": "Domain rule action label: direct"
+  },
+  "rulesDomainActionProxy": "Через VPN",
+  "@rulesDomainActionProxy": {
+    "description": "Domain rule action label: proxy/VPN"
+  },
+  "rulesDomainActionBlock": "Блок",
+  "@rulesDomainActionBlock": {
+    "description": "Domain rule action label: block"
+  },
+  "rulesDomainAddButton": "Добавить правило",
+  "@rulesDomainAddButton": {
+    "description": "Button label to add a domain rule"
+  },
+  "rulesDomainPasteClipboard": "Импорт из буфера",
+  "@rulesDomainPasteClipboard": {
+    "description": "Button label to import domain rules from clipboard"
+  },
+  "rulesDomainInvalid": "Введите корректный домен или IPv4/IPv6 CIDR",
+  "@rulesDomainInvalid": {
+    "description": "Validation error for malformed domain or CIDR rule"
+  },
+  "rulesDomainClipboardEmpty": "В буфере обмена не найдено корректных доменов или CIDR",
+  "@rulesDomainClipboardEmpty": {
+    "description": "Notice when clipboard contains no valid domain rules"
+  },
+  "rulesDomainImportedCount": "Импортировано правил: {count}",
+  "@rulesDomainImportedCount": {
+    "description": "Snackbar message after importing domain rules from clipboard",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesDomainListTitle": "Правила сайтов ({count})",
+  "@rulesDomainListTitle": {
+    "description": "Heading for configured domain rules list",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesDomainEmptyTitle": "Нет пользовательских правил сайтов",
+  "@rulesDomainEmptyTitle": {
+    "description": "Empty state title when no domain rules exist"
+  },
+  "rulesDomainEmptySubtitle": "Добавьте домен вручную или импортируйте список из буфера обмена",
+  "@rulesDomainEmptySubtitle": {
+    "description": "Empty state subtitle when no domain rules exist"
+  },
+  "rulesModeTitle": "Режим правил маршрутизации",
+  "@rulesModeTitle": {
+    "description": "Heading for Rules mode selector"
+  },
+  "rulesModeUseProvider": "Использовать правила провайдера",
+  "@rulesModeUseProvider": {
+    "description": "RulesMode option: use provider rules after user rules"
+  },
+  "rulesModeUseProviderSubtitle": "Сначала срабатывают ваши правила (после Правила 0), затем правила режима и подписки",
+  "@rulesModeUseProviderSubtitle": {
+    "description": "Subtitle for USE_PROVIDER rules mode"
+  },
+  "rulesModeOnlyUser": "Только мои правила",
+  "@rulesModeOnlyUser": {
+    "description": "RulesMode option: disable provider rules"
+  },
+  "rulesModeOnlyUserSubtitle": "Отключает правила маршрутизации провайдера из подписки",
+  "@rulesModeOnlyUserSubtitle": {
+    "description": "Subtitle for ONLY_USER rules mode"
+  },
+  "rulesTestRouteTitle": "Почему так?",
+  "@rulesTestRouteTitle": {
+    "description": "Heading for TestRoute inspector"
+  },
+  "rulesTestRouteSubtitle": "Проверьте итоговый маршрут с учётом Правила 0, пользовательских правил и режима",
+  "@rulesTestRouteSubtitle": {
+    "description": "Subtitle explaining TestRoute inspector"
+  },
+  "rulesTestRouteDomainLabel": "Домен",
+  "@rulesTestRouteDomainLabel": {
+    "description": "Domain input label in TestRoute inspector"
+  },
+  "rulesTestRouteIpLabel": "IP-адрес",
+  "@rulesTestRouteIpLabel": {
+    "description": "IP input label in TestRoute inspector"
+  },
+  "rulesTestRouteProcessLabel": "Процесс (.exe)",
+  "@rulesTestRouteProcessLabel": {
+    "description": "Process input label in TestRoute inspector"
+  },
+  "rulesTestRoutePortLabel": "Порт",
+  "@rulesTestRoutePortLabel": {
+    "description": "Port input label in TestRoute inspector"
+  },
+  "rulesTestRouteProtocolLabel": "Протокол",
+  "@rulesTestRouteProtocolLabel": {
+    "description": "Protocol input label in TestRoute inspector"
+  },
+  "rulesTestRouteButton": "Проверить маршрут",
+  "@rulesTestRouteButton": {
+    "description": "Submit button for TestRoute query"
+  },
+  "rulesTestRouteInputRequired": "Укажите домен, IP, процесс, порт или протокол для проверки",
+  "@rulesTestRouteInputRequired": {
+    "description": "Validation message when TestRoute form is empty"
+  },
+  "rulesTestRouteInvalidPort": "Порт должен быть числом от 1 до 65535",
+  "@rulesTestRouteInvalidPort": {
+    "description": "Validation message when TestRoute port is out of range"
+  },
+  "rulesTestRouteViaVpn": "Через VPN",
+  "@rulesTestRouteViaVpn": {
+    "description": "Badge text when TestRoute routes via VPN"
+  },
+  "rulesTestRouteDirect": "Напрямую",
+  "@rulesTestRouteDirect": {
+    "description": "Badge text when TestRoute routes directly"
+  },
+  "rulesTestRouteBlocked": "Заблокировано",
+  "@rulesTestRouteBlocked": {
+    "description": "Badge text when TestRoute blocks traffic"
+  },
+  "rulesTestRouteOutboundLabel": "Outbound: {tag}",
+  "@rulesTestRouteOutboundLabel": {
+    "description": "Matched outbound tag in TestRoute result",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesTestRouteMatchedLabel": "Правило: {rule}",
+  "@rulesTestRouteMatchedLabel": {
+    "description": "Matched rule identifier in TestRoute result",
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesHotAppliedNotice": "Изменения применены без перезапуска",
+  "@rulesHotAppliedNotice": {
+    "description": "Notice when SetSettings hot-applied live configuration"
+  },
+  "settingsSectionGeneral": "Общие",
+  "@settingsSectionGeneral": {
+    "description": "Settings section heading: General"
+  },
+  "settingsAutoconnectBoot": "Автоподключение при запуске Windows",
+  "@settingsAutoconnectBoot": {
+    "description": "Setting toggle for OS boot autoconnect"
+  },
+  "settingsAutoconnectLaunch": "Автоподключение при старте приложения",
+  "@settingsAutoconnectLaunch": {
+    "description": "Setting toggle for app launch autoconnect"
+  },
+  "settingsMinimizeToTray": "Сворачивать в трей при закрытии окна",
+  "@settingsMinimizeToTray": {
+    "description": "Setting toggle for hiding window to system tray"
+  },
+  "settingsGlobalHotkey": "Глобальный хоткей",
+  "@settingsGlobalHotkey": {
+    "description": "Setting label for global shortcut hotkey"
+  },
+  "settingsGlobalHotkeyHint": "Ctrl+Alt+V",
+  "@settingsGlobalHotkeyHint": {
+    "description": "Placeholder for global hotkey input"
+  },
+  "settingsApplyButton": "Применить",
+  "@settingsApplyButton": {
+    "description": "Apply settings button label"
+  },
+  "settingsSectionConnection": "Подключение",
+  "@settingsSectionConnection": {
+    "description": "Settings section heading: Connection"
+  },
+  "settingsWatchdogProfile": "Профиль энергосбережения Watchdog",
+  "@settingsWatchdogProfile": {
+    "description": "Watchdog power profile selector label"
+  },
+  "settingsWatchdogAuto": "Авто",
+  "@settingsWatchdogAuto": {
+    "description": "Watchdog power profile: Auto"
+  },
+  "settingsWatchdogNormal": "Обычный",
+  "@settingsWatchdogNormal": {
+    "description": "Watchdog power profile: Normal"
+  },
+  "settingsWatchdogEco": "Экономный",
+  "@settingsWatchdogEco": {
+    "description": "Watchdog power profile: Eco"
+  },
+  "settingsIpv6Policy": "Политика IPv6",
+  "@settingsIpv6Policy": {
+    "description": "IPv6 policy selector label"
+  },
+  "settingsIpv6Block": "Блокировать",
+  "@settingsIpv6Block": {
+    "description": "IPv6 policy: block"
+  },
+  "settingsIpv6RouteViaTun": "Через туннель",
+  "@settingsIpv6RouteViaTun": {
+    "description": "IPv6 policy: route via TUN"
+  },
+  "settingsIpv6Direct": "Напрямую",
+  "@settingsIpv6Direct": {
+    "description": "IPv6 policy: direct"
+  },
+  "settingsAllowLan": "Разрешить доступ к LAN",
+  "@settingsAllowLan": {
+    "description": "Allow local network access toggle label"
+  },
+  "settingsSectionSubscriptions": "Подписки",
+  "@settingsSectionSubscriptions": {
+    "description": "Settings section heading: Subscriptions"
+  },
+  "settingsUpdateInterval": "Интервал автообновления",
+  "@settingsUpdateInterval": {
+    "description": "Subscription auto-update interval override label"
+  },
+  "settingsUpdateIntervalHours": "Каждые {hours} ч",
+  "@settingsUpdateIntervalHours": {
+    "description": "Interval option in hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHwidLockedNote": "Сброс HWID заблокирован политикой подписки (subscription-always-hwid-enable)",
+  "@settingsHwidLockedNote": {
+    "description": "Explanation shown when always_hwid_enabled locks HWID reset"
+  },
+  "settingsNoSubscriptionHwid": "Добавьте подписку для просмотра и сброса X-HWID",
+  "@settingsNoSubscriptionHwid": {
+    "description": "Placeholder when no subscription is loaded in HWID section"
+  },
+  "settingsSectionUpdates": "Обновления",
+  "@settingsSectionUpdates": {
+    "description": "Settings section heading: Updates"
+  },
+  "settingsCheckAppUpdates": "Проверить обновления приложения",
+  "@settingsCheckAppUpdates": {
+    "description": "Button to check GitHub Releases for app updates"
+  },
+  "settingsAppUpToDate": "Установлена актуальная версия ({version})",
+  "@settingsAppUpToDate": {
+    "description": "Shown when no newer app version is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAppUpdateAvailable": "Доступна новая версия: {version}",
+  "@settingsAppUpdateAvailable": {
+    "description": "Shown when a newer app release is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsZapretPackageTitle": "Пакет Zapret",
+  "@settingsZapretPackageTitle": {
+    "description": "Zapret package status heading in Updates section"
+  },
+  "settingsZapretVersion": "Версия: {version}",
+  "@settingsZapretVersion": {
+    "description": "Zapret installed version label",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsZapretNotInstalled": "Не установлен",
+  "@settingsZapretNotInstalled": {
+    "description": "Shown when Zapret is not yet installed"
+  },
+  "settingsZapretUpdateButton": "Обновить Zapret",
+  "@settingsZapretUpdateButton": {
+    "description": "Button to install or update Zapret package"
+  },
+  "settingsZapretRollbackButton": "Откатить Zapret",
+  "@settingsZapretRollbackButton": {
+    "description": "Button to rollback Zapret package to previous version"
+  },
+  "settingsSectionAdvanced": "Для опытных",
+  "@settingsSectionAdvanced": {
+    "description": "Collapsible Advanced settings section title"
+  },
+  "settingsAdvancedSubtitle": "MTU, bootstrap DNS, закрепление IP узла",
+  "@settingsAdvancedSubtitle": {
+    "description": "Collapsible Advanced settings section subtitle"
+  },
+  "settingsMtuLabel": "MTU туннеля (576–9000)",
+  "@settingsMtuLabel": {
+    "description": "MTU text field label"
+  },
+  "settingsMtuInvalid": "MTU должен быть целым числом от 576 до 9000",
+  "@settingsMtuInvalid": {
+    "description": "Validation error for invalid MTU"
+  },
+  "settingsBootstrapDnsLabel": "Bootstrap DNS",
+  "@settingsBootstrapDnsLabel": {
+    "description": "Bootstrap DNS text field label"
+  },
+  "settingsBootstrapDnsHint": "1.1.1.1 или https://dns.example/dns-query",
+  "@settingsBootstrapDnsHint": {
+    "description": "Bootstrap DNS text field hint"
+  },
+  "settingsBootstrapDnsInvalid": "Укажите IP-адрес или https:// / tls:// URL",
+  "@settingsBootstrapDnsInvalid": {
+    "description": "Validation error for invalid bootstrap DNS"
+  },
+  "settingsPinLastWorkingIp": "Закрепить последний рабочий IP узлов",
+  "@settingsPinLastWorkingIp": {
+    "description": "Toggle label for pinning last working node IP"
+  },
+  "settingsPinLastWorkingIpSubtitle": "Подменяет address на последний рабочий IP при наличии serverName",
+  "@settingsPinLastWorkingIpSubtitle": {
+    "description": "Toggle subtitle for pinning last working node IP"
+  },
+  "settingsSectionPrivacy": "Приватность",
+  "@settingsSectionPrivacy": {
+    "description": "Settings section heading: Privacy"
+  },
+  "settingsStreamerMode": "Streamer Mode",
+  "@settingsStreamerMode": {
+    "description": "Streamer Mode toggle label"
+  },
+  "settingsStreamerModeSubtitle": "Скрывает IP-адрес выхода на Главной, в Серверах и проверке утечек",
+  "@settingsStreamerModeSubtitle": {
+    "description": "Streamer Mode toggle subtitle"
+  },
+  "settingsCrashReports": "Отправка отчётов о сбоях",
+  "@settingsCrashReports": {
+    "description": "Crash reports toggle label"
+  },
+  "settingsCrashReportsSubtitle": "По умолчанию выключена",
+  "@settingsCrashReportsSubtitle": {
+    "description": "Crash reports toggle subtitle"
+  },
+  "settingsLogMaskingTitle": "Маскировка секретов в логах",
+  "@settingsLogMaskingTitle": {
+    "description": "Read-only privacy status row for log secret masking"
+  },
+  "settingsLogMaskingAlwaysOn": "Всегда включена",
+  "@settingsLogMaskingAlwaysOn": {
+    "description": "Value showing log secret masking is always enabled"
+  },
+  "settingsLocationUrlNote": "Определение страны и IP выхода (locationUrl) выполняется через туннель (probe-inbound) без передачи ваших ключей и подписки.",
+  "@settingsLocationUrlNote": {
+    "description": "Privacy explanation for locationUrl verification"
+  },
+  "settingsSectionAbout": "О программе",
+  "@settingsSectionAbout": {
+    "description": "Settings section heading: About"
+  },
+  "settingsAppVersionLabel": "Приложение: {version}",
+  "@settingsAppVersionLabel": {
+    "description": "App version line in About section",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEngineVersionLabel": "Engine: {version}",
+  "@settingsEngineVersionLabel": {
+    "description": "Engine version line in About section",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsXrayVersionLabel": "Xray: {version}",
+  "@settingsXrayVersionLabel": {
+    "description": "Xray version line in About section",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLibxrayVersionLabel": "libXray: {version}",
+  "@settingsLibxrayVersionLabel": {
+    "description": "libXray version line in About section",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsVersionUnknown": "—",
+  "@settingsVersionUnknown": {
+    "description": "Fallback when engine/xray version is not loaded yet"
+  },
+  "settingsLicensesButton": "Лицензии открытого ПО",
+  "@settingsLicensesButton": {
+    "description": "Open-source licenses button label"
   }
 }

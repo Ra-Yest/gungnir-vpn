@@ -723,4 +723,413 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingSkipToHome => 'Пропустить';
+
+  @override
+  String get rulesTabApps => 'Приложения';
+
+  @override
+  String get rulesTabSites => 'Сайты';
+
+  @override
+  String get rulesTabMode => 'Режим';
+
+  @override
+  String get rulesAppPolicyTitle => 'Политика для приложений';
+
+  @override
+  String get rulesAppPolicyAllViaVpn => 'Все через VPN';
+
+  @override
+  String get rulesAppPolicyAllExceptSelected => 'Все, кроме выбранных';
+
+  @override
+  String get rulesAppPolicyOnlySelected => 'Только выбранные';
+
+  @override
+  String get rulesAppSearchHint => 'Поиск по приложениям и пресетам';
+
+  @override
+  String get rulesAppInputLabel => 'Файл .exe или путь к директории';
+
+  @override
+  String get rulesAppInputHint =>
+      'Например: discord.exe или C:\\Program Files\\App';
+
+  @override
+  String get rulesAppPickExe => 'Выбрать .exe';
+
+  @override
+  String get rulesAppPickDirectory => 'Выбрать папку';
+
+  @override
+  String get rulesAppAddButton => 'Добавить';
+
+  @override
+  String get rulesAppInvalidPath =>
+      'Укажите имя .exe или путь к папке без управляющих символов и ..';
+
+  @override
+  String get rulesAppAllViaVpnHint =>
+      'При политике «Все через VPN» список исключений сохранён, но не применяется.';
+
+  @override
+  String get rulesPresetsTitle => 'Пресеты';
+
+  @override
+  String get rulesPresetProvider => 'Настройки провайдера';
+
+  @override
+  String rulesPresetProviderSubtitle(int count) {
+    return 'Список приложений из подписки (per-app-proxy-list): $count';
+  }
+
+  @override
+  String get rulesPresetProviderEmpty =>
+      'Провайдер не передал список приложений (per-app-proxy-list)';
+
+  @override
+  String get rulesPresetBanks => 'Банки';
+
+  @override
+  String get rulesPresetMessengers => 'Мессенджеры';
+
+  @override
+  String get rulesPresetRu => 'РФ напрямую';
+
+  @override
+  String rulesAppListTitle(int count) {
+    return 'Правила приложений ($count)';
+  }
+
+  @override
+  String get rulesAppEmptyTitle => 'Нет правил для приложений';
+
+  @override
+  String get rulesAppEmptySubtitle =>
+      'Добавьте .exe, путь к папке или примените пресет выше';
+
+  @override
+  String get rulesRemoveTooltip => 'Удалить правило';
+
+  @override
+  String get rulesPickDialogTitleExe => 'Путь к .exe';
+
+  @override
+  String get rulesPickDialogTitleDir => 'Путь к директории приложения';
+
+  @override
+  String get rulesRuPresetTitle => 'Российские сервисы напрямую';
+
+  @override
+  String get rulesRuPresetSubtitle =>
+      'Домены .ru, .su и .рф направляются в обход VPN';
+
+  @override
+  String get rulesDomainInputLabel => 'Домен или CIDR';
+
+  @override
+  String get rulesDomainInputHint => 'example.com или 192.168.0.0/16';
+
+  @override
+  String get rulesDomainActionDirect => 'Напрямую';
+
+  @override
+  String get rulesDomainActionProxy => 'Через VPN';
+
+  @override
+  String get rulesDomainActionBlock => 'Блок';
+
+  @override
+  String get rulesDomainAddButton => 'Добавить правило';
+
+  @override
+  String get rulesDomainPasteClipboard => 'Импорт из буфера';
+
+  @override
+  String get rulesDomainInvalid =>
+      'Введите корректный домен или IPv4/IPv6 CIDR';
+
+  @override
+  String get rulesDomainClipboardEmpty =>
+      'В буфере обмена не найдено корректных доменов или CIDR';
+
+  @override
+  String rulesDomainImportedCount(int count) {
+    return 'Импортировано правил: $count';
+  }
+
+  @override
+  String rulesDomainListTitle(int count) {
+    return 'Правила сайтов ($count)';
+  }
+
+  @override
+  String get rulesDomainEmptyTitle => 'Нет пользовательских правил сайтов';
+
+  @override
+  String get rulesDomainEmptySubtitle =>
+      'Добавьте домен вручную или импортируйте список из буфера обмена';
+
+  @override
+  String get rulesModeTitle => 'Режим правил маршрутизации';
+
+  @override
+  String get rulesModeUseProvider => 'Использовать правила провайдера';
+
+  @override
+  String get rulesModeUseProviderSubtitle =>
+      'Сначала срабатывают ваши правила (после Правила 0), затем правила режима и подписки';
+
+  @override
+  String get rulesModeOnlyUser => 'Только мои правила';
+
+  @override
+  String get rulesModeOnlyUserSubtitle =>
+      'Отключает правила маршрутизации провайдера из подписки';
+
+  @override
+  String get rulesTestRouteTitle => 'Почему так?';
+
+  @override
+  String get rulesTestRouteSubtitle =>
+      'Проверьте итоговый маршрут с учётом Правила 0, пользовательских правил и режима';
+
+  @override
+  String get rulesTestRouteDomainLabel => 'Домен';
+
+  @override
+  String get rulesTestRouteIpLabel => 'IP-адрес';
+
+  @override
+  String get rulesTestRouteProcessLabel => 'Процесс (.exe)';
+
+  @override
+  String get rulesTestRoutePortLabel => 'Порт';
+
+  @override
+  String get rulesTestRouteProtocolLabel => 'Протокол';
+
+  @override
+  String get rulesTestRouteButton => 'Проверить маршрут';
+
+  @override
+  String get rulesTestRouteInputRequired =>
+      'Укажите домен, IP, процесс, порт или протокол для проверки';
+
+  @override
+  String get rulesTestRouteInvalidPort =>
+      'Порт должен быть числом от 1 до 65535';
+
+  @override
+  String get rulesTestRouteViaVpn => 'Через VPN';
+
+  @override
+  String get rulesTestRouteDirect => 'Напрямую';
+
+  @override
+  String get rulesTestRouteBlocked => 'Заблокировано';
+
+  @override
+  String rulesTestRouteOutboundLabel(String tag) {
+    return 'Outbound: $tag';
+  }
+
+  @override
+  String rulesTestRouteMatchedLabel(String rule) {
+    return 'Правило: $rule';
+  }
+
+  @override
+  String get rulesHotAppliedNotice => 'Изменения применены без перезапуска';
+
+  @override
+  String get settingsSectionGeneral => 'Общие';
+
+  @override
+  String get settingsAutoconnectBoot => 'Автоподключение при запуске Windows';
+
+  @override
+  String get settingsAutoconnectLaunch =>
+      'Автоподключение при старте приложения';
+
+  @override
+  String get settingsMinimizeToTray => 'Сворачивать в трей при закрытии окна';
+
+  @override
+  String get settingsGlobalHotkey => 'Глобальный хоткей';
+
+  @override
+  String get settingsGlobalHotkeyHint => 'Ctrl+Alt+V';
+
+  @override
+  String get settingsApplyButton => 'Применить';
+
+  @override
+  String get settingsSectionConnection => 'Подключение';
+
+  @override
+  String get settingsWatchdogProfile => 'Профиль энергосбережения Watchdog';
+
+  @override
+  String get settingsWatchdogAuto => 'Авто';
+
+  @override
+  String get settingsWatchdogNormal => 'Обычный';
+
+  @override
+  String get settingsWatchdogEco => 'Экономный';
+
+  @override
+  String get settingsIpv6Policy => 'Политика IPv6';
+
+  @override
+  String get settingsIpv6Block => 'Блокировать';
+
+  @override
+  String get settingsIpv6RouteViaTun => 'Через туннель';
+
+  @override
+  String get settingsIpv6Direct => 'Напрямую';
+
+  @override
+  String get settingsAllowLan => 'Разрешить доступ к LAN';
+
+  @override
+  String get settingsSectionSubscriptions => 'Подписки';
+
+  @override
+  String get settingsUpdateInterval => 'Интервал автообновления';
+
+  @override
+  String settingsUpdateIntervalHours(int hours) {
+    return 'Каждые $hours ч';
+  }
+
+  @override
+  String get settingsHwidLockedNote =>
+      'Сброс HWID заблокирован политикой подписки (subscription-always-hwid-enable)';
+
+  @override
+  String get settingsNoSubscriptionHwid =>
+      'Добавьте подписку для просмотра и сброса X-HWID';
+
+  @override
+  String get settingsSectionUpdates => 'Обновления';
+
+  @override
+  String get settingsCheckAppUpdates => 'Проверить обновления приложения';
+
+  @override
+  String settingsAppUpToDate(String version) {
+    return 'Установлена актуальная версия ($version)';
+  }
+
+  @override
+  String settingsAppUpdateAvailable(String version) {
+    return 'Доступна новая версия: $version';
+  }
+
+  @override
+  String get settingsZapretPackageTitle => 'Пакет Zapret';
+
+  @override
+  String settingsZapretVersion(String version) {
+    return 'Версия: $version';
+  }
+
+  @override
+  String get settingsZapretNotInstalled => 'Не установлен';
+
+  @override
+  String get settingsZapretUpdateButton => 'Обновить Zapret';
+
+  @override
+  String get settingsZapretRollbackButton => 'Откатить Zapret';
+
+  @override
+  String get settingsSectionAdvanced => 'Для опытных';
+
+  @override
+  String get settingsAdvancedSubtitle =>
+      'MTU, bootstrap DNS, закрепление IP узла';
+
+  @override
+  String get settingsMtuLabel => 'MTU туннеля (576–9000)';
+
+  @override
+  String get settingsMtuInvalid =>
+      'MTU должен быть целым числом от 576 до 9000';
+
+  @override
+  String get settingsBootstrapDnsLabel => 'Bootstrap DNS';
+
+  @override
+  String get settingsBootstrapDnsHint =>
+      '1.1.1.1 или https://dns.example/dns-query';
+
+  @override
+  String get settingsBootstrapDnsInvalid =>
+      'Укажите IP-адрес или https:// / tls:// URL';
+
+  @override
+  String get settingsPinLastWorkingIp => 'Закрепить последний рабочий IP узлов';
+
+  @override
+  String get settingsPinLastWorkingIpSubtitle =>
+      'Подменяет address на последний рабочий IP при наличии serverName';
+
+  @override
+  String get settingsSectionPrivacy => 'Приватность';
+
+  @override
+  String get settingsStreamerMode => 'Streamer Mode';
+
+  @override
+  String get settingsStreamerModeSubtitle =>
+      'Скрывает IP-адрес выхода на Главной, в Серверах и проверке утечек';
+
+  @override
+  String get settingsCrashReports => 'Отправка отчётов о сбоях';
+
+  @override
+  String get settingsCrashReportsSubtitle => 'По умолчанию выключена';
+
+  @override
+  String get settingsLogMaskingTitle => 'Маскировка секретов в логах';
+
+  @override
+  String get settingsLogMaskingAlwaysOn => 'Всегда включена';
+
+  @override
+  String get settingsLocationUrlNote =>
+      'Определение страны и IP выхода (locationUrl) выполняется через туннель (probe-inbound) без передачи ваших ключей и подписки.';
+
+  @override
+  String get settingsSectionAbout => 'О программе';
+
+  @override
+  String settingsAppVersionLabel(String version) {
+    return 'Приложение: $version';
+  }
+
+  @override
+  String settingsEngineVersionLabel(String version) {
+    return 'Engine: $version';
+  }
+
+  @override
+  String settingsXrayVersionLabel(String version) {
+    return 'Xray: $version';
+  }
+
+  @override
+  String settingsLibxrayVersionLabel(String version) {
+    return 'libXray: $version';
+  }
+
+  @override
+  String get settingsVersionUnknown => '—';
+
+  @override
+  String get settingsLicensesButton => 'Лицензии открытого ПО';
 }
