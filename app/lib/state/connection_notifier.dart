@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../data/engine_client/engine_client.dart';
+import '../data/reasons/reasons_repository.dart';
+import '../domain/reason_entry.dart';
 import 'providers.dart';
 
 /// Immutable connection, speed telemetry, and announcement view state.
@@ -133,12 +135,39 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
 
+    ref.listen<AsyncValue<ReasonsRepository>>(
+      reasonsCatalogProvider,
+      (AsyncValue<ReasonsRepository>? prev,
+          AsyncValue<ReasonsRepository> next) {
+        next.whenData(_syncInlineNoticeFromRepo);
+      },
+    );
+
     ref.onDispose(() {
       _eventsSub?.cancel();
       _resyncSub?.cancel();
     });
 
     return ConnectionViewState();
+  }
+
+  bool _isInlineNoticeReason(ReasonsRepository repo, pb.ReasonCode code) {
+    if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED || !repo.isLoaded) {
+      return false;
+    }
+    final ReasonEntry entry = repo.resolve(code);
+    return !entry.isFallback && entry.severity == ReasonSeverity.inlineNotice;
+  }
+
+  void _syncInlineNoticeFromRepo(ReasonsRepository repo) {
+    final pb.ReasonCode currentReason = safeReasonCode(state.status.reasonCode);
+    if (_isInlineNoticeReason(repo, currentReason)) {
+      if (state.inlineNoticeReason != currentReason) {
+        state = state.copyWith(inlineNoticeReason: currentReason);
+      }
+    } else if (state.inlineNoticeReason != null) {
+      state = state.copyWith(clearInlineNoticeReason: true);
+    }
   }
 
   void _handleEvent(pb.EngineEvent event) {
@@ -150,14 +179,18 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
             : (state.status.deepCopy()
               ..state = safeConnectionState(sc.currentState)
               ..reasonCode = safeReasonCode(sc.reasonCode));
-        final pb.ReasonCode safeReason = safeReasonCode(sc.reasonCode);
-        final bool isInlineNotice =
-            safeReason == pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
-                safeReason == pb.ReasonCode.REASON_CODE_ROLLBACK_APPLIED;
+        final pb.ReasonCode safeReason =
+            nextStatus.reasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+                ? nextStatus.reasonCode
+                : safeReasonCode(sc.reasonCode);
+        final bool isInlineNotice = _isInlineNoticeReason(
+          ref.read(reasonsRepositoryProvider),
+          safeReason,
+        );
         state = state.copyWith(
           status: nextStatus,
-          inlineNoticeReason:
-              isInlineNotice ? safeReason : state.inlineNoticeReason,
+          inlineNoticeReason: isInlineNotice ? safeReason : null,
+          clearInlineNoticeReason: !isInlineNotice,
           currentSeq: event.seq > Int64.ZERO ? event.seq : state.currentSeq,
           clearErrorMessage: true,
         );
@@ -216,9 +249,17 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         url: snap.subscription.announceUrl,
       );
     }
+    final pb.ReasonCode statusReason = safeReasonCode(nextStatus.reasonCode);
+    final bool isInlineNotice = _isInlineNoticeReason(
+      ref.read(reasonsRepositoryProvider),
+      statusReason,
+    );
     state = state.copyWith(
       status: nextStatus,
       announce: nextAnnounce,
+      inlineNoticeReason:
+          snap.hasStatus() && isInlineNotice ? statusReason : null,
+      clearInlineNoticeReason: snap.hasStatus() && !isInlineNotice,
       currentSeq: snap.currentSeq,
       isLoading: false,
       clearErrorMessage: true,

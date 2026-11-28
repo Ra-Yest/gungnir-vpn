@@ -43,17 +43,38 @@ class ReasonEntry {
       Object.hash(code, title, hint, action, severity, isFallback);
 }
 
-/// Maps a protobuf [pb.ReasonCode] to its canonical `reasons.ru.json` key.
+const Map<pb.ReasonCode, String> _reasonCodeToKeyMap = <pb.ReasonCode, String>{
+  pb.ReasonCode.REASON_CODE_UNSPECIFIED: 'UNSPECIFIED',
+  pb.ReasonCode.REASON_CODE_NET_DOWN: 'NET_DOWN',
+  pb.ReasonCode.REASON_CODE_NODE_STALL_16KB: 'NODE_STALL_16KB',
+  pb.ReasonCode.REASON_CODE_DEAD_PIPE: 'DEAD_PIPE',
+  pb.ReasonCode.REASON_CODE_NODE_TIMEOUT: 'NODE_TIMEOUT',
+  pb.ReasonCode.REASON_CODE_DNS_FAIL: 'DNS_FAIL',
+  pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL: 'SUB_FETCH_FAIL',
+  pb.ReasonCode.REASON_CODE_SUB_EXPIRED: 'SUB_EXPIRED',
+  pb.ReasonCode.REASON_CODE_SUB_QUOTA: 'SUB_QUOTA',
+  pb.ReasonCode.REASON_CODE_SUB_STUB: 'SUB_STUB',
+  pb.ReasonCode.REASON_CODE_HWID_LIMIT: 'HWID_LIMIT',
+  pb.ReasonCode.REASON_CODE_CONFIG_INVALID: 'CONFIG_INVALID',
+  pb.ReasonCode.REASON_CODE_CORE_CRASH: 'CORE_CRASH',
+  pb.ReasonCode.REASON_CODE_TUN_FAIL: 'TUN_FAIL',
+  pb.ReasonCode.REASON_CODE_WINTUN_MISSING: 'WINTUN_MISSING',
+  pb.ReasonCode.REASON_CODE_PERM_VPN_DENIED: 'PERM_VPN_DENIED',
+  pb.ReasonCode.REASON_CODE_REVOKED_BY_SYSTEM: 'REVOKED_BY_SYSTEM',
+  pb.ReasonCode.REASON_CODE_KILLSWITCH_ACTIVE: 'KILLSWITCH_ACTIVE',
+  pb.ReasonCode.REASON_CODE_ROLLBACK_APPLIED: 'ROLLBACK_APPLIED',
+};
+
+final Map<String, pb.ReasonCode> _reasonKeyToCodeMap = <String, pb.ReasonCode>{
+  for (final MapEntry<pb.ReasonCode, String> entry
+      in _reasonCodeToKeyMap.entries)
+    entry.value: entry.key,
+};
+
+/// Maps a protobuf [pb.ReasonCode] to its canonical `reasons.ru.json` key
+/// without relying on `ProtobufEnum.name` (safe under `-Dprotobuf.omit_enum_names=true`).
 String reasonCodeToKey(pb.ReasonCode code) {
-  if (code == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
-    return 'UNSPECIFIED';
-  }
-  const String prefix = 'REASON_CODE_';
-  final String name = code.name;
-  if (name.startsWith(prefix)) {
-    return name.substring(prefix.length);
-  }
-  return name.isEmpty ? 'UNSPECIFIED' : name;
+  return _reasonCodeToKeyMap[code] ?? 'UNSPECIFIED';
 }
 
 /// Maps a `reasons.ru.json` string key back to [pb.ReasonCode], degrading to
@@ -63,13 +84,8 @@ pb.ReasonCode reasonKeyToCode(String key) {
   if (normalized.isEmpty || normalized == 'UNSPECIFIED') {
     return pb.ReasonCode.REASON_CODE_UNSPECIFIED;
   }
-  final String enumName = normalized.startsWith('REASON_CODE_')
-      ? normalized
-      : 'REASON_CODE_$normalized';
-  for (final pb.ReasonCode candidate in pb.ReasonCode.values) {
-    if (candidate.name == enumName) {
-      return candidate;
-    }
-  }
-  return pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+  final String canonical = normalized.startsWith('REASON_CODE_')
+      ? normalized.substring('REASON_CODE_'.length)
+      : normalized;
+  return _reasonKeyToCodeMap[canonical] ?? pb.ReasonCode.REASON_CODE_UNSPECIFIED;
 }

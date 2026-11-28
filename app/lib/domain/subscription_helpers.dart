@@ -1,6 +1,10 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+const int _secondsPerHour = 3600;
+const int _secondsPerDay = 86400;
+const int _renewWindowSeconds = 3 * _secondsPerDay;
+
 /// Evaluates subscription expiry strictly from server timestamps (`serverNowUnix`
 /// vs `expireUnix`) and [pb.SubscriptionInfo.isExpired], ignoring local clock
 /// and NEVER treating `daysRemaining == 0` as expired (`C-SUB-EXPIRY-VAL`).
@@ -43,23 +47,31 @@ bool isSubscriptionQuotaExceeded(pb.SubscriptionInfo sub) {
   return sub.totalBytes > Int64.ZERO && used >= sub.totalBytes;
 }
 
+bool _isWithinRenewWindow(pb.SubscriptionInfo sub) {
+  if (sub.expireUnix <= Int64.ZERO || sub.serverNowUnix <= Int64.ZERO) {
+    return false;
+  }
+  final Int64 remaining = sub.expireUnix - sub.serverNowUnix;
+  return remaining <= Int64(_renewWindowSeconds);
+}
+
 /// Returns whether the Renew CTA should be displayed for [sub].
 bool shouldShowSubscriptionRenew(pb.SubscriptionInfo sub) {
   if (sub.showRenewButton) {
     return true;
   }
-  if (isSubscriptionExpired(sub) || isSubscriptionQuotaExceeded(sub)) {
-    return true;
+  if (sub.expireButtonLink.trim().isEmpty) {
+    return false;
   }
-  if (sub.expireUnix > Int64.ZERO && sub.daysRemaining <= 3) {
-    return true;
-  }
-  return false;
+  return isSubscriptionExpired(sub) ||
+      isSubscriptionQuotaExceeded(sub) ||
+      _isWithinRenewWindow(sub);
 }
 
 /// Clones and normalizes [sub] according to `C-SUB-EXPIRY-VAL`:
 /// - Uses `serverNowUnix` vs `expireUnix` (never local clock).
 /// - Keeps `isExpired = false` when `0 < expireUnix - serverNowUnix < 86400`.
+/// - Computes `hoursRemaining` as remainder hours within the day `(secs % 86400) ~/ 3600`.
 /// - Keeps `isUnlimited = true`, `isQuotaExceeded = false`, `usagePercent = 0`
 ///   when `totalBytes == 0`.
 pb.SubscriptionInfo normalizeSubscriptionInfo(pb.SubscriptionInfo sub) {
@@ -95,16 +107,12 @@ pb.SubscriptionInfo normalizeSubscriptionInfo(pb.SubscriptionInfo sub) {
       copy.isExpired = false;
       copy.remainingSeconds = diff;
       final int secs = diff.toInt();
-      copy.daysRemaining = secs ~/ 86400;
-      copy.hoursRemaining = secs ~/ 3600;
+      copy.daysRemaining = secs ~/ _secondsPerDay;
+      copy.hoursRemaining = (secs % _secondsPerDay) ~/ _secondsPerHour;
     }
   }
 
-  if (copy.isExpired || copy.isQuotaExceeded) {
-    copy.showRenewButton = true;
-  } else if (copy.expireUnix > Int64.ZERO && copy.daysRemaining <= 3) {
-    copy.showRenewButton = true;
-  }
+  copy.showRenewButton = shouldShowSubscriptionRenew(copy);
 
   return copy;
 }

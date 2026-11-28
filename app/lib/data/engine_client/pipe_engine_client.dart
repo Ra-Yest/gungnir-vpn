@@ -43,6 +43,9 @@ class PipeEngineClient implements EngineClient {
 
   int _lastSeq = 0;
   bool _hasSeenSeq = false;
+  bool _awaitingSnapshotSeqReset = false;
+  bool _eventReceivedOnTransport = false;
+  bool _resyncPending = false;
   Future<void>? _resyncInFlight;
   int _gapResyncCount = 0;
 
@@ -83,8 +86,12 @@ class PipeEngineClient implements EngineClient {
       );
     }
 
+    await _incomingSub?.cancel();
+    _incomingSub = null;
     final IpcPipeTransport transport = await _transportFactory(pipeName);
     _transport = transport;
+    _awaitingSnapshotSeqReset = true;
+    _eventReceivedOnTransport = false;
     _incomingSub = transport.incomingFrames.listen(
       _handleIncomingFrame,
       onError: _handleTransportError,
@@ -236,6 +243,7 @@ class PipeEngineClient implements EngineClient {
     final bool hasSeqJump = _hasSeenSeq && seq > (_lastSeq + 1);
 
     if (seq > 0) {
+      _eventReceivedOnTransport = true;
       _hasSeenSeq = true;
       if (seq > _lastSeq) {
         _lastSeq = seq;
@@ -253,24 +261,35 @@ class PipeEngineClient implements EngineClient {
 
   Future<void> _triggerGapResync() {
     if (_resyncInFlight != null) {
+      _resyncPending = true;
       return _resyncInFlight!;
     }
     if (_disposed || !isConnected) {
       return Future<void>.value();
     }
-    _gapResyncCount++;
     final Future<void> task = () async {
       try {
-        final pb.GetSnapshotResponse snap = await getSnapshot(
-          includeServers: true,
-          includeTimeline: true,
-        );
-        if (!_resyncController.isClosed) {
-          _resyncController.add(snap);
-        }
-      } catch (_) {
-        // Transport may have closed while resync was pending.
+        do {
+          _resyncPending = false;
+          if (_disposed || !isConnected) {
+            break;
+          }
+          _gapResyncCount++;
+          try {
+            final pb.GetSnapshotResponse snap = await getSnapshot(
+              includeServers: true,
+              includeTimeline: true,
+            );
+            if (!_resyncController.isClosed) {
+              _resyncController.add(snap);
+            }
+          } catch (_) {
+            // Transport may have closed while resync was pending.
+            break;
+          }
+        } while (_resyncPending && !_disposed && isConnected);
       } finally {
+        _resyncPending = false;
         _resyncInFlight = null;
       }
     }();
@@ -416,9 +435,16 @@ class PipeEngineClient implements EngineClient {
       (pb.EngineResponse r) => r.getSnapshot,
     );
     final int snapSeq = snap.currentSeq.toInt();
-    if (snapSeq > 0) {
+    if (_awaitingSnapshotSeqReset && !_eventReceivedOnTransport) {
+      _awaitingSnapshotSeqReset = false;
       _hasSeenSeq = true;
-      _lastSeq = math.max(_lastSeq, snapSeq);
+      _lastSeq = snapSeq;
+    } else {
+      _awaitingSnapshotSeqReset = false;
+      if (snapSeq > 0) {
+        _hasSeenSeq = true;
+        _lastSeq = math.max(_lastSeq, snapSeq);
+      }
     }
     return snap;
   }
@@ -460,12 +486,13 @@ class PipeEngineClient implements EngineClient {
       (pb.EngineResponse r) => r.subscribeEvents,
     );
     final int curSeq = resp.currentSeq.toInt();
-    if (curSeq > _lastSeq) {
+    _hasSeenSeq = true;
+    if (resp.snapshotRequired || curSeq < _lastSeq) {
+      _lastSeq = curSeq;
+    } else if (curSeq > _lastSeq) {
       _lastSeq = curSeq;
     }
-    if (curSeq > 0) {
-      _hasSeenSeq = true;
-    }
+    _awaitingSnapshotSeqReset = resp.snapshotRequired;
     return resp;
   }
 
