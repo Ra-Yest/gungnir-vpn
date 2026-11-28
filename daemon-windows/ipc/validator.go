@@ -18,8 +18,8 @@ import (
 
 var (
 	strategyIDRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
-	// DefaultAllowedZapretStrategies enumerates canonical Flowseal manifest strategy IDs.
-	// Downstream T-15 can update the active manifest set via Validator.SetAllowedStrategies.
+	// DefaultAllowedZapretStrategies enumerates canonical Flowseal v1.10.4+ manifest strategy IDs.
+	// Runtime manifest updates can refresh the active set via Validator.SetAllowedStrategies.
 	DefaultAllowedZapretStrategies = []string{
 		"general",
 		"general-alt",
@@ -28,6 +28,13 @@ var (
 		"general-alt4",
 		"general-alt5",
 		"general-alt6",
+		"general-alt7",
+		"general-alt8",
+		"general-alt9",
+		"general-alt10",
+		"general-alt11",
+		"general-alt12",
+		"general-alt13",
 		"general-fake-tls-auto",
 		"general-mgts",
 		"general-simple-fake",

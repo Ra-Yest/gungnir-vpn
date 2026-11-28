@@ -1,0 +1,820 @@
+//go:build windows
+
+package zapret
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
+)
+
+const (
+	stateFileName           = "zapret_state.json"
+	backupDirSuffix         = ".prev"
+	defaultWinwsStopTimeout = 4 * time.Second
+)
+
+// StrategyProbeResult captures the outcome of probing a single Zapret strategy.
+type StrategyProbeResult struct {
+	Passed    bool
+	Detail    string
+	LatencyMs int64
+}
+
+// StrategyProber evaluates whether a candidate strategy ID unblocks target traffic.
+type StrategyProber func(ctx context.Context, strategyID string, args []string) (StrategyProbeResult, error)
+
+// ArgsBuilder optionally overrides winws.exe command-line construction (used in tests).
+type ArgsBuilder func(zapretDir, strategyID string, gameFilter enginev1.ZapretGameFilterMode, ipsetMode enginev1.ZapretIpsetMode) ([]string, error)
+
+// Config configures the Windows Zapret Manager.
+type Config struct {
+	DataDir               string
+	ZapretDir             string
+	ExecutablePath        string // optional override for bin/winws.exe (used in tests)
+	Job                   *runner.JobObject
+	Bus                   *rpc.EventBus
+	DirectProber          watchdog.DirectProber
+	HTTPClient            *http.Client
+	ReleaseResolver       ReleaseResolver
+	StrategyProber        StrategyProber
+	ArgsBuilder           ArgsBuilder
+	AllowInsecureTestURLs bool
+	StopOnFirstPass       bool
+	OnManifestUpdate      func(allowedIDs []string)
+	Now                   func() time.Time
+}
+
+type persistedState struct {
+	Installed         bool   `json:"installed"`
+	Version           string `json:"version"`
+	PreviousVersion   string `json:"previous_version"`
+	RollbackAvailable bool   `json:"rollback_available"`
+	ActiveStrategyID  string `json:"active_strategy_id"`
+	GameFilterMode    int32  `json:"game_filter_mode"`
+	IpsetMode         int32  `json:"ipset_mode"`
+	LastError         string `json:"last_error"`
+	InstalledSHA256   string `json:"installed_sha256"`
+}
+
+// Manager coordinates Flowseal Zapret installation/updates/rollback, strategy
+// configuration, C-HYBRID-LISTS exclusion sync, winws.exe process lifecycle
+// bound to the daemon Windows Job Object, and cancellable auto-probing.
+type Manager struct {
+	cfg             Config
+	releaseResolver ReleaseResolver
+
+	opMu     sync.Mutex // serializes InstallOrUpdate and Rollback filesystem rotations
+	mu       sync.Mutex
+	catalog  *StrategyCatalog
+	state    persistedState
+	running  bool
+	stopping bool
+	cmd      *exec.Cmd
+	ownedJob *runner.JobObject
+	waitDone chan struct{}
+	lastPID  int
+	lastArgs []string
+
+	probeMu    sync.Mutex
+	probeWG    sync.WaitGroup
+	opSeq      uint64
+	activeOpID string
+	activeStop context.CancelFunc
+	activeDone chan struct{}
+	closed     bool
+}
+
+var _ orchestrator.ZapretHooks = (*Manager)(nil)
+
+// NewManager initializes a Zapret Manager, loading persisted state and any
+// installed Flowseal manifest from disk.
+func NewManager(cfg Config) (*Manager, error) {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if strings.TrimSpace(cfg.DataDir) == "" {
+		if strings.TrimSpace(cfg.ZapretDir) != "" {
+			cfg.DataDir = filepath.Dir(cfg.ZapretDir)
+		} else {
+			cfg.DataDir = filepath.Join(os.TempDir(), "gungnir-vpn")
+		}
+	}
+	if strings.TrimSpace(cfg.ZapretDir) == "" {
+		cfg.ZapretDir = filepath.Join(cfg.DataDir, "zapret")
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("zapret: create data dir: %w", err)
+	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = &http.Client{Timeout: downloadTimeout}
+	}
+	resolver := cfg.ReleaseResolver
+	if resolver == nil {
+		resolver = NewGitHubReleaseResolver(cfg.HTTPClient, "")
+	}
+
+	m := &Manager{
+		cfg:             cfg,
+		releaseResolver: resolver,
+		catalog:         LoadManifestFromDir(cfg.ZapretDir),
+		state: persistedState{
+			ActiveStrategyID: DefaultStrategyID,
+			GameFilterMode:   int32(enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF),
+			IpsetMode:        int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST),
+		},
+	}
+
+	m.loadState()
+	m.reconcileDiskState()
+	m.notifyManifestUpdate()
+	return m, nil
+}
+
+// ZapretDir returns the managed Flowseal Zapret installation directory.
+func (m *Manager) ZapretDir() string {
+	return m.cfg.ZapretDir
+}
+
+// AllowedStrategyIDs returns the current manifest strategy IDs allowed by zero-trust IPC validation.
+func (m *Manager) AllowedStrategyIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.catalog.IDs()
+}
+
+// SetOnManifestUpdate registers or replaces the callback invoked whenever the
+// Zapret strategy manifest changes (e.g. InstallOrUpdate or Rollback).
+func (m *Manager) SetOnManifestUpdate(fn func(allowedIDs []string)) {
+	m.mu.Lock()
+	m.cfg.OnManifestUpdate = fn
+	ids := m.catalog.IDs()
+	m.mu.Unlock()
+	if fn != nil {
+		fn(ids)
+	}
+}
+
+// LastPID returns the PID of the most recently launched winws.exe process (used in tests).
+func (m *Manager) LastPID() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastPID
+}
+
+// LastArgs returns a copy of the CLI arguments passed to the most recent winws.exe launch.
+func (m *Manager) LastArgs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.lastArgs...)
+}
+
+// IsRunning reports whether winws.exe is currently active.
+func (m *Manager) IsRunning() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.running
+}
+
+// Close cancels any active auto-probe and stops winws.exe cleanly.
+func (m *Manager) Close() error {
+	m.probeMu.Lock()
+	m.closed = true
+	stop := m.activeStop
+	done := m.activeDone
+	m.activeStop = nil
+	m.activeOpID = ""
+	m.activeDone = nil
+	m.probeMu.Unlock()
+
+	if stop != nil {
+		stop()
+	}
+	if done != nil {
+		<-done
+	}
+	m.probeWG.Wait()
+	return m.Stop(context.Background())
+}
+
+// Status implements orchestrator.ZapretHooks.
+func (m *Manager) Status(_ context.Context) *enginev1.ZapretStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.buildStatusLocked()
+}
+
+// StartForMode implements orchestrator.ZapretHooks for VPN, Zapret, and Hybrid modes.
+func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode, patch *patcher.PatchResult) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	switch mode {
+	case enginev1.ConnectionMode_CONNECTION_MODE_VPN:
+		return m.Stop(ctx)
+	case enginev1.ConnectionMode_CONNECTION_MODE_HYBRID:
+		var rawCfg []byte
+		var gwCIDR string
+		if patch != nil {
+			rawCfg = patch.ConfigJSON
+			gwCIDR = ExtractTunGatewayCIDR(patch.Config)
+		}
+		if _, _, err := WriteHybridExclusions(m.cfg.ZapretDir, rawCfg, gwCIDR); err != nil {
+			m.recordLastError(err.Error())
+			return err
+		}
+		if m.IsRunning() {
+			if err := m.Stop(ctx); err != nil {
+				m.recordLastError(err.Error())
+				return err
+			}
+		}
+		return m.startWinws(ctx)
+	case enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET:
+		return m.startWinws(ctx)
+	default:
+		return nil
+	}
+}
+
+// Stop implements orchestrator.ZapretHooks and idempotently terminates winws.exe.
+func (m *Manager) Stop(ctx context.Context) error {
+	m.mu.Lock()
+	if !m.running || m.cmd == nil {
+		m.mu.Unlock()
+		return nil
+	}
+	m.stopping = true
+	cmd := m.cmd
+	ownedJob := m.ownedJob
+	waitDone := m.waitDone
+	m.mu.Unlock()
+
+	if ownedJob != nil {
+		_ = ownedJob.Close()
+	} else if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timer := time.NewTimer(defaultWinwsStopTimeout)
+	defer timer.Stop()
+
+	select {
+	case <-waitDone:
+		return nil
+	case <-ctx.Done():
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		<-waitDone
+		return ctx.Err()
+	case <-timer.C:
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		<-waitDone
+		return nil
+	}
+}
+
+// SetConfig updates the active strategy ID (strictly validated against the manifest),
+// GameFilter mode, and ipset mode, persisting them and restarting winws.exe if active.
+func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRequest) (*enginev1.ZapretStatus, error) {
+	if req == nil {
+		return nil, errors.New("zapret: set_zapret_config request is required")
+	}
+
+	m.mu.Lock()
+	stratID := strings.TrimSpace(req.GetStrategyId())
+	if !isSafeStrategyID(stratID) {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, req.GetStrategyId())
+	}
+	if _, ok := m.catalog.Lookup(stratID); !ok {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, stratID)
+	}
+
+	m.state.ActiveStrategyID = stratID
+	if gf := req.GetGameFilterMode(); gf != enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED {
+		if _, ok := enginev1.ZapretGameFilterMode_name[int32(gf)]; ok {
+			m.state.GameFilterMode = int32(gf)
+		}
+	}
+	if im := req.GetIpsetMode(); im != enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED {
+		if _, ok := enginev1.ZapretIpsetMode_name[int32(im)]; ok {
+			m.state.IpsetMode = int32(im)
+		}
+	}
+	m.state.LastError = ""
+	_ = m.saveStateLocked()
+	wasRunning := m.running
+	status := m.buildStatusLocked()
+	m.mu.Unlock()
+
+	if wasRunning {
+		_ = m.Stop(ctx)
+		if err := m.startWinws(ctx); err != nil {
+			m.recordLastError(err.Error())
+			return nil, err
+		}
+		return m.Status(ctx), nil
+	}
+	return status, nil
+}
+
+// InstallOrUpdate downloads Flowseal/zapret-discord-youtube v1.10.4+ with explicit consent,
+// verifies SHA-256, strips Zone.Identifier, preserves lists/*-user.txt, and keeps an atomic
+// backup for rollback.
+func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*enginev1.ZapretStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !opts.ConsentGranted {
+		return nil, ErrConsentRequired
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	asset, err := m.releaseResolver(ctx)
+	if err != nil {
+		m.recordLastError(err.Error())
+		return nil, err
+	}
+
+	m.mu.Lock()
+	alreadyInstalled := m.state.Installed
+	currentVersion := m.state.Version
+	currentSHA := m.state.InstalledSHA256
+	m.mu.Unlock()
+
+	if !opts.Force && alreadyInstalled && currentVersion == asset.Version &&
+		currentSHA != "" && strings.EqualFold(currentSHA, parseSHA256String(asset.SHA256)) {
+		if _, statErr := os.Stat(m.winwsExecutablePath()); statErr == nil {
+			return m.Status(ctx), nil
+		}
+	}
+
+	tempRoot, err := os.MkdirTemp(m.cfg.DataDir, "zapret-stage-*")
+	if err != nil {
+		return nil, fmt.Errorf("zapret: create staging root: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tempRoot) }()
+
+	archivePath, verifiedHex, err := downloadAndVerifyArchive(
+		ctx,
+		m.cfg.HTTPClient,
+		asset,
+		filepath.Join(tempRoot, "dl"),
+		m.cfg.AllowInsecureTestURLs,
+	)
+	if err != nil {
+		m.recordLastError(err.Error())
+		return nil, err
+	}
+
+	stagingDir := filepath.Join(tempRoot, "pkg")
+	if err := extractZapretArchive(archivePath, stagingDir); err != nil {
+		m.recordLastError(err.Error())
+		return nil, err
+	}
+
+	// Preserve existing lists/*-user.txt files before swapping directories.
+	if err := preserveUserLists(m.cfg.ZapretDir, stagingDir); err != nil {
+		m.recordLastError(err.Error())
+		return nil, err
+	}
+
+	wasRunning := m.IsRunning()
+	if wasRunning {
+		if err := m.Stop(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	backupDir := m.backupDirPath()
+	prevBackupTmp := filepath.Join(tempRoot, "old-backup")
+	hasCurrent := pathExists(m.cfg.ZapretDir)
+	hadBackup := pathExists(backupDir)
+
+	if hadBackup {
+		if err := os.Rename(backupDir, prevBackupTmp); err != nil {
+			m.recordLastError(err.Error())
+			return nil, fmt.Errorf("zapret: rotate old backup: %w", err)
+		}
+	}
+	if hasCurrent {
+		if err := os.Rename(m.cfg.ZapretDir, backupDir); err != nil {
+			if hadBackup {
+				_ = os.Rename(prevBackupTmp, backupDir)
+			}
+			m.recordLastError(err.Error())
+			return nil, fmt.Errorf("zapret: move current install to backup: %w", err)
+		}
+	}
+	if err := os.Rename(stagingDir, m.cfg.ZapretDir); err != nil {
+		if hasCurrent {
+			_ = os.Rename(backupDir, m.cfg.ZapretDir)
+		}
+		if hadBackup {
+			_ = os.Rename(prevBackupTmp, backupDir)
+		}
+		m.recordLastError(err.Error())
+		return nil, fmt.Errorf("zapret: activate staged install: %w", err)
+	}
+
+	newCatalog := LoadManifestFromDir(m.cfg.ZapretDir)
+
+	m.mu.Lock()
+	if hasCurrent {
+		m.state.PreviousVersion = currentVersion
+		m.state.RollbackAvailable = pathExists(backupDir)
+	} else {
+		m.state.PreviousVersion = ""
+		m.state.RollbackAvailable = false
+	}
+	m.state.Installed = true
+	m.state.Version = asset.Version
+	m.state.InstalledSHA256 = verifiedHex
+	m.state.LastError = ""
+	m.catalog = newCatalog
+	if _, ok := m.catalog.Lookup(m.state.ActiveStrategyID); !ok {
+		m.state.ActiveStrategyID = DefaultStrategyID
+	}
+	_ = m.saveStateLocked()
+	allowedIDs := m.catalog.IDs()
+	status := m.buildStatusLocked()
+	onUpdate := m.cfg.OnManifestUpdate
+	m.mu.Unlock()
+
+	if onUpdate != nil {
+		onUpdate(allowedIDs)
+	}
+	if wasRunning {
+		if err := m.startWinws(ctx); err == nil {
+			status = m.Status(ctx)
+		}
+	}
+	return status, nil
+}
+
+// Rollback atomically restores the previous Zapret installation backup while
+// preserving all current lists/*-user.txt files.
+func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	backupDir := m.backupDirPath()
+	m.mu.Lock()
+	canRollback := m.state.RollbackAvailable && m.state.PreviousVersion != "" && pathExists(backupDir)
+	prevVersion := m.state.PreviousVersion
+	m.mu.Unlock()
+
+	if !canRollback {
+		return nil, ErrNoBackupAvailable
+	}
+
+	wasRunning := m.IsRunning()
+	if wasRunning {
+		if err := m.Stop(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	// Preserve any user list edits made under the current version before restoring backup.
+	if err := preserveUserLists(m.cfg.ZapretDir, backupDir); err != nil {
+		m.recordLastError(err.Error())
+		return nil, err
+	}
+
+	failedTmp := m.cfg.ZapretDir + ".rollback-tmp"
+	_ = os.RemoveAll(failedTmp)
+
+	hasCurrent := pathExists(m.cfg.ZapretDir)
+	if hasCurrent {
+		if err := os.Rename(m.cfg.ZapretDir, failedTmp); err != nil {
+			m.recordLastError(err.Error())
+			return nil, fmt.Errorf("zapret: move current version aside for rollback: %w", err)
+		}
+	}
+	if err := os.Rename(backupDir, m.cfg.ZapretDir); err != nil {
+		if hasCurrent {
+			_ = os.Rename(failedTmp, m.cfg.ZapretDir)
+		}
+		m.recordLastError(err.Error())
+		return nil, fmt.Errorf("zapret: restore backup directory: %w", err)
+	}
+	_ = os.RemoveAll(failedTmp)
+
+	restoredCatalog := LoadManifestFromDir(m.cfg.ZapretDir)
+
+	m.mu.Lock()
+	m.state.Installed = true
+	m.state.Version = prevVersion
+	m.state.PreviousVersion = ""
+	m.state.RollbackAvailable = false
+	m.state.InstalledSHA256 = ""
+	m.state.LastError = ""
+	m.catalog = restoredCatalog
+	if _, ok := m.catalog.Lookup(m.state.ActiveStrategyID); !ok {
+		m.state.ActiveStrategyID = DefaultStrategyID
+	}
+	_ = m.saveStateLocked()
+	allowedIDs := m.catalog.IDs()
+	status := m.buildStatusLocked()
+	onUpdate := m.cfg.OnManifestUpdate
+	m.mu.Unlock()
+
+	if onUpdate != nil {
+		onUpdate(allowedIDs)
+	}
+	if wasRunning {
+		if err := m.startWinws(ctx); err == nil {
+			status = m.Status(ctx)
+		}
+	}
+	return status, nil
+}
+
+// ReadUserList returns the lines and raw text of lists/list-general-user.txt.
+func (m *Manager) ReadUserList(_ context.Context) (*enginev1.ReadZapretUserListResponse, error) {
+	lines, raw, err := ReadUserList(m.cfg.ZapretDir)
+	if err != nil {
+		return nil, err
+	}
+	return &enginev1.ReadZapretUserListResponse{
+		Lines:   lines,
+		RawText: raw,
+	}, nil
+}
+
+// WriteUserList validates and atomically writes lists/list-general-user.txt.
+func (m *Manager) WriteUserList(_ context.Context, lines []string) (*enginev1.WriteZapretUserListResponse, error) {
+	count, err := WriteUserList(m.cfg.ZapretDir, lines)
+	if err != nil {
+		return nil, err
+	}
+	return &enginev1.WriteZapretUserListResponse{
+		LineCount: count,
+	}, nil
+}
+
+func (m *Manager) startWinws(ctx context.Context) error {
+	exePath := m.winwsExecutablePath()
+	if _, err := os.Stat(exePath); err != nil {
+		return fmt.Errorf("zapret: winws executable missing at %s: %w", exePath, err)
+	}
+
+	m.mu.Lock()
+	if m.running {
+		m.mu.Unlock()
+		return nil
+	}
+	strategyID := m.state.ActiveStrategyID
+	gameFilter := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
+	ipsetMode := enginev1.ZapretIpsetMode(m.state.IpsetMode)
+	catalog := m.catalog
+	m.mu.Unlock()
+
+	argsBuilder := m.cfg.ArgsBuilder
+	if argsBuilder == nil {
+		argsBuilder = func(dir, strat string, gf enginev1.ZapretGameFilterMode, im enginev1.ZapretIpsetMode) ([]string, error) {
+			return BuildWinwsArgs(catalog, dir, strat, gf, im)
+		}
+	}
+	args, err := argsBuilder(m.cfg.ZapretDir, strategyID, gameFilter, ipsetMode)
+	if err != nil {
+		return err
+	}
+
+	cmd, ownedJob, err := m.launchBoundProcess(ctx, exePath, args)
+	if err != nil {
+		m.recordLastError(err.Error())
+		return err
+	}
+
+	waitDone := make(chan struct{})
+	m.mu.Lock()
+	if m.running {
+		m.mu.Unlock()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if ownedJob != nil {
+			_ = ownedJob.Close()
+		}
+		return nil
+	}
+	m.running = true
+	m.stopping = false
+	m.cmd = cmd
+	m.ownedJob = ownedJob
+	m.waitDone = waitDone
+	m.lastPID = cmd.Process.Pid
+	m.lastArgs = append([]string(nil), args...)
+	m.state.LastError = ""
+	m.mu.Unlock()
+
+	go m.watchProcess(cmd, ownedJob, waitDone)
+	return nil
+}
+
+func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args []string) (*exec.Cmd, *runner.JobObject, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return nil, nil, ctx.Err()
+	}
+	job := m.cfg.Job
+	var ownedJob *runner.JobObject
+	if job == nil {
+		var jErr error
+		ownedJob, jErr = runner.NewJobObject()
+		if jErr != nil {
+			return nil, nil, jErr
+		}
+		job = ownedJob
+	}
+
+	cmd := exec.Command(exePath, args...)
+	cmd.Dir = filepath.Dir(exePath)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+
+	if err := cmd.Start(); err != nil {
+		if ownedJob != nil {
+			_ = ownedJob.Close()
+		}
+		return nil, nil, fmt.Errorf("zapret: start %s: %w", exePath, err)
+	}
+
+	if err := job.AssignCommand(cmd); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if ownedJob != nil {
+			_ = ownedJob.Close()
+		}
+		return nil, nil, fmt.Errorf("zapret: assign winws pid %d to job object: %w", cmd.Process.Pid, err)
+	}
+	return cmd, ownedJob, nil
+}
+
+func (m *Manager) watchProcess(cmd *exec.Cmd, ownedJob *runner.JobObject, waitDone chan struct{}) {
+	defer close(waitDone)
+	waitErr := cmd.Wait()
+
+	m.mu.Lock()
+	intentional := m.stopping
+	if m.cmd == cmd {
+		m.running = false
+		m.cmd = nil
+		m.ownedJob = nil
+		if !intentional && waitErr != nil {
+			m.state.LastError = fmt.Sprintf("winws exited unexpectedly: %v", waitErr)
+		}
+	}
+	m.mu.Unlock()
+
+	if ownedJob != nil {
+		_ = ownedJob.Close()
+	}
+}
+
+func (m *Manager) winwsExecutablePath() string {
+	if strings.TrimSpace(m.cfg.ExecutablePath) != "" {
+		return m.cfg.ExecutablePath
+	}
+	return filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(WinwsRelPath))
+}
+
+func (m *Manager) backupDirPath() string {
+	return m.cfg.ZapretDir + backupDirSuffix
+}
+
+func (m *Manager) stateFilePath() string {
+	return filepath.Join(m.cfg.DataDir, stateFileName)
+}
+
+func (m *Manager) loadState() {
+	data, err := os.ReadFile(m.stateFilePath())
+	if err != nil {
+		return
+	}
+	var st persistedState
+	if err := json.Unmarshal(data, &st); err != nil {
+		return
+	}
+	if _, ok := m.catalog.Lookup(st.ActiveStrategyID); ok {
+		m.state.ActiveStrategyID = st.ActiveStrategyID
+	}
+	m.state.Installed = st.Installed
+	m.state.Version = st.Version
+	m.state.PreviousVersion = st.PreviousVersion
+	m.state.RollbackAvailable = st.RollbackAvailable
+	m.state.GameFilterMode = st.GameFilterMode
+	m.state.IpsetMode = st.IpsetMode
+	m.state.LastError = st.LastError
+	m.state.InstalledSHA256 = st.InstalledSHA256
+}
+
+func (m *Manager) reconcileDiskState() {
+	_ = os.RemoveAll(m.cfg.ZapretDir + ".rollback-tmp")
+	_, winwsErr := os.Stat(m.winwsExecutablePath())
+	m.state.Installed = winwsErr == nil
+	if !m.state.Installed {
+		m.state.Version = ""
+	} else if m.state.Version == "" {
+		m.state.Version = DefaultVersion
+	}
+	if m.state.RollbackAvailable && (!pathExists(m.backupDirPath()) || m.state.PreviousVersion == "") {
+		m.state.RollbackAvailable = false
+		m.state.PreviousVersion = ""
+	}
+	if m.state.GameFilterMode == 0 {
+		m.state.GameFilterMode = int32(enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF)
+	}
+	if m.state.IpsetMode == 0 {
+		m.state.IpsetMode = int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST)
+	}
+}
+
+func (m *Manager) saveStateLocked() error {
+	b, err := json.MarshalIndent(m.state, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWriteBytes(m.stateFilePath(), append(b, '\n'), 0o600)
+}
+
+func (m *Manager) recordLastError(msg string) {
+	m.mu.Lock()
+	m.state.LastError = msg
+	_ = m.saveStateLocked()
+	m.mu.Unlock()
+}
+
+func (m *Manager) notifyManifestUpdate() {
+	m.mu.Lock()
+	onUpdate := m.cfg.OnManifestUpdate
+	ids := m.catalog.IDs()
+	m.mu.Unlock()
+	if onUpdate != nil {
+		onUpdate(ids)
+	}
+}
+
+func (m *Manager) buildStatusLocked() *enginev1.ZapretStatus {
+	return &enginev1.ZapretStatus{
+		Installed:         m.state.Installed,
+		Version:           m.state.Version,
+		PreviousVersion:   m.state.PreviousVersion,
+		RollbackAvailable: m.state.RollbackAvailable,
+		Running:           m.running,
+		ActiveStrategyId:  m.state.ActiveStrategyID,
+		Strategies:        m.catalog.ProtoStrategies(),
+		GameFilterMode:    enginev1.ZapretGameFilterMode(m.state.GameFilterMode),
+		IpsetMode:         enginev1.ZapretIpsetMode(m.state.IpsetMode),
+		LastError:         m.state.LastError,
+	}
+}
+
+func pathExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}

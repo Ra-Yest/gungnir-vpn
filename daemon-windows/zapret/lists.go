@@ -1,0 +1,294 @@
+//go:build windows
+
+package zapret
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+
+	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
+)
+
+var (
+	// ErrBaseListReadOnly is returned if an operation attempts to modify a read-only
+	// Flowseal base list file (C-HYBRID-LISTS [HYB-1]).
+	ErrBaseListReadOnly = errors.New("zapret: base Flowseal list files are read-only")
+	// ErrInvalidUserListLine is returned when a user list entry violates zero-trust validation.
+	ErrInvalidUserListLine = errors.New("zapret: invalid user list entry")
+)
+
+var writableUserListRelPaths = []string{
+	patcher.FlowsealListGeneralUserRelPath,
+	patcher.FlowsealListExcludeUserRelPath,
+	patcher.FlowsealIPSetExcludeUserRelPath,
+}
+
+// ReadUserList reads lists/list-general-user.txt from zapretDir without modifying
+// any base Flowseal files. Missing files return an empty slice cleanly.
+func ReadUserList(zapretDir string) ([]string, string, error) {
+	if strings.TrimSpace(zapretDir) == "" {
+		return nil, "", errors.New("zapret: zapret directory is empty")
+	}
+	target, err := resolveWritableListPath(zapretDir, patcher.FlowsealListGeneralUserRelPath)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return []string{}, "", nil
+		}
+		return nil, "", fmt.Errorf("zapret: read user list: %w", err)
+	}
+	raw := strings.ReplaceAll(string(data), "\r\n", "\n")
+	raw = strings.TrimSuffix(raw, "\n")
+	if raw == "" {
+		return []string{}, "", nil
+	}
+	lines := strings.Split(raw, "\n")
+	return lines, raw, nil
+}
+
+// WriteUserList validates lines against zero-trust rules and writes them
+// atomically to lists/list-general-user.txt.
+func WriteUserList(zapretDir string, lines []string) (uint32, error) {
+	if strings.TrimSpace(zapretDir) == "" {
+		return 0, errors.New("zapret: zapret directory is empty")
+	}
+	cleaned, err := ValidateAndSanitizeUserListLines(lines)
+	if err != nil {
+		return 0, err
+	}
+	if err := writeWritableListAtomically(zapretDir, patcher.FlowsealListGeneralUserRelPath, cleaned); err != nil {
+		return 0, err
+	}
+	return uint32(len(cleaned)), nil
+}
+
+// ValidateAndSanitizeUserListLines enforces zero-trust validation matching ipc.Validator
+// while preserving comments, domains, and valid IPv4/IPv6 CIDR entries.
+func ValidateAndSanitizeUserListLines(lines []string) ([]string, error) {
+	cleaned := make([]string, 0, len(lines))
+	for i, line := range lines {
+		if hasControlRunes(line) {
+			return nil, fmt.Errorf("%w: line %d contains control characters", ErrInvalidUserListLine, i+1)
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "#") {
+			cleaned = append(cleaned, trimmed)
+			continue
+		}
+		if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "--") ||
+			strings.Contains(trimmed, " -") || strings.Contains(trimmed, "\t-") ||
+			strings.ContainsAny(trimmed, "|&;<>`$\"'") {
+			return nil, fmt.Errorf("%w: line %d contains forbidden CLI flags or shell characters", ErrInvalidUserListLine, i+1)
+		}
+		if strings.Contains(trimmed, "..") || strings.ContainsRune(trimmed, '\\') {
+			return nil, fmt.Errorf("%w: line %d contains path traversal", ErrInvalidUserListLine, i+1)
+		}
+		if strings.ContainsAny(trimmed, " \t") {
+			return nil, fmt.Errorf("%w: line %d contains whitespace", ErrInvalidUserListLine, i+1)
+		}
+		if strings.ContainsRune(trimmed, '/') {
+			pfx, err := netip.ParsePrefix(trimmed)
+			if err != nil {
+				return nil, fmt.Errorf("%w: line %d slash only allowed in valid CIDR: %v", ErrInvalidUserListLine, i+1, err)
+			}
+			cleaned = append(cleaned, pfx.Masked().String())
+			continue
+		}
+		if norm, ok := patcher.NormalizeFlowsealDomainLine(trimmed); ok {
+			cleaned = append(cleaned, norm)
+			continue
+		}
+		if addr, err := netip.ParseAddr(trimmed); err == nil {
+			cleaned = append(cleaned, addr.Unmap().String())
+			continue
+		}
+		return nil, fmt.Errorf("%w: line %d is not a valid domain, IP, or CIDR", ErrInvalidUserListLine, i+1)
+	}
+	return cleaned, nil
+}
+
+// WriteHybridExclusions extracts active proxy node IPs/CIDRs, TUN gateway subnet,
+// and server SNIs/hostnames via patcher.ExtractHybridExclusions (C-HYBRID-LISTS [HYB-2])
+// and writes strictly to lists/ipset-exclude-user.txt and lists/list-exclude-user.txt
+// without modifying any base Flowseal files ([HYB-1]).
+func WriteHybridExclusions(zapretDir string, rawConfig []byte, tunGatewayCIDR string) (ipExclusions []string, domainExclusions []string, err error) {
+	if strings.TrimSpace(zapretDir) == "" {
+		return nil, nil, errors.New("zapret: zapret directory is empty")
+	}
+	if strings.TrimSpace(tunGatewayCIDR) == "" {
+		tunGatewayCIDR = patcher.DefaultTunGateway
+	}
+
+	if len(rawConfig) > 0 {
+		ipExclusions, domainExclusions, err = patcher.ExtractHybridExclusions(rawConfig, tunGatewayCIDR)
+		if err != nil {
+			return nil, nil, fmt.Errorf("zapret: extract hybrid exclusions: %w", err)
+		}
+	} else {
+		ipExclusions = patcher.FilterFlowsealIPSetLines([]string{tunGatewayCIDR})
+		domainExclusions = nil
+	}
+
+	if err := writeWritableListAtomically(zapretDir, patcher.FlowsealIPSetExcludeUserRelPath, ipExclusions); err != nil {
+		return nil, nil, err
+	}
+	if err := writeWritableListAtomically(zapretDir, patcher.FlowsealListExcludeUserRelPath, domainExclusions); err != nil {
+		return nil, nil, err
+	}
+	return ipExclusions, domainExclusions, nil
+}
+
+// ExtractTunGatewayCIDR reads tun.settings.gateway from a patched Xray config map,
+// falling back to patcher.DefaultTunGateway when unavailable.
+func ExtractTunGatewayCIDR(cfg map[string]any) string {
+	if cfg == nil {
+		return patcher.DefaultTunGateway
+	}
+	inbounds, _ := cfg["inbounds"].([]any)
+	for _, item := range inbounds {
+		inb, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		tag, _ := inb["tag"].(string)
+		proto, _ := inb["protocol"].(string)
+		if strings.EqualFold(tag, patcher.DefaultTunTag) || strings.EqualFold(proto, "tun") {
+			if settings, ok := inb["settings"].(map[string]any); ok {
+				if gw, ok := settings["gateway"].(string); ok && strings.TrimSpace(gw) != "" {
+					return strings.TrimSpace(gw)
+				}
+			}
+		}
+	}
+	return patcher.DefaultTunGateway
+}
+
+// preserveUserLists copies all existing lists/*-user.txt files from srcRoot to dstRoot.
+func preserveUserLists(srcRoot, dstRoot string) error {
+	if strings.TrimSpace(srcRoot) == "" || strings.TrimSpace(dstRoot) == "" {
+		return nil
+	}
+	srcListsDir := filepath.Join(srcRoot, "lists")
+	entries, err := os.ReadDir(srcListsDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("zapret: read existing lists dir: %w", err)
+	}
+
+	seen := make(map[string]struct{}, len(writableUserListRelPaths))
+	for _, rel := range writableUserListRelPaths {
+		name := filepath.Base(filepath.FromSlash(rel))
+		seen[strings.ToLower(name)] = struct{}{}
+	}
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		name := ent.Name()
+		lower := strings.ToLower(name)
+		if strings.HasSuffix(lower, "-user.txt") {
+			seen[lower] = struct{}{}
+		}
+	}
+
+	dstListsDir := filepath.Join(dstRoot, "lists")
+	if err := os.MkdirAll(dstListsDir, 0o755); err != nil {
+		return fmt.Errorf("zapret: create staging lists dir: %w", err)
+	}
+
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		lower := strings.ToLower(ent.Name())
+		if _, keep := seen[lower]; !keep {
+			continue
+		}
+		srcFile := filepath.Join(srcListsDir, ent.Name())
+		data, err := os.ReadFile(srcFile)
+		if err != nil {
+			return fmt.Errorf("zapret: read user list %s: %w", ent.Name(), err)
+		}
+		dstFile := filepath.Join(dstListsDir, ent.Name())
+		if err := atomicWriteBytes(dstFile, data, 0o644); err != nil {
+			return fmt.Errorf("zapret: preserve user list %s: %w", ent.Name(), err)
+		}
+	}
+	return nil
+}
+
+func resolveWritableListPath(zapretDir, relPath string) (string, error) {
+	if patcher.IsBaseFlowsealList(relPath) || !patcher.IsWritableFlowsealList(relPath) {
+		return "", fmt.Errorf("%w: %s", ErrBaseListReadOnly, relPath)
+	}
+	norm := patcher.NormalizeFlowsealRelPath(relPath)
+	return filepath.Join(zapretDir, filepath.FromSlash(norm)), nil
+}
+
+func writeWritableListAtomically(zapretDir, relPath string, lines []string) error {
+	target, err := resolveWritableListPath(zapretDir, relPath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return fmt.Errorf("zapret: create lists dir: %w", err)
+	}
+	var content string
+	if len(lines) > 0 {
+		content = strings.Join(lines, "\n") + "\n"
+	}
+	return atomicWriteBytes(target, []byte(content), 0o644)
+}
+
+func atomicWriteBytes(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func hasControlRunes(s string) bool {
+	for _, r := range s {
+		if r == 0 || unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}

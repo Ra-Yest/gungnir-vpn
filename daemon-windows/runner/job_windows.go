@@ -5,6 +5,7 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"sync"
 	"unsafe"
 
@@ -62,6 +63,15 @@ func (j *JobObject) AssignPID(pid int) error {
 	defer func() { _ = windows.CloseHandle(procHandle) }()
 
 	return j.AssignProcessHandle(procHandle)
+}
+
+// AssignCommand assigns a started *exec.Cmd child process (e.g. xray.exe or winws.exe)
+// to this Job Object so it is terminated when the Job Object handle closes.
+func (j *JobObject) AssignCommand(cmd *exec.Cmd) error {
+	if cmd == nil || cmd.Process == nil {
+		return errors.New("runner: command process is not started")
+	}
+	return j.AssignPID(cmd.Process.Pid)
 }
 
 // AssignProcessHandle assigns an open process handle (e.g. xray.exe or winws.exe)

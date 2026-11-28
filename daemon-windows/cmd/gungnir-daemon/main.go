@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/recovery"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/service"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/zapret"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/netwatch"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
@@ -36,19 +38,26 @@ const daemonVersion = "1.0.0"
 
 // DaemonConfig holds runtime configuration for the Gungnir Windows privileged daemon.
 type DaemonConfig struct {
-	PipeName           string
-	DataDir            string
-	ExportDir          string
-	XrayBinPath        string
-	ForceConsole       bool
-	DiscordAppDataDirs []string
-	RecoveryRunner     recovery.CommandRunner
-	InterfaceExists    recovery.InterfaceChecker
-	DiagProbes         diag.StepProbes
+	PipeName                    string
+	DataDir                     string
+	ExportDir                   string
+	XrayBinPath                 string
+	ZapretDir                   string
+	ZapretExecutable            string
+	ZapretHTTPClient            *http.Client
+	ZapretReleaseResolver       zapret.ReleaseResolver
+	ZapretStrategyProber        zapret.StrategyProber
+	ZapretArgsBuilder           zapret.ArgsBuilder
+	ZapretAllowInsecureTestURLs bool
+	ForceConsole                bool
+	DiscordAppDataDirs          []string
+	RecoveryRunner              recovery.CommandRunner
+	InterfaceExists             recovery.InterfaceChecker
+	DiagProbes                  diag.StepProbes
 }
 
 // Daemon owns the wired engine subsystems, Windows Job Object, ProcRunner,
-// ACL-protected Named Pipe server, recovery/diagnostics/Discord modules,
+// ACL-protected Named Pipe server, recovery/diagnostics/Discord/Zapret modules,
 // and Windows Service lifecycle handler.
 type Daemon struct {
 	cfg            DaemonConfig
@@ -64,6 +73,7 @@ type Daemon struct {
 	recoveryMgr    *recovery.Manager
 	diagRunner     *diag.Runner
 	discordCleaner *discord.Cleaner
+	zapretMgr      *zapret.Manager
 	logRing        *diag.LogRing
 
 	mu         sync.Mutex
@@ -84,6 +94,9 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 	}
 	if cfg.ExportDir == "" {
 		cfg.ExportDir = filepath.Join(cfg.DataDir, "diagnostics")
+	}
+	if cfg.ZapretDir == "" {
+		cfg.ZapretDir = filepath.Join(cfg.DataDir, "zapret")
 	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -130,6 +143,27 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: init vault: %w", err)
 	}
 
+	bus := rpc.NewEventBus(0, time.Now)
+	zapretMgr, err := zapret.NewManager(zapret.Config{
+		DataDir:               cfg.DataDir,
+		ZapretDir:             cfg.ZapretDir,
+		ExecutablePath:        cfg.ZapretExecutable,
+		Job:                   job,
+		Bus:                   bus,
+		DirectProber:          directProber,
+		HTTPClient:            cfg.ZapretHTTPClient,
+		ReleaseResolver:       cfg.ZapretReleaseResolver,
+		StrategyProber:        cfg.ZapretStrategyProber,
+		ArgsBuilder:           cfg.ZapretArgsBuilder,
+		AllowInsecureTestURLs: cfg.ZapretAllowInsecureTestURLs,
+	})
+	if err != nil {
+		_ = wd.Close()
+		_ = job.Close()
+		_ = st.Close()
+		return nil, fmt.Errorf("daemon: init zapret manager: %w", err)
+	}
+
 	actor, err := orchestrator.NewActor(
 		orchestrator.WithStore(st),
 		orchestrator.WithSubscriptionStore(subStore),
@@ -137,16 +171,19 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		orchestrator.WithCoreRunner(procRunner),
 		orchestrator.WithWatchdog(wd),
 		orchestrator.WithNetwatch(nw),
+		orchestrator.WithZapretHooks(zapretMgr),
+		orchestrator.WithZapretDir(cfg.ZapretDir),
 		orchestrator.WithDeviceMetadata("Windows", "10+", "Windows-PC"),
 	)
 	if err != nil {
+		_ = zapretMgr.Close()
 		_ = wd.Close()
 		_ = job.Close()
 		_ = st.Close()
 		return nil, fmt.Errorf("daemon: init actor: %w", err)
 	}
 
-	rpcSrv := rpc.NewServer(actor)
+	rpcSrv := rpc.NewServer(actor, rpc.WithEventBus(bus))
 	pipeSrv, err := ipc.NewPipeServer(ipc.PipeServerConfig{
 		PipeName:  cfg.PipeName,
 		SDDL:      ipc.DefaultPipeSDDL,
@@ -159,11 +196,13 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 	if err != nil {
 		_ = actor.Close()
 		rpcSrv.Close()
+		_ = zapretMgr.Close()
 		_ = wd.Close()
 		_ = job.Close()
 		_ = st.Close()
 		return nil, fmt.Errorf("daemon: create pipe server: %w", err)
 	}
+	zapretMgr.SetOnManifestUpdate(pipeSrv.Validator().SetAllowedStrategies)
 
 	logRing := diag.NewLogRing(256)
 	recoveryMgr := recovery.NewManager(recovery.Config{
@@ -202,6 +241,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		recoveryMgr:    recoveryMgr,
 		diagRunner:     diagRunner,
 		discordCleaner: discordCleaner,
+		zapretMgr:      zapretMgr,
 		logRing:        logRing,
 	}
 
@@ -221,9 +261,16 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 
 func (d *Daemon) registerOperationalHandlers() {
 	d.pipeServer.RegisterHandler(rpc.MethodStartDiagnostics, d.diagRunner.HandleStartDiagnostics)
-	d.pipeServer.RegisterHandler(rpc.MethodCancelStepOperation, d.diagRunner.HandleCancelStepOperation)
+	d.pipeServer.RegisterHandler(rpc.MethodCancelStepOperation, d.handleCancelStepOperation)
 	d.pipeServer.RegisterHandler(rpc.MethodExportDiagnostics, d.diagRunner.HandleExportDiagnostics)
 	d.pipeServer.RegisterHandler(rpc.MethodClearDiscordCache, d.discordCleaner.HandleClearDiscordCache)
+	d.pipeServer.RegisterHandler(rpc.MethodGetZapretStatus, d.zapretMgr.HandleGetZapretStatus)
+	d.pipeServer.RegisterHandler(rpc.MethodSetZapretConfig, d.zapretMgr.HandleSetZapretConfig)
+	d.pipeServer.RegisterHandler(rpc.MethodInstallOrUpdateZap, d.zapretMgr.HandleInstallOrUpdateZapret)
+	d.pipeServer.RegisterHandler(rpc.MethodRollbackZapret, d.zapretMgr.HandleRollbackZapret)
+	d.pipeServer.RegisterHandler(rpc.MethodReadZapretUserList, d.zapretMgr.HandleReadZapretUserList)
+	d.pipeServer.RegisterHandler(rpc.MethodWriteZapretUserList, d.zapretMgr.HandleWriteZapretUserList)
+	d.pipeServer.RegisterHandler(rpc.MethodStartZapretAutoProbe, d.zapretMgr.HandleStartZapretAutoProbe)
 	d.pipeServer.RegisterHandler(rpc.MethodResetNetwork, func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
 		return d.recoveryMgr.HandleResetNetwork(ctx, req, func(stopCtx context.Context) error {
 			status, err := d.actor.Status(stopCtx)
@@ -234,6 +281,26 @@ func (d *Daemon) registerOperationalHandlers() {
 			return nil
 		})
 	})
+}
+
+func (d *Daemon) handleCancelStepOperation(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	opID := ""
+	if cReq := req.GetCancelStepOperation(); cReq != nil {
+		opID = cReq.GetOperationId()
+	}
+	diagRes, diagErr := d.diagRunner.CancelStepOperation(ctx, opID)
+	zapRes, zapErr := d.zapretMgr.CancelAutoProbe(ctx, opID)
+	if diagErr != nil && zapErr != nil {
+		return rpc.ErrorResponse(enginev1.ErrorCode_ERROR_CODE_INTERNAL, diagErr.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	cancelled := (diagRes != nil && diagRes.GetCancelled()) || (zapRes != nil && zapRes.GetCancelled())
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_CancelStepOperation{
+			CancelStepOperation: &enginev1.CancelStepOperationResponse{
+				Cancelled: cancelled,
+			},
+		},
+	}
 }
 
 // PipeServer exposes the ACL-protected Named Pipe server for extensible RPC handler registration.
@@ -264,6 +331,11 @@ func (d *Daemon) DiagRunner() *diag.Runner {
 // DiscordCleaner exposes the 4-branch Discord cache cleaner.
 func (d *Daemon) DiscordCleaner() *discord.Cleaner {
 	return d.discordCleaner
+}
+
+// ZapretManager exposes the Windows Flowseal Zapret backend manager.
+func (d *Daemon) ZapretManager() *zapret.Manager {
+	return d.zapretMgr
 }
 
 // LogRing exposes the daemon bounded log ring buffer.
@@ -312,6 +384,7 @@ func (d *Daemon) shutdownSubsystems(ctx context.Context) error {
 	d.rpcServer.Close()
 	_ = d.actor.Close()
 	_ = d.procRunner.Stop(ctx)
+	_ = d.zapretMgr.Close()
 	_ = d.wd.Close()
 	_ = d.nw.Stop()
 	_ = d.job.Close()
