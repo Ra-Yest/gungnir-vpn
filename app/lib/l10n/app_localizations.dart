@@ -303,6 +303,324 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'{count, plural, one{{count} секунда} few{{count} секунды} many{{count} секунд} other{{count} секунд}}'**
   String secondsCount(int count);
+
+  /// Semantic custom action on ConnectOrb to toggle VPN
+  ///
+  /// In ru, this message translates to:
+  /// **'Переключить VPN'**
+  String get orbActionToggle;
+
+  /// Semantic custom action on ConnectOrb to pick a server
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать сервер'**
+  String get orbActionSelectServer;
+
+  /// Semantic label announcing ConnectOrb state
+  ///
+  /// In ru, this message translates to:
+  /// **'Состояние VPN: {state}'**
+  String orbStateLabel(String state);
+
+  /// Attribution note for geo-IP country and IP
+  ///
+  /// In ru, this message translates to:
+  /// **'по данным геолокации'**
+  String get geoAttributionNote;
+
+  /// Semantic label for IP toggle when Streamer Mode is active
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим стримера включён, нажмите чтобы показать IP'**
+  String get streamerModeOnLabel;
+
+  /// Semantic label for IP toggle when Streamer Mode is off
+  ///
+  /// In ru, this message translates to:
+  /// **'Нажмите чтобы скрыть IP (режим стримера)'**
+  String get streamerModeOffLabel;
+
+  /// Exit point summary line in LeakCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Выход: {location}'**
+  String leakExitPoint(String location);
+
+  /// Previous IP segment in LeakCard
+  ///
+  /// In ru, this message translates to:
+  /// **'раньше {ip}'**
+  String leakPreviousIp(String ip);
+
+  /// DNS resolver line in LeakCard
+  ///
+  /// In ru, this message translates to:
+  /// **'DNS-резолвер: {dns}'**
+  String leakDnsResolver(String dns);
+
+  /// Header title in LeakCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка точки выхода'**
+  String get leakCardTitle;
+
+  /// Shown in LeakCard before Phase 2 finishes
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка канала выполняется…'**
+  String get leakUnverified;
+
+  /// Semantic hint on NodeChip
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть список серверов'**
+  String get nodeChipSelectHint;
+
+  /// Auto pool server label
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто'**
+  String get nodeAutoLabel;
+
+  /// Latency value in milliseconds
+  ///
+  /// In ru, this message translates to:
+  /// **'{ms} мс'**
+  String latencyMs(int ms);
+
+  /// Placeholder when latency is unavailable
+  ///
+  /// In ru, this message translates to:
+  /// **'—'**
+  String get latencyUnavailable;
+
+  /// Label for VPN traffic speed tile
+  ///
+  /// In ru, this message translates to:
+  /// **'VPN'**
+  String get speedVpnLabel;
+
+  /// Label for Direct traffic speed tile
+  ///
+  /// In ru, this message translates to:
+  /// **'Direct'**
+  String get speedDirectLabel;
+
+  /// Speed in bytes per second
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} Б/с'**
+  String speedBps(String value);
+
+  /// Speed in kilobytes per second
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} КБ/с'**
+  String speedKbps(String value);
+
+  /// Speed in megabytes per second
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} МБ/с'**
+  String speedMbps(String value);
+
+  /// Speed in gigabytes per second
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} ГБ/с'**
+  String speedGbps(String value);
+
+  /// Semantic label for download speed
+  ///
+  /// In ru, this message translates to:
+  /// **'Загрузка'**
+  String get speedDownloadLabel;
+
+  /// Semantic label for upload speed
+  ///
+  /// In ru, this message translates to:
+  /// **'Отдача'**
+  String get speedUploadLabel;
+
+  /// Section label in UsageBar
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка'**
+  String get subscriptionLabel;
+
+  /// Label when subscription is expired
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка закончилась'**
+  String get subscriptionExpired;
+
+  /// Label when <24h remain and subscription is not expired
+  ///
+  /// In ru, this message translates to:
+  /// **'< 1 дн.'**
+  String get subscriptionLessThanDay;
+
+  /// Label when <24h remain with remaining hours
+  ///
+  /// In ru, this message translates to:
+  /// **'< 1 дн. ({hours} ч)'**
+  String subscriptionLessThanDayWithHours(int hours);
+
+  /// Infinity symbol for unlimited traffic quota
+  ///
+  /// In ru, this message translates to:
+  /// **'∞'**
+  String get subscriptionUnlimitedSymbol;
+
+  /// Semantic label for unlimited traffic quota
+  ///
+  /// In ru, this message translates to:
+  /// **'Безлимит (∞)'**
+  String get subscriptionUnlimitedLabel;
+
+  /// Traffic volume in bytes
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} Б'**
+  String dataBytes(String value);
+
+  /// Traffic volume in kilobytes
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} КБ'**
+  String dataKilobytes(String value);
+
+  /// Traffic volume in megabytes
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} МБ'**
+  String dataMegabytes(String value);
+
+  /// Traffic volume in gigabytes
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} ГБ'**
+  String dataGigabytes(String value);
+
+  /// Traffic volume in terabytes
+  ///
+  /// In ru, this message translates to:
+  /// **'{value} ТБ'**
+  String dataTerabytes(String value);
+
+  /// Heading for AnnounceBanner
+  ///
+  /// In ru, this message translates to:
+  /// **'Объявление провайдера'**
+  String get announceTitle;
+
+  /// Dismiss button tooltip on AnnounceBanner
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть объявление'**
+  String get announceDismissTooltip;
+
+  /// Dismiss button tooltip on InlineNotice
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть уведомление'**
+  String get noticeDismissTooltip;
+
+  /// Section title for HWID device info in ReasonCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Данные устройства'**
+  String get deviceDetailsHeading;
+
+  /// Device model label in ReasonCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Модель'**
+  String get deviceModelLabel;
+
+  /// Device OS label in ReasonCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Система'**
+  String get deviceOsLabel;
+
+  /// HWID label in ReasonCard
+  ///
+  /// In ru, this message translates to:
+  /// **'HWID'**
+  String get deviceHwidLabel;
+
+  /// Copy HWID button label in ReasonCard
+  ///
+  /// In ru, this message translates to:
+  /// **'Копировать HWID'**
+  String get copyHwidLabel;
+
+  /// Confirmation text after copying masked HWID
+  ///
+  /// In ru, this message translates to:
+  /// **'HWID скопирован'**
+  String get hwidCopiedNotice;
+
+  /// Fallback message when Timeline has no events
+  ///
+  /// In ru, this message translates to:
+  /// **'Событий пока нет'**
+  String get timelineEmpty;
+
+  /// Step duration in milliseconds
+  ///
+  /// In ru, this message translates to:
+  /// **'{ms} мс'**
+  String stepDurationMs(int ms);
+
+  /// Step duration in seconds
+  ///
+  /// In ru, this message translates to:
+  /// **'{seconds} с'**
+  String stepDurationSec(String seconds);
+
+  /// StepList status pending
+  ///
+  /// In ru, this message translates to:
+  /// **'Ожидание'**
+  String get stepStatusPending;
+
+  /// StepList status running
+  ///
+  /// In ru, this message translates to:
+  /// **'Выполняется'**
+  String get stepStatusRunning;
+
+  /// StepList status passed
+  ///
+  /// In ru, this message translates to:
+  /// **'Готово'**
+  String get stepStatusPassed;
+
+  /// StepList status warning
+  ///
+  /// In ru, this message translates to:
+  /// **'Предупреждение'**
+  String get stepStatusWarning;
+
+  /// StepList status failed
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка'**
+  String get stepStatusFailed;
+
+  /// StepList status cancelled
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменено'**
+  String get stepStatusCancelled;
+
+  /// Total elapsed label in StepList
+  ///
+  /// In ru, this message translates to:
+  /// **'Время: {duration}'**
+  String stepElapsedTotal(String duration);
 }
 
 class _AppLocalizationsDelegate

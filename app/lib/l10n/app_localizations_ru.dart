@@ -156,4 +156,200 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get orbActionToggle => 'Переключить VPN';
+
+  @override
+  String get orbActionSelectServer => 'Выбрать сервер';
+
+  @override
+  String orbStateLabel(String state) {
+    return 'Состояние VPN: $state';
+  }
+
+  @override
+  String get geoAttributionNote => 'по данным геолокации';
+
+  @override
+  String get streamerModeOnLabel =>
+      'Режим стримера включён, нажмите чтобы показать IP';
+
+  @override
+  String get streamerModeOffLabel => 'Нажмите чтобы скрыть IP (режим стримера)';
+
+  @override
+  String leakExitPoint(String location) {
+    return 'Выход: $location';
+  }
+
+  @override
+  String leakPreviousIp(String ip) {
+    return 'раньше $ip';
+  }
+
+  @override
+  String leakDnsResolver(String dns) {
+    return 'DNS-резолвер: $dns';
+  }
+
+  @override
+  String get leakCardTitle => 'Проверка точки выхода';
+
+  @override
+  String get leakUnverified => 'Проверка канала выполняется…';
+
+  @override
+  String get nodeChipSelectHint => 'Открыть список серверов';
+
+  @override
+  String get nodeAutoLabel => 'Авто';
+
+  @override
+  String latencyMs(int ms) {
+    return '$ms мс';
+  }
+
+  @override
+  String get latencyUnavailable => '—';
+
+  @override
+  String get speedVpnLabel => 'VPN';
+
+  @override
+  String get speedDirectLabel => 'Direct';
+
+  @override
+  String speedBps(String value) {
+    return '$value Б/с';
+  }
+
+  @override
+  String speedKbps(String value) {
+    return '$value КБ/с';
+  }
+
+  @override
+  String speedMbps(String value) {
+    return '$value МБ/с';
+  }
+
+  @override
+  String speedGbps(String value) {
+    return '$value ГБ/с';
+  }
+
+  @override
+  String get speedDownloadLabel => 'Загрузка';
+
+  @override
+  String get speedUploadLabel => 'Отдача';
+
+  @override
+  String get subscriptionLabel => 'Подписка';
+
+  @override
+  String get subscriptionExpired => 'Подписка закончилась';
+
+  @override
+  String get subscriptionLessThanDay => '< 1 дн.';
+
+  @override
+  String subscriptionLessThanDayWithHours(int hours) {
+    return '< 1 дн. ($hours ч)';
+  }
+
+  @override
+  String get subscriptionUnlimitedSymbol => '∞';
+
+  @override
+  String get subscriptionUnlimitedLabel => 'Безлимит (∞)';
+
+  @override
+  String dataBytes(String value) {
+    return '$value Б';
+  }
+
+  @override
+  String dataKilobytes(String value) {
+    return '$value КБ';
+  }
+
+  @override
+  String dataMegabytes(String value) {
+    return '$value МБ';
+  }
+
+  @override
+  String dataGigabytes(String value) {
+    return '$value ГБ';
+  }
+
+  @override
+  String dataTerabytes(String value) {
+    return '$value ТБ';
+  }
+
+  @override
+  String get announceTitle => 'Объявление провайдера';
+
+  @override
+  String get announceDismissTooltip => 'Скрыть объявление';
+
+  @override
+  String get noticeDismissTooltip => 'Скрыть уведомление';
+
+  @override
+  String get deviceDetailsHeading => 'Данные устройства';
+
+  @override
+  String get deviceModelLabel => 'Модель';
+
+  @override
+  String get deviceOsLabel => 'Система';
+
+  @override
+  String get deviceHwidLabel => 'HWID';
+
+  @override
+  String get copyHwidLabel => 'Копировать HWID';
+
+  @override
+  String get hwidCopiedNotice => 'HWID скопирован';
+
+  @override
+  String get timelineEmpty => 'Событий пока нет';
+
+  @override
+  String stepDurationMs(int ms) {
+    return '$ms мс';
+  }
+
+  @override
+  String stepDurationSec(String seconds) {
+    return '$seconds с';
+  }
+
+  @override
+  String get stepStatusPending => 'Ожидание';
+
+  @override
+  String get stepStatusRunning => 'Выполняется';
+
+  @override
+  String get stepStatusPassed => 'Готово';
+
+  @override
+  String get stepStatusWarning => 'Предупреждение';
+
+  @override
+  String get stepStatusFailed => 'Ошибка';
+
+  @override
+  String get stepStatusCancelled => 'Отменено';
+
+  @override
+  String stepElapsedTotal(String duration) {
+    return 'Время: $duration';
+  }
 }

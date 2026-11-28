@@ -167,5 +167,307 @@
         "type": "int"
       }
     }
+  },
+  "orbActionToggle": "Переключить VPN",
+  "@orbActionToggle": {
+    "description": "Semantic custom action on ConnectOrb to toggle VPN"
+  },
+  "orbActionSelectServer": "Выбрать сервер",
+  "@orbActionSelectServer": {
+    "description": "Semantic custom action on ConnectOrb to pick a server"
+  },
+  "orbStateLabel": "Состояние VPN: {state}",
+  "@orbStateLabel": {
+    "description": "Semantic label announcing ConnectOrb state",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "geoAttributionNote": "по данным геолокации",
+  "@geoAttributionNote": {
+    "description": "Attribution note for geo-IP country and IP"
+  },
+  "streamerModeOnLabel": "Режим стримера включён, нажмите чтобы показать IP",
+  "@streamerModeOnLabel": {
+    "description": "Semantic label for IP toggle when Streamer Mode is active"
+  },
+  "streamerModeOffLabel": "Нажмите чтобы скрыть IP (режим стримера)",
+  "@streamerModeOffLabel": {
+    "description": "Semantic label for IP toggle when Streamer Mode is off"
+  },
+  "leakExitPoint": "Выход: {location}",
+  "@leakExitPoint": {
+    "description": "Exit point summary line in LeakCard",
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "leakPreviousIp": "раньше {ip}",
+  "@leakPreviousIp": {
+    "description": "Previous IP segment in LeakCard",
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "leakDnsResolver": "DNS-резолвер: {dns}",
+  "@leakDnsResolver": {
+    "description": "DNS resolver line in LeakCard",
+    "placeholders": {
+      "dns": {
+        "type": "String"
+      }
+    }
+  },
+  "leakCardTitle": "Проверка точки выхода",
+  "@leakCardTitle": {
+    "description": "Header title in LeakCard"
+  },
+  "leakUnverified": "Проверка канала выполняется…",
+  "@leakUnverified": {
+    "description": "Shown in LeakCard before Phase 2 finishes"
+  },
+  "nodeChipSelectHint": "Открыть список серверов",
+  "@nodeChipSelectHint": {
+    "description": "Semantic hint on NodeChip"
+  },
+  "nodeAutoLabel": "Авто",
+  "@nodeAutoLabel": {
+    "description": "Auto pool server label"
+  },
+  "latencyMs": "{ms} мс",
+  "@latencyMs": {
+    "description": "Latency value in milliseconds",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "latencyUnavailable": "—",
+  "@latencyUnavailable": {
+    "description": "Placeholder when latency is unavailable"
+  },
+  "speedVpnLabel": "VPN",
+  "@speedVpnLabel": {
+    "description": "Label for VPN traffic speed tile"
+  },
+  "speedDirectLabel": "Direct",
+  "@speedDirectLabel": {
+    "description": "Label for Direct traffic speed tile"
+  },
+  "speedBps": "{value} Б/с",
+  "@speedBps": {
+    "description": "Speed in bytes per second",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "speedKbps": "{value} КБ/с",
+  "@speedKbps": {
+    "description": "Speed in kilobytes per second",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "speedMbps": "{value} МБ/с",
+  "@speedMbps": {
+    "description": "Speed in megabytes per second",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "speedGbps": "{value} ГБ/с",
+  "@speedGbps": {
+    "description": "Speed in gigabytes per second",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "speedDownloadLabel": "Загрузка",
+  "@speedDownloadLabel": {
+    "description": "Semantic label for download speed"
+  },
+  "speedUploadLabel": "Отдача",
+  "@speedUploadLabel": {
+    "description": "Semantic label for upload speed"
+  },
+  "subscriptionLabel": "Подписка",
+  "@subscriptionLabel": {
+    "description": "Section label in UsageBar"
+  },
+  "subscriptionExpired": "Подписка закончилась",
+  "@subscriptionExpired": {
+    "description": "Label when subscription is expired"
+  },
+  "subscriptionLessThanDay": "< 1 дн.",
+  "@subscriptionLessThanDay": {
+    "description": "Label when <24h remain and subscription is not expired"
+  },
+  "subscriptionLessThanDayWithHours": "< 1 дн. ({hours} ч)",
+  "@subscriptionLessThanDayWithHours": {
+    "description": "Label when <24h remain with remaining hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionUnlimitedSymbol": "∞",
+  "@subscriptionUnlimitedSymbol": {
+    "description": "Infinity symbol for unlimited traffic quota"
+  },
+  "subscriptionUnlimitedLabel": "Безлимит (∞)",
+  "@subscriptionUnlimitedLabel": {
+    "description": "Semantic label for unlimited traffic quota"
+  },
+  "dataBytes": "{value} Б",
+  "@dataBytes": {
+    "description": "Traffic volume in bytes",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "dataKilobytes": "{value} КБ",
+  "@dataKilobytes": {
+    "description": "Traffic volume in kilobytes",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "dataMegabytes": "{value} МБ",
+  "@dataMegabytes": {
+    "description": "Traffic volume in megabytes",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "dataGigabytes": "{value} ГБ",
+  "@dataGigabytes": {
+    "description": "Traffic volume in gigabytes",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "dataTerabytes": "{value} ТБ",
+  "@dataTerabytes": {
+    "description": "Traffic volume in terabytes",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "announceTitle": "Объявление провайдера",
+  "@announceTitle": {
+    "description": "Heading for AnnounceBanner"
+  },
+  "announceDismissTooltip": "Скрыть объявление",
+  "@announceDismissTooltip": {
+    "description": "Dismiss button tooltip on AnnounceBanner"
+  },
+  "noticeDismissTooltip": "Скрыть уведомление",
+  "@noticeDismissTooltip": {
+    "description": "Dismiss button tooltip on InlineNotice"
+  },
+  "deviceDetailsHeading": "Данные устройства",
+  "@deviceDetailsHeading": {
+    "description": "Section title for HWID device info in ReasonCard"
+  },
+  "deviceModelLabel": "Модель",
+  "@deviceModelLabel": {
+    "description": "Device model label in ReasonCard"
+  },
+  "deviceOsLabel": "Система",
+  "@deviceOsLabel": {
+    "description": "Device OS label in ReasonCard"
+  },
+  "deviceHwidLabel": "HWID",
+  "@deviceHwidLabel": {
+    "description": "HWID label in ReasonCard"
+  },
+  "copyHwidLabel": "Копировать HWID",
+  "@copyHwidLabel": {
+    "description": "Copy HWID button label in ReasonCard"
+  },
+  "hwidCopiedNotice": "HWID скопирован",
+  "@hwidCopiedNotice": {
+    "description": "Confirmation text after copying masked HWID"
+  },
+  "timelineEmpty": "Событий пока нет",
+  "@timelineEmpty": {
+    "description": "Fallback message when Timeline has no events"
+  },
+  "stepDurationMs": "{ms} мс",
+  "@stepDurationMs": {
+    "description": "Step duration in milliseconds",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "stepDurationSec": "{seconds} с",
+  "@stepDurationSec": {
+    "description": "Step duration in seconds",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "stepStatusPending": "Ожидание",
+  "@stepStatusPending": {
+    "description": "StepList status pending"
+  },
+  "stepStatusRunning": "Выполняется",
+  "@stepStatusRunning": {
+    "description": "StepList status running"
+  },
+  "stepStatusPassed": "Готово",
+  "@stepStatusPassed": {
+    "description": "StepList status passed"
+  },
+  "stepStatusWarning": "Предупреждение",
+  "@stepStatusWarning": {
+    "description": "StepList status warning"
+  },
+  "stepStatusFailed": "Ошибка",
+  "@stepStatusFailed": {
+    "description": "StepList status failed"
+  },
+  "stepStatusCancelled": "Отменено",
+  "@stepStatusCancelled": {
+    "description": "StepList status cancelled"
+  },
+  "stepElapsedTotal": "Время: {duration}",
+  "@stepElapsedTotal": {
+    "description": "Total elapsed label in StepList",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
   }
 }
