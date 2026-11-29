@@ -2,7 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../ui/screens/check/check.dart';
+import '../../ui/screens/home/home.dart';
+import '../../ui/screens/onboarding/onboarding.dart';
+import '../../ui/screens/rules/rules.dart';
+import '../../ui/screens/servers/servers.dart';
+import '../../ui/screens/settings/settings.dart';
+import '../../ui/screens/zapret/zapret.dart';
 import '../theme/tokens.dart';
+
+Widget _buildHomeScreen(BuildContext context) => const HomeScreen();
+Widget _buildServersScreen(BuildContext context) => const ServersScreen();
+Widget _buildRulesScreen(BuildContext context) => const RulesScreen();
+Widget _buildZapretScreen(BuildContext context) => const ZapretScreen();
+Widget _buildCheckScreen(BuildContext context) => const CheckScreen();
+Widget _buildSettingsScreen(BuildContext context) => const SettingsScreen();
+Widget _buildOnboardingScreen(BuildContext context) => const OnboardingScreen();
 
 /// Signature for injectable screen builders accepted by [createAppRouter].
 typedef AppScreenBuilder = Widget Function(BuildContext context);
@@ -32,6 +47,17 @@ class AppScreenBuilders {
     this.onboarding,
     this.splitHomeWithServers = false,
   });
+
+  /// Production screen builders wired to all 7 real application screens.
+  const AppScreenBuilders.production({
+    this.splitHomeWithServers = false,
+  })  : home = _buildHomeScreen,
+        servers = _buildServersScreen,
+        rules = _buildRulesScreen,
+        zapret = _buildZapretScreen,
+        diagnostics = _buildCheckScreen,
+        settings = _buildSettingsScreen,
+        onboarding = _buildOnboardingScreen;
 
   final AppScreenBuilder? home;
   final AppScreenBuilder? servers;

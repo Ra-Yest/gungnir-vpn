@@ -37,13 +37,36 @@ Future<void> bootstrapEngineClient(EngineClient client) async {
   }
 }
 
-/// Connects the engine client and synchronizes the desktop shell once ready.
+/// Connects the engine client and synchronizes the desktop shell and core
+/// providers (`connectionProvider`, `subscriptionProvider`, `serversProvider`,
+/// `settingsProvider`, `zapretProvider`, `reasonsCatalogProvider`) once ready.
 Future<void> bootstrapDesktopAndEngine(
   EngineClient client, {
   DesktopShellCoordinator? coordinator,
+  ProviderContainer? container,
 }) async {
+  final ProviderContainer? effectiveContainer =
+      container ?? coordinator?.container;
+  effectiveContainer?.read(reasonsCatalogProvider);
   await bootstrapEngineClient(client);
-  await coordinator?.onEngineConnected();
+  if (coordinator != null) {
+    await coordinator.onEngineConnected();
+    return;
+  }
+  if (effectiveContainer != null) {
+    try {
+      await effectiveContainer.read(connectionProvider.notifier).performHello();
+    } catch (_) {
+      // Optional handshake metadata; snapshot still populates state.
+    }
+    try {
+      await effectiveContainer
+          .read(connectionProvider.notifier)
+          .refreshSnapshot();
+    } catch (_) {
+      // UI screens expose snapshot errors and allow manual retry.
+    }
+  }
 }
 
 Future<void> main([List<String> args = const <String>[]]) async {
@@ -63,7 +86,13 @@ Future<void> main([List<String> args = const <String>[]]) async {
     await desktopShell.initialize(startMinimized: startMinimized);
   }
 
-  unawaited(bootstrapDesktopAndEngine(client, coordinator: desktopShell));
+  unawaited(
+    bootstrapDesktopAndEngine(
+      client,
+      coordinator: desktopShell,
+      container: container,
+    ),
+  );
 
   runApp(
     UncontrolledProviderScope(
@@ -74,11 +103,11 @@ Future<void> main([List<String> args = const <String>[]]) async {
 }
 
 /// Root Flutter widget configured with the v1.0 Dark theme, Russian l10n,
-/// and injectable [AppScreenBuilders] router.
+/// and injectable [AppScreenBuilders] router (defaulting to real screens).
 class GungnirApp extends StatefulWidget {
   const GungnirApp({
     super.key,
-    this.builders = const AppScreenBuilders(),
+    this.builders = const AppScreenBuilders.production(),
     this.router,
   });
 

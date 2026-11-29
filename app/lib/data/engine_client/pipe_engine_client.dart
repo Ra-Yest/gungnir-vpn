@@ -47,6 +47,7 @@ class PipeEngineClient implements EngineClient {
   bool _eventReceivedOnTransport = false;
   bool _resyncPending = false;
   Future<void>? _resyncInFlight;
+  Future<pb.HelloResponse>? _connectInFlight;
   int _gapResyncCount = 0;
 
   @override
@@ -68,6 +69,9 @@ class PipeEngineClient implements EngineClient {
 
   /// Opens the Named Pipe transport, performs the `Hello` protocol handshake,
   /// and optionally subscribes to monotonic server events.
+  ///
+  /// Concurrent RPCs issued while [connectPipe] is in flight await this
+  /// handshake before checking transport availability.
   Future<pb.HelloResponse> connectPipe({
     bool subscribeToEvents = true,
     String clientName = 'gungnir-flutter',
@@ -75,6 +79,10 @@ class PipeEngineClient implements EngineClient {
   }) async {
     if (_disposed) {
       throw StateError('PipeEngineClient has been disposed');
+    }
+    final Future<pb.HelloResponse>? inFlight = _connectInFlight;
+    if (inFlight != null) {
+      return inFlight;
     }
     if (isConnected) {
       return hello(
@@ -86,9 +94,33 @@ class PipeEngineClient implements EngineClient {
       );
     }
 
+    final Future<pb.HelloResponse> task = _performConnectPipe(
+      subscribeToEvents: subscribeToEvents,
+      clientName: clientName,
+      clientVersion: clientVersion,
+    );
+    _connectInFlight = task;
+    try {
+      return await task;
+    } finally {
+      if (identical(_connectInFlight, task)) {
+        _connectInFlight = null;
+      }
+    }
+  }
+
+  Future<pb.HelloResponse> _performConnectPipe({
+    required bool subscribeToEvents,
+    required String clientName,
+    required String clientVersion,
+  }) async {
     await _incomingSub?.cancel();
     _incomingSub = null;
     final IpcPipeTransport transport = await _transportFactory(pipeName);
+    if (_disposed) {
+      await transport.close();
+      throw StateError('PipeEngineClient has been disposed');
+    }
     _transport = transport;
     _awaitingSnapshotSeqReset = true;
     _eventReceivedOnTransport = false;
@@ -98,12 +130,13 @@ class PipeEngineClient implements EngineClient {
       onDone: _handleTransportDone,
     );
 
-    final pb.HelloResponse helloResp = await hello(
+    final pb.HelloResponse helloResp = await _helloInternal(
       pb.HelloRequest(
         protocolVersion: kIpcProtocolVersion,
         clientName: clientName,
         clientVersion: clientVersion,
       ),
+      waitForConnect: false,
     );
     if (!helloResp.compatible) {
       await _closeTransport();
@@ -115,8 +148,10 @@ class PipeEngineClient implements EngineClient {
     }
 
     if (subscribeToEvents) {
-      final pb.SubscribeEventsResponse subResp = await subscribeEvents(
+      final pb.SubscribeEventsResponse subResp =
+          await _subscribeEventsInternal(
         lastSeenSeq: Int64(_lastSeq),
+        waitForConnect: false,
       );
       if (subResp.snapshotRequired) {
         await _triggerGapResync();
@@ -276,9 +311,10 @@ class PipeEngineClient implements EngineClient {
           }
           _gapResyncCount++;
           try {
-            final pb.GetSnapshotResponse snap = await getSnapshot(
+            final pb.GetSnapshotResponse snap = await _getSnapshotInternal(
               includeServers: true,
               includeTimeline: true,
+              waitForConnect: false,
             );
             if (!_resyncController.isClosed) {
               _resyncController.add(snap);
@@ -339,12 +375,36 @@ class PipeEngineClient implements EngineClient {
   Future<pb.EngineResponse> sendRawRequest(
     pb.EngineRequest request, {
     String? requestId,
+  }) {
+    return _sendRawRequest(request, requestId: requestId);
+  }
+
+  Future<pb.EngineResponse> _sendRawRequest(
+    pb.EngineRequest request, {
+    String? requestId,
+    bool waitForConnect = true,
   }) async {
     if (_disposed) {
       throw const EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
         message: 'PipeEngineClient disposed',
       );
+    }
+    final Future<pb.HelloResponse>? connectFuture =
+        waitForConnect ? _connectInFlight : null;
+    if (connectFuture != null) {
+      try {
+        await connectFuture;
+      } catch (_) {
+        // Fall through to connection check below so callers get a consistent
+        // EngineRpcException(ERROR_CODE_UNAVAILABLE).
+      }
+      if (_disposed) {
+        throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+          message: 'PipeEngineClient disposed',
+        );
+      }
     }
     final IpcPipeTransport? transport = _transport;
     if (transport == null || transport.isClosed) {
@@ -406,17 +466,29 @@ class PipeEngineClient implements EngineClient {
     pb.EngineRequest request,
     T Function(pb.EngineResponse resp) extract, {
     String? requestId,
+    bool waitForConnect = true,
   }) async {
-    final pb.EngineResponse resp =
-        await sendRawRequest(request, requestId: requestId);
+    final pb.EngineResponse resp = await _sendRawRequest(
+      request,
+      requestId: requestId,
+      waitForConnect: waitForConnect,
+    );
     return extract(resp);
   }
 
   @override
   Future<pb.HelloResponse> hello(pb.HelloRequest request) {
+    return _helloInternal(request, waitForConnect: true);
+  }
+
+  Future<pb.HelloResponse> _helloInternal(
+    pb.HelloRequest request, {
+    required bool waitForConnect,
+  }) {
     return _call(
       pb.EngineRequest(hello: request),
       (pb.EngineResponse r) => r.hello,
+      waitForConnect: waitForConnect,
     );
   }
 
@@ -424,6 +496,18 @@ class PipeEngineClient implements EngineClient {
   Future<pb.GetSnapshotResponse> getSnapshot({
     bool includeServers = true,
     bool includeTimeline = true,
+  }) {
+    return _getSnapshotInternal(
+      includeServers: includeServers,
+      includeTimeline: includeTimeline,
+      waitForConnect: true,
+    );
+  }
+
+  Future<pb.GetSnapshotResponse> _getSnapshotInternal({
+    required bool includeServers,
+    required bool includeTimeline,
+    required bool waitForConnect,
   }) async {
     final pb.GetSnapshotResponse snap = await _call(
       pb.EngineRequest(
@@ -433,6 +517,7 @@ class PipeEngineClient implements EngineClient {
         ),
       ),
       (pb.EngineResponse r) => r.getSnapshot,
+      waitForConnect: waitForConnect,
     );
     final int snapSeq = snap.currentSeq.toInt();
     if (_awaitingSnapshotSeqReset && !_eventReceivedOnTransport) {
@@ -476,6 +561,16 @@ class PipeEngineClient implements EngineClient {
   @override
   Future<pb.SubscribeEventsResponse> subscribeEvents({
     Int64? lastSeenSeq,
+  }) {
+    return _subscribeEventsInternal(
+      lastSeenSeq: lastSeenSeq,
+      waitForConnect: true,
+    );
+  }
+
+  Future<pb.SubscribeEventsResponse> _subscribeEventsInternal({
+    Int64? lastSeenSeq,
+    required bool waitForConnect,
   }) async {
     final pb.SubscribeEventsResponse resp = await _call(
       pb.EngineRequest(
@@ -484,6 +579,7 @@ class PipeEngineClient implements EngineClient {
         ),
       ),
       (pb.EngineResponse r) => r.subscribeEvents,
+      waitForConnect: waitForConnect,
     );
     final int curSeq = resp.currentSeq.toInt();
     _hasSeenSeq = true;
