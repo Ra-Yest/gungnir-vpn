@@ -139,6 +139,10 @@ func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
 		return validateIdentifier("operation_id", m.CancelPing.GetOperationId(), false)
 	case *enginev1.EngineRequest_CancelStepOperation:
 		return validateIdentifier("operation_id", m.CancelStepOperation.GetOperationId(), false)
+	case *enginev1.EngineRequest_CheckUpdate:
+		if m.CheckUpdate == nil {
+			return errors.New("check_update request is required")
+		}
 	}
 	return nil
 }

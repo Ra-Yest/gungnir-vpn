@@ -31,6 +31,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/store"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/update"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
 )
 
@@ -54,6 +55,10 @@ type DaemonConfig struct {
 	RecoveryRunner              recovery.CommandRunner
 	InterfaceExists             recovery.InterfaceChecker
 	DiagProbes                  diag.StepProbes
+	UpdateChecker               rpc.UpdateChecker
+	UpdateMetadataURL           string
+	UpdateHTTPClient            *http.Client
+	UpdateAllowInsecureTestURLs bool
 }
 
 // Daemon owns the wired engine subsystems, Windows Job Object, ProcRunner,
@@ -74,6 +79,7 @@ type Daemon struct {
 	diagRunner     *diag.Runner
 	discordCleaner *discord.Cleaner
 	zapretMgr      *zapret.Manager
+	updateChecker  rpc.UpdateChecker
 	logRing        *diag.LogRing
 
 	mu         sync.Mutex
@@ -183,7 +189,26 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: init actor: %w", err)
 	}
 
-	rpcSrv := rpc.NewServer(actor, rpc.WithEventBus(bus))
+	updChecker := cfg.UpdateChecker
+	if updChecker == nil {
+		var uErr error
+		updChecker, uErr = update.NewChecker(update.CheckerConfig{
+			CurrentVersion:        daemonVersion,
+			MetadataURL:           cfg.UpdateMetadataURL,
+			HTTPClient:            cfg.UpdateHTTPClient,
+			AllowInsecureTestURLs: cfg.UpdateAllowInsecureTestURLs,
+		})
+		if uErr != nil {
+			_ = actor.Close()
+			_ = zapretMgr.Close()
+			_ = wd.Close()
+			_ = job.Close()
+			_ = st.Close()
+			return nil, fmt.Errorf("daemon: init update checker: %w", uErr)
+		}
+	}
+
+	rpcSrv := rpc.NewServer(actor, rpc.WithEventBus(bus), rpc.WithUpdateChecker(updChecker))
 	pipeSrv, err := ipc.NewPipeServer(ipc.PipeServerConfig{
 		PipeName:  cfg.PipeName,
 		SDDL:      ipc.DefaultPipeSDDL,
@@ -242,6 +267,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		diagRunner:     diagRunner,
 		discordCleaner: discordCleaner,
 		zapretMgr:      zapretMgr,
+		updateChecker:  updChecker,
 		logRing:        logRing,
 	}
 
@@ -346,6 +372,11 @@ func (d *Daemon) DiscordCleaner() *discord.Cleaner {
 // ZapretManager exposes the Windows Flowseal Zapret backend manager.
 func (d *Daemon) ZapretManager() *zapret.Manager {
 	return d.zapretMgr
+}
+
+// UpdateChecker exposes the GitHub Releases update checker wired into CheckUpdate RPC.
+func (d *Daemon) UpdateChecker() rpc.UpdateChecker {
+	return d.updateChecker
 }
 
 // LogRing exposes the daemon bounded log ring buffer.

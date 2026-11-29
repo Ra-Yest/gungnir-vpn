@@ -11,6 +11,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/libxray"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/store"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/update"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -67,6 +68,11 @@ const (
 // HandlerFunc processes an EngineRequest and returns an EngineResponse.
 type HandlerFunc func(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse
 
+// UpdateChecker checks GitHub Releases (or a configured endpoint) for newer app releases.
+type UpdateChecker interface {
+	CheckUpdate(ctx context.Context, includePrerelease bool) (*enginev1.CheckUpdateResponse, error)
+}
+
 // ServerOption configures the RPC Server.
 type ServerOption func(*Server)
 
@@ -90,14 +96,20 @@ func WithClock(now func() time.Time) ServerOption {
 	return func(s *Server) { s.now = now }
 }
 
+// WithUpdateChecker injects an UpdateChecker used by MethodCheckUpdate.
+func WithUpdateChecker(u UpdateChecker) ServerOption {
+	return func(s *Server) { s.updateChecker = u }
+}
+
 // Server exposes length-prefixed binary Protobuf RPC handling over any stream
 // or byte slice, with extensible RegisterHandler hooks for downstream modules.
 type Server struct {
-	actor    *orchestrator.Actor
-	adapter  libxray.Adapter
-	bus      *EventBus
-	features []string
-	now      func() time.Time
+	actor         *orchestrator.Actor
+	adapter       libxray.Adapter
+	bus           *EventBus
+	features      []string
+	now           func() time.Time
+	updateChecker UpdateChecker
 
 	mu       sync.RWMutex
 	handlers map[string]HandlerFunc
@@ -120,6 +132,11 @@ func NewServer(actor *orchestrator.Actor, opts ...ServerOption) *Server {
 	}
 	if s.bus == nil {
 		s.bus = NewEventBus(defaultSubscriberBuffer, s.now)
+	}
+	if s.updateChecker == nil {
+		if checker, err := update.NewChecker(update.CheckerConfig{CurrentVersion: EngineVersion}); err == nil {
+			s.updateChecker = checker
+		}
 	}
 	s.registerCoreHandlers()
 	if actor != nil {
@@ -190,6 +207,7 @@ func (s *Server) registerCoreHandlers() {
 	s.RegisterHandler(MethodResetHwid, s.requireActor(s.handleResetHwid))
 	s.RegisterHandler(MethodTestRoute, s.requireActor(s.handleTestRoute))
 	s.RegisterHandler(MethodGetTimeline, s.requireActor(s.handleGetTimeline))
+	s.RegisterHandler(MethodCheckUpdate, s.handleCheckUpdate)
 }
 
 var methodOneofDesc = (&enginev1.EngineRequest{}).ProtoReflect().Descriptor().Oneofs().ByName("method")
@@ -480,6 +498,46 @@ func (s *Server) handleGetTimeline(ctx context.Context, req *enginev1.EngineRequ
 		Result: &enginev1.EngineResponse_GetTimeline{
 			GetTimeline: &enginev1.GetTimelineResponse{Entries: entries},
 		},
+	}
+}
+
+func (s *Server) handleCheckUpdate(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	cu := req.GetCheckUpdate()
+	if cu == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "check_update request is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if s.updateChecker == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_UNAVAILABLE, "update checker unavailable", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	res, err := s.updateChecker.CheckUpdate(ctx, cu.GetIncludePrerelease())
+	if err != nil {
+		return mapUpdateErrResp(err)
+	}
+	if res == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INTERNAL, "update checker returned nil response", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_CheckUpdate{CheckUpdate: res},
+	}
+}
+
+func mapUpdateErrResp(err error) *enginev1.EngineResponse {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return errResp(enginev1.ErrorCode_ERROR_CODE_CANCELLED, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	case errors.Is(err, context.DeadlineExceeded):
+		return errResp(enginev1.ErrorCode_ERROR_CODE_TIMEOUT, err.Error(), enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT)
+	case errors.Is(err, update.ErrInvalidMetadata),
+		errors.Is(err, update.ErrMissingSHA256),
+		errors.Is(err, update.ErrInvalidSHA256),
+		errors.Is(err, update.ErrSHA256Mismatch),
+		errors.Is(err, update.ErrDowngradeVersion),
+		errors.Is(err, update.ErrInvalidSemver),
+		errors.Is(err, update.ErrInsecureURL),
+		errors.Is(err, update.ErrNoInstallerAsset):
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INTERNAL, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	default:
+		return errResp(enginev1.ErrorCode_ERROR_CODE_UNAVAILABLE, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
 }
 
