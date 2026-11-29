@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../data/engine_client/engine_client.dart';
+import '../../data/reasons/reasons_repository.dart';
+import '../../domain/reason_entry.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/providers.dart';
 import '../../ui/screens/home/home_status_matrix.dart';
@@ -54,6 +56,7 @@ class DesktopShellCoordinator {
       onToggleWindow: _window.toggleVisibility,
       onShowWindow: _window.showWindow,
       onConnect: _connectFromTrayOrHotkey,
+      onAutoConnect: _autoConnectFromTray,
       onDisconnect: _disconnectFromTrayOrHotkey,
       onSelectServer: _selectServerFromTray,
       onSelectMode: _selectModeFromTray,
@@ -81,10 +84,8 @@ class DesktopShellCoordinator {
   bool _initialized = false;
   bool _disposed = false;
   bool _autoconnectAttempted = false;
-  pb.ConnectionState _lastConnectionState =
-      pb.ConnectionState.CONNECTION_STATE_IDLE;
-  String _lastActiveEntryId = '';
-  String _lastActiveOutboundTag = '';
+  String _lastVerifiedEntryId = '';
+  String _lastVerifiedOutboundTag = '';
   bool _sawAutoSwitchPhase = false;
 
   @visibleForTesting
@@ -116,10 +117,17 @@ class DesktopShellCoordinator {
     final ConnectionViewState conn = container.read(connectionProvider);
     final ServersState servers = container.read(serversProvider);
     final SettingsState settings = container.read(settingsProvider);
+    container.read(reasonsCatalogProvider);
 
-    _lastConnectionState = safeConnectionState(conn.status.state);
-    _lastActiveEntryId = conn.status.activeEntryId;
-    _lastActiveOutboundTag = conn.status.activeOutboundTag;
+    final pb.ConnectionState initialState = safeConnectionState(conn.status.state);
+    if (initialState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED) {
+      _lastVerifiedEntryId = conn.status.activeEntryId;
+      _lastVerifiedOutboundTag = conn.status.activeOutboundTag;
+    } else {
+      _lastVerifiedEntryId = '';
+      _lastVerifiedOutboundTag = '';
+    }
+    _sawAutoSwitchPhase = false;
 
     await _window.initialize(
       title: _l10n.appTitle,
@@ -130,6 +138,7 @@ class DesktopShellCoordinator {
       speed: conn.speed,
       servers: servers.servers,
       currentMode: _effectiveMode(conn, settings),
+      reasonEntry: _resolveAttentionReasonEntry(conn.status),
     );
     await _toasts.initialize();
 
@@ -171,6 +180,15 @@ class DesktopShellCoordinator {
         subscriptionProvider,
         (SubscriptionState? prev, SubscriptionState next) {
           unawaited(_toasts.evaluateSubscription(next.subscription));
+        },
+      ),
+    );
+    _subs.add(
+      container.listen<AsyncValue<ReasonsRepository>>(
+        reasonsCatalogProvider,
+        (AsyncValue<ReasonsRepository>? prev,
+            AsyncValue<ReasonsRepository> next) {
+          next.whenData((ReasonsRepository _) => _syncTray());
         },
       ),
     );
@@ -231,6 +249,22 @@ class DesktopShellCoordinator {
     return pb.ConnectionMode.CONNECTION_MODE_VPN;
   }
 
+  ReasonEntry? _resolveAttentionReasonEntry(pb.EngineStatus status) {
+    final pb.ConnectionState connState = safeConnectionState(status.state);
+    final pb.ReasonCode reasonCode = safeReasonCode(status.reasonCode);
+    if (connState != pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        reasonCode == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+      return null;
+    }
+    ReasonEntry? resolved;
+    container.read(reasonsCatalogProvider).whenData((ReasonsRepository repo) {
+      if (repo.isLoaded) {
+        resolved = repo.resolve(reasonCode);
+      }
+    });
+    return resolved ?? container.read(reasonEntryProvider(reasonCode));
+  }
+
   void _syncTray() {
     if (_disposed) {
       return;
@@ -244,6 +278,7 @@ class DesktopShellCoordinator {
         speed: conn.speed,
         servers: servers.servers,
         currentMode: _effectiveMode(conn, settings),
+        reasonEntry: _resolveAttentionReasonEntry(conn.status),
       ),
     );
   }
@@ -257,42 +292,39 @@ class DesktopShellCoordinator {
     final pb.ConnectionState nextState = safeConnectionState(next.status.state);
     if (nextState == pb.ConnectionState.CONNECTION_STATE_DEGRADED ||
         nextState == pb.ConnectionState.CONNECTION_STATE_SWITCHING ||
-        nextState == pb.ConnectionState.CONNECTION_STATE_QUARANTINE ||
-        nextState == pb.ConnectionState.CONNECTION_STATE_FAILOVER) {
+        nextState == pb.ConnectionState.CONNECTION_STATE_FAILOVER ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_QUARANTINE) {
       _sawAutoSwitchPhase = true;
     } else if (nextState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
-        nextState == pb.ConnectionState.CONNECTION_STATE_STOPPING) {
+        nextState == pb.ConnectionState.CONNECTION_STATE_STOPPING ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_FAULT) {
       _sawAutoSwitchPhase = false;
-    }
+      _lastVerifiedEntryId = '';
+      _lastVerifiedOutboundTag = '';
+    } else if (nextState ==
+        pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED) {
+      final String entryId = next.status.activeEntryId;
+      final String outboundTag = next.status.activeOutboundTag;
+      final bool hadVerifiedNode = _lastVerifiedEntryId.isNotEmpty;
+      final bool nodeChanged = entryId != _lastVerifiedEntryId ||
+          outboundTag != _lastVerifiedOutboundTag;
 
-    final bool nodeChanged = next.status.activeEntryId != _lastActiveEntryId ||
-        next.status.activeOutboundTag != _lastActiveOutboundTag;
-    final bool enteredVerifiedOrUnverified =
-        nextState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
-            nextState ==
-                pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED;
-
-    if (_sawAutoSwitchPhase &&
-        enteredVerifiedOrUnverified &&
-        (nodeChanged ||
-            _lastConnectionState ==
-                pb.ConnectionState.CONNECTION_STATE_SWITCHING ||
-            _lastConnectionState ==
-                pb.ConnectionState.CONNECTION_STATE_FAILOVER)) {
-      _sawAutoSwitchPhase = false;
-      final String label = _resolveServerLabel(next.status);
-      if (label.isNotEmpty) {
-        unawaited(_toasts.notifyAutoSwitch(label));
+      if (_sawAutoSwitchPhase && hadVerifiedNode && nodeChanged) {
+        final String label = _resolveServerLabel(next.status);
+        if (label.isNotEmpty) {
+          unawaited(_toasts.notifyAutoSwitch(label));
+        }
       }
+
+      _sawAutoSwitchPhase = false;
+      _lastVerifiedEntryId = entryId;
+      _lastVerifiedOutboundTag = outboundTag;
     }
 
     if (prev?.updateInfo != next.updateInfo) {
       unawaited(_toasts.notifyUpdateAvailable(next.updateInfo));
     }
-
-    _lastConnectionState = nextState;
-    _lastActiveEntryId = next.status.activeEntryId;
-    _lastActiveOutboundTag = next.status.activeOutboundTag;
   }
 
   String _resolveServerLabel(pb.EngineStatus status) {
@@ -344,6 +376,9 @@ class DesktopShellCoordinator {
     final pb.ConnectionState current = safeConnectionState(
       container.read(connectionProvider).status.state,
     );
+    if (current == pb.ConnectionState.CONNECTION_STATE_STOPPING) {
+      return;
+    }
     if (isConnectionActiveForTray(current)) {
       await _disconnectFromTrayOrHotkey();
     } else {
@@ -351,7 +386,7 @@ class DesktopShellCoordinator {
     }
   }
 
-  Future<void> _connectFromTrayOrHotkey() async {
+  Future<void> _connectFromTrayOrHotkey({String? entryId}) async {
     if (_disposed) {
       return;
     }
@@ -359,14 +394,38 @@ class DesktopShellCoordinator {
       final pb.ConnectionState current = safeConnectionState(
         container.read(connectionProvider).status.state,
       );
+      if (current == pb.ConnectionState.CONNECTION_STATE_STOPPING) {
+        return;
+      }
       if (current == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
           current == pb.ConnectionState.CONNECTION_STATE_FAULT) {
         await container.read(connectionProvider.notifier).resetError();
       }
-      await container.read(connectionProvider.notifier).connect();
+      await container.read(connectionProvider.notifier).connect(entryId: entryId);
     } catch (_) {
       // ConnectionNotifier captures error state.
     }
+  }
+
+  Future<void> _autoConnectFromTray() async {
+    if (_disposed) {
+      return;
+    }
+    final pb.ConnectionState current = safeConnectionState(
+      container.read(connectionProvider).status.state,
+    );
+    final bool isInactive =
+        current == pb.ConnectionState.CONNECTION_STATE_IDLE ||
+        current == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        current == pb.ConnectionState.CONNECTION_STATE_FAULT;
+    final bool hasServers = container.read(serversProvider).servers.any(
+          (pb.ServerSummary srv) =>
+              srv.serverClass != pb.ServerClass.SERVER_CLASS_STUB,
+        );
+    if (!isInactive || !hasServers) {
+      return;
+    }
+    await _connectFromTrayOrHotkey(entryId: '');
   }
 
   Future<void> _disconnectFromTrayOrHotkey() async {
@@ -384,9 +443,13 @@ class DesktopShellCoordinator {
     if (_disposed) {
       return;
     }
+    final String cleanId = entryId.trim();
+    if (cleanId.isEmpty) {
+      return;
+    }
     try {
       await container.read(serversProvider.notifier).selectServer(
-            entryId,
+            cleanId,
             reconnectIfActive: true,
           );
     } catch (_) {

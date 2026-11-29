@@ -5,6 +5,7 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import 'package:tray_manager/tray_manager.dart';
 
 import '../../data/engine_client/engine_client.dart';
+import '../../domain/reason_entry.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/format_utils.dart';
 import '../../ui/screens/home/home_status_matrix.dart';
@@ -71,8 +72,8 @@ bool isConnectionActiveForTray(pb.ConnectionState state) {
     case pb.ConnectionState.CONNECTION_STATE_FAILOVER:
     case pb.ConnectionState.CONNECTION_STATE_OFFLINE:
     case pb.ConnectionState.CONNECTION_STATE_SUSPENDED:
-    case pb.ConnectionState.CONNECTION_STATE_STOPPING:
       return true;
+    case pb.ConnectionState.CONNECTION_STATE_STOPPING:
     case pb.ConnectionState.CONNECTION_STATE_IDLE:
     case pb.ConnectionState.CONNECTION_STATE_ATTENTION:
     case pb.ConnectionState.CONNECTION_STATE_FAULT:
@@ -149,8 +150,10 @@ TrayServerSelection selectTopTrayServers(
 
 String _statusTitleForTray(
   pb.ConnectionState state,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, {
+  pb.ReasonCode reasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED,
+  ReasonEntry? reasonEntry,
+}) {
   switch (safeConnectionState(state)) {
     case pb.ConnectionState.CONNECTION_STATE_PROBING:
       return l10n.statusProbing;
@@ -178,6 +181,14 @@ String _statusTitleForTray(
     case pb.ConnectionState.CONNECTION_STATE_SUSPENDED:
       return l10n.statusSuspended;
     case pb.ConnectionState.CONNECTION_STATE_ATTENTION:
+      if (safeReasonCode(reasonCode) !=
+              pb.ReasonCode.REASON_CODE_UNSPECIFIED &&
+          reasonEntry != null &&
+          !reasonEntry.isFallback &&
+          reasonEntry.title.trim().isNotEmpty) {
+        return reasonEntry.title.trim();
+      }
+      return l10n.statusFault;
     case pb.ConnectionState.CONNECTION_STATE_FAULT:
       return l10n.statusFault;
     case pb.ConnectionState.CONNECTION_STATE_STOPPING:
@@ -196,9 +207,15 @@ String buildTrayTooltip({
   required pb.SpeedEvent speed,
   required AppLocalizations l10n,
   pb.ServerSummary? activeServer,
+  ReasonEntry? reasonEntry,
 }) {
   final pb.ConnectionState connState = safeConnectionState(status.state);
-  final String title = _statusTitleForTray(connState, l10n);
+  final String title = _statusTitleForTray(
+    connState,
+    l10n,
+    reasonCode: status.reasonCode,
+    reasonEntry: reasonEntry,
+  );
   final String serverName = activeServer != null && activeServer.remarks.isNotEmpty
       ? activeServer.remarks.trim()
       : status.activeOutboundTag.trim();
@@ -283,6 +300,7 @@ class TrayController with TrayListener {
     required Future<void> Function() onToggleWindow,
     required Future<void> Function() onShowWindow,
     required Future<void> Function() onConnect,
+    Future<void> Function()? onAutoConnect,
     required Future<void> Function() onDisconnect,
     required Future<void> Function(String entryId) onSelectServer,
     required Future<void> Function(pb.ConnectionMode mode) onSelectMode,
@@ -292,6 +310,7 @@ class TrayController with TrayListener {
         _onToggleWindow = onToggleWindow,
         _onShowWindow = onShowWindow,
         _onConnect = onConnect,
+        _onAutoConnect = onAutoConnect ?? onConnect,
         _onDisconnect = onDisconnect,
         _onSelectServer = onSelectServer,
         _onSelectMode = onSelectMode,
@@ -313,6 +332,7 @@ class TrayController with TrayListener {
   final Future<void> Function() _onToggleWindow;
   final Future<void> Function() _onShowWindow;
   final Future<void> Function() _onConnect;
+  final Future<void> Function() _onAutoConnect;
   final Future<void> Function() _onDisconnect;
   final Future<void> Function(String entryId) _onSelectServer;
   final Future<void> Function(pb.ConnectionMode mode) _onSelectMode;
@@ -331,6 +351,7 @@ class TrayController with TrayListener {
     required pb.SpeedEvent speed,
     required List<pb.ServerSummary> servers,
     required pb.ConnectionMode currentMode,
+    ReasonEntry? reasonEntry,
   }) async {
     if (!_initialized) {
       _initialized = true;
@@ -341,6 +362,7 @@ class TrayController with TrayListener {
       speed: speed,
       servers: servers,
       currentMode: currentMode,
+      reasonEntry: reasonEntry,
     );
   }
 
@@ -361,9 +383,28 @@ class TrayController with TrayListener {
       servers,
       activeEntryId: activeEntryId,
     );
-    final pb.ServerSummary? pool = selection.autoPool;
+    final pb.ServerSummary? rawPool = selection.autoPool;
+    final pb.ServerSummary? pool =
+        rawPool != null && rawPool.entryId.trim().isNotEmpty ? rawPool : null;
     final bool autoSelected = activeEntryId.isEmpty ||
         (pool != null && activeEntryId == pool.entryId);
+
+    final bool isInactiveForAutoConnect =
+        connState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
+        connState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        connState == pb.ConnectionState.CONNECTION_STATE_FAULT;
+    final bool hasSelectableServers = selection.topServers.isNotEmpty;
+    final bool autoDisabled =
+        pool == null && (!isInactiveForAutoConnect || !hasSelectableServers);
+
+    final void Function(MenuItem)? autoOnClick;
+    if (pool != null) {
+      autoOnClick = (_) => unawaited(_onSelectServer(pool.entryId));
+    } else if (!autoDisabled) {
+      autoOnClick = (_) => unawaited(_onAutoConnect());
+    } else {
+      autoOnClick = null;
+    }
 
     final List<MenuItem> serverItems = <MenuItem>[
       MenuItem.checkbox(
@@ -372,7 +413,8 @@ class TrayController with TrayListener {
             ? '${_l10n.nodeAutoLabel} · ${pool.remarks}'
             : _l10n.nodeAutoLabel,
         checked: autoSelected,
-        onClick: (_) => unawaited(_onSelectServer(pool?.entryId ?? '')),
+        disabled: autoDisabled,
+        onClick: autoOnClick,
       ),
     ];
 
@@ -430,7 +472,9 @@ class TrayController with TrayListener {
           key: keyToggleConnection,
           label: active ? _l10n.actionDisconnect : _l10n.actionConnect,
           disabled: stopping,
-          onClick: (_) => unawaited(active ? _onDisconnect() : _onConnect()),
+          onClick: stopping
+              ? null
+              : (_) => unawaited(active ? _onDisconnect() : _onConnect()),
         ),
         MenuItem.separator(),
         MenuItem.submenu(
@@ -464,6 +508,7 @@ class TrayController with TrayListener {
     required pb.SpeedEvent speed,
     required List<pb.ServerSummary> servers,
     required pb.ConnectionMode currentMode,
+    ReasonEntry? reasonEntry,
   }) async {
     final pb.ConnectionState connState = safeConnectionState(status.state);
     final TrayIconColor color = trayColorForState(connState);
@@ -482,6 +527,7 @@ class TrayController with TrayListener {
       speed: speed,
       l10n: _l10n,
       activeServer: activeServer,
+      reasonEntry: reasonEntry,
     );
 
     if (_lastColor != color) {
