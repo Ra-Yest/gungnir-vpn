@@ -1344,4 +1344,117 @@ class AppLocalizationsRu extends AppLocalizations {
   String toastUpdateReadyBody(String version) {
     return 'Доступна новая версия $version.';
   }
+
+  @override
+  String get checkScreenTitle => 'Проверка и диагностика';
+
+  @override
+  String get checkScreenSubtitle =>
+      'Проверка утечек, 6-шаговая диагностика, сброс сети и журнал переходов';
+
+  @override
+  String get checkTabDiagnostics => 'Диагностика';
+
+  @override
+  String get checkTabTimeline => 'Журнал';
+
+  @override
+  String get checkSomethingWrongTitle => 'Что-то не так?';
+
+  @override
+  String get checkSomethingWrongSubtitle =>
+      'Пошагово проверяет сеть, DNS, подписку, сервер, туннель и утечки.';
+
+  @override
+  String get checkStartDiagnosticsButton => 'Запустить проверку';
+
+  @override
+  String get checkDiagnosticsRunning => 'Выполняется диагностика…';
+
+  @override
+  String get checkResetNetworkTitle => 'Сброс сетевого стека';
+
+  @override
+  String get checkResetNetworkSubtitle =>
+      'Восстанавливает системные настройки DNS, маршруты и адаптеры Windows после сбоя.';
+
+  @override
+  String get checkResetNetworkButton => 'Сбросить сеть';
+
+  @override
+  String get checkResetNetworkConfirmTitle => 'Сбросить сетевые настройки?';
+
+  @override
+  String get checkResetNetworkConfirmMessage =>
+      'Служба очистит кэш DNS, сбросит маршруты туннеля и перезапустит сетевые параметры.';
+
+  @override
+  String get checkResetNetworkConfirmWarning =>
+      'Текущее VPN-соединение может кратковременно прерваться.';
+
+  @override
+  String checkResetNetworkResultSuccess(String summary) {
+    return 'Сеть сброшена: $summary';
+  }
+
+  @override
+  String checkResetNetworkResultFailed(String summary) {
+    return 'Не удалось сбросить сеть: $summary';
+  }
+
+  @override
+  String get checkExportTitle => 'Экспорт диагностики и логи';
+
+  @override
+  String get checkExportSubtitle =>
+      'Архив формируется службой с принудительной маскировкой токенов, UUID и ключей.';
+
+  @override
+  String get checkExportIncludeLogs =>
+      'Включить маскированные логи ядра и службы';
+
+  @override
+  String get checkExportButton => 'Экспортировать диагностику';
+
+  @override
+  String checkExportPathLabel(String path) {
+    return 'Файл: $path';
+  }
+
+  @override
+  String checkExportSizeLabel(String size) {
+    return 'Размер: $size';
+  }
+
+  @override
+  String get checkExportSecretsMasked => 'Секреты замаскированы';
+
+  @override
+  String get checkLogViewerTitle => 'Маскированный журнал диагностики';
+
+  @override
+  String get checkLogViewerCopyButton => 'Копировать сводку';
+
+  @override
+  String get checkLogViewerCopiedNotice => 'Маскированная сводка скопирована';
+
+  @override
+  String get checkTimelineLoadMore => 'Загрузить ещё';
+
+  @override
+  String checkTimelineTransitionLabel(String fromState, String toState) {
+    return '$fromState → $toState';
+  }
+
+  @override
+  String get checkErrorTitle => 'Ошибка диагностики';
+
+  @override
+  String get checkStateQuarantine => 'Карантин';
+
+  @override
+  String get checkStateFailover => 'Резервный маршрут';
+
+  @override
+  String get checkStateAttention => 'Требуется внимание';
 }

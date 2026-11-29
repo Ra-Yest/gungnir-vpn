@@ -2325,6 +2325,198 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Доступна новая версия {version}.'**
   String toastUpdateReadyBody(String version);
+
+  /// Top title on Check/Diagnostics screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка и диагностика'**
+  String get checkScreenTitle;
+
+  /// Subtitle on Check/Diagnostics screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка утечек, 6-шаговая диагностика, сброс сети и журнал переходов'**
+  String get checkScreenSubtitle;
+
+  /// Diagnostics tab label on Check screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Диагностика'**
+  String get checkTabDiagnostics;
+
+  /// Timeline tab label on Check screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Журнал'**
+  String get checkTabTimeline;
+
+  /// Section title for 6-step diagnostics runner
+  ///
+  /// In ru, this message translates to:
+  /// **'Что-то не так?'**
+  String get checkSomethingWrongTitle;
+
+  /// Section subtitle for 6-step diagnostics runner
+  ///
+  /// In ru, this message translates to:
+  /// **'Пошагово проверяет сеть, DNS, подписку, сервер, туннель и утечки.'**
+  String get checkSomethingWrongSubtitle;
+
+  /// Button label to start 6-step diagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Запустить проверку'**
+  String get checkStartDiagnosticsButton;
+
+  /// Label shown while 6-step diagnostics is running
+  ///
+  /// In ru, this message translates to:
+  /// **'Выполняется диагностика…'**
+  String get checkDiagnosticsRunning;
+
+  /// Section title for ResetNetwork action
+  ///
+  /// In ru, this message translates to:
+  /// **'Сброс сетевого стека'**
+  String get checkResetNetworkTitle;
+
+  /// Section subtitle for ResetNetwork action
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстанавливает системные настройки DNS, маршруты и адаптеры Windows после сбоя.'**
+  String get checkResetNetworkSubtitle;
+
+  /// Button label to open ResetNetwork confirmation sheet
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить сеть'**
+  String get checkResetNetworkButton;
+
+  /// ConfirmSheet title before ResetNetwork
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить сетевые настройки?'**
+  String get checkResetNetworkConfirmTitle;
+
+  /// ConfirmSheet message before ResetNetwork
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба очистит кэш DNS, сбросит маршруты туннеля и перезапустит сетевые параметры.'**
+  String get checkResetNetworkConfirmMessage;
+
+  /// ConfirmSheet warning before ResetNetwork
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущее VPN-соединение может кратковременно прерваться.'**
+  String get checkResetNetworkConfirmWarning;
+
+  /// Success result text after ResetNetwork
+  ///
+  /// In ru, this message translates to:
+  /// **'Сеть сброшена: {summary}'**
+  String checkResetNetworkResultSuccess(String summary);
+
+  /// Failure result text after ResetNetwork
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось сбросить сеть: {summary}'**
+  String checkResetNetworkResultFailed(String summary);
+
+  /// Section title for ExportDiagnostics and masked log viewer
+  ///
+  /// In ru, this message translates to:
+  /// **'Экспорт диагностики и логи'**
+  String get checkExportTitle;
+
+  /// Section subtitle for ExportDiagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Архив формируется службой с принудительной маскировкой токенов, UUID и ключей.'**
+  String get checkExportSubtitle;
+
+  /// Checkbox/switch label for includeLogs in ExportDiagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Включить маскированные логи ядра и службы'**
+  String get checkExportIncludeLogs;
+
+  /// Button label to trigger daemon-side ExportDiagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Экспортировать диагностику'**
+  String get checkExportButton;
+
+  /// Output path label after ExportDiagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл: {path}'**
+  String checkExportPathLabel(String path);
+
+  /// Archive size label after ExportDiagnostics
+  ///
+  /// In ru, this message translates to:
+  /// **'Размер: {size}'**
+  String checkExportSizeLabel(String size);
+
+  /// Badge confirming secrets are masked in diagnostics export
+  ///
+  /// In ru, this message translates to:
+  /// **'Секреты замаскированы'**
+  String get checkExportSecretsMasked;
+
+  /// Heading for masked log viewer panel
+  ///
+  /// In ru, this message translates to:
+  /// **'Маскированный журнал диагностики'**
+  String get checkLogViewerTitle;
+
+  /// Button to copy masked log summary to clipboard
+  ///
+  /// In ru, this message translates to:
+  /// **'Копировать сводку'**
+  String get checkLogViewerCopyButton;
+
+  /// Snackbar notice after copying masked log summary
+  ///
+  /// In ru, this message translates to:
+  /// **'Маскированная сводка скопирована'**
+  String get checkLogViewerCopiedNotice;
+
+  /// Button to load older timeline entries
+  ///
+  /// In ru, this message translates to:
+  /// **'Загрузить ещё'**
+  String get checkTimelineLoadMore;
+
+  /// Fallback transition title when transitionId is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'{fromState} → {toState}'**
+  String checkTimelineTransitionLabel(String fromState, String toState);
+
+  /// Title for error InlineNotice on Check screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка диагностики'**
+  String get checkErrorTitle;
+
+  /// Localized FSM Quarantine state label in Timeline
+  ///
+  /// In ru, this message translates to:
+  /// **'Карантин'**
+  String get checkStateQuarantine;
+
+  /// Localized FSM Failover state label in Timeline
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервный маршрут'**
+  String get checkStateFailover;
+
+  /// Localized FSM Attention state label in Timeline
+  ///
+  /// In ru, this message translates to:
+  /// **'Требуется внимание'**
+  String get checkStateAttention;
 }
 
 class _AppLocalizationsDelegate

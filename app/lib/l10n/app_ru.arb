@@ -1798,5 +1798,161 @@
         "type": "String"
       }
     }
+  },
+  "checkScreenTitle": "Проверка и диагностика",
+  "@checkScreenTitle": {
+    "description": "Top title on Check/Diagnostics screen"
+  },
+  "checkScreenSubtitle": "Проверка утечек, 6-шаговая диагностика, сброс сети и журнал переходов",
+  "@checkScreenSubtitle": {
+    "description": "Subtitle on Check/Diagnostics screen"
+  },
+  "checkTabDiagnostics": "Диагностика",
+  "@checkTabDiagnostics": {
+    "description": "Diagnostics tab label on Check screen"
+  },
+  "checkTabTimeline": "Журнал",
+  "@checkTabTimeline": {
+    "description": "Timeline tab label on Check screen"
+  },
+  "checkSomethingWrongTitle": "Что-то не так?",
+  "@checkSomethingWrongTitle": {
+    "description": "Section title for 6-step diagnostics runner"
+  },
+  "checkSomethingWrongSubtitle": "Пошагово проверяет сеть, DNS, подписку, сервер, туннель и утечки.",
+  "@checkSomethingWrongSubtitle": {
+    "description": "Section subtitle for 6-step diagnostics runner"
+  },
+  "checkStartDiagnosticsButton": "Запустить проверку",
+  "@checkStartDiagnosticsButton": {
+    "description": "Button label to start 6-step diagnostics"
+  },
+  "checkDiagnosticsRunning": "Выполняется диагностика…",
+  "@checkDiagnosticsRunning": {
+    "description": "Label shown while 6-step diagnostics is running"
+  },
+  "checkResetNetworkTitle": "Сброс сетевого стека",
+  "@checkResetNetworkTitle": {
+    "description": "Section title for ResetNetwork action"
+  },
+  "checkResetNetworkSubtitle": "Восстанавливает системные настройки DNS, маршруты и адаптеры Windows после сбоя.",
+  "@checkResetNetworkSubtitle": {
+    "description": "Section subtitle for ResetNetwork action"
+  },
+  "checkResetNetworkButton": "Сбросить сеть",
+  "@checkResetNetworkButton": {
+    "description": "Button label to open ResetNetwork confirmation sheet"
+  },
+  "checkResetNetworkConfirmTitle": "Сбросить сетевые настройки?",
+  "@checkResetNetworkConfirmTitle": {
+    "description": "ConfirmSheet title before ResetNetwork"
+  },
+  "checkResetNetworkConfirmMessage": "Служба очистит кэш DNS, сбросит маршруты туннеля и перезапустит сетевые параметры.",
+  "@checkResetNetworkConfirmMessage": {
+    "description": "ConfirmSheet message before ResetNetwork"
+  },
+  "checkResetNetworkConfirmWarning": "Текущее VPN-соединение может кратковременно прерваться.",
+  "@checkResetNetworkConfirmWarning": {
+    "description": "ConfirmSheet warning before ResetNetwork"
+  },
+  "checkResetNetworkResultSuccess": "Сеть сброшена: {summary}",
+  "@checkResetNetworkResultSuccess": {
+    "description": "Success result text after ResetNetwork",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "checkResetNetworkResultFailed": "Не удалось сбросить сеть: {summary}",
+  "@checkResetNetworkResultFailed": {
+    "description": "Failure result text after ResetNetwork",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "checkExportTitle": "Экспорт диагностики и логи",
+  "@checkExportTitle": {
+    "description": "Section title for ExportDiagnostics and masked log viewer"
+  },
+  "checkExportSubtitle": "Архив формируется службой с принудительной маскировкой токенов, UUID и ключей.",
+  "@checkExportSubtitle": {
+    "description": "Section subtitle for ExportDiagnostics"
+  },
+  "checkExportIncludeLogs": "Включить маскированные логи ядра и службы",
+  "@checkExportIncludeLogs": {
+    "description": "Checkbox/switch label for includeLogs in ExportDiagnostics"
+  },
+  "checkExportButton": "Экспортировать диагностику",
+  "@checkExportButton": {
+    "description": "Button label to trigger daemon-side ExportDiagnostics"
+  },
+  "checkExportPathLabel": "Файл: {path}",
+  "@checkExportPathLabel": {
+    "description": "Output path label after ExportDiagnostics",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "checkExportSizeLabel": "Размер: {size}",
+  "@checkExportSizeLabel": {
+    "description": "Archive size label after ExportDiagnostics",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "checkExportSecretsMasked": "Секреты замаскированы",
+  "@checkExportSecretsMasked": {
+    "description": "Badge confirming secrets are masked in diagnostics export"
+  },
+  "checkLogViewerTitle": "Маскированный журнал диагностики",
+  "@checkLogViewerTitle": {
+    "description": "Heading for masked log viewer panel"
+  },
+  "checkLogViewerCopyButton": "Копировать сводку",
+  "@checkLogViewerCopyButton": {
+    "description": "Button to copy masked log summary to clipboard"
+  },
+  "checkLogViewerCopiedNotice": "Маскированная сводка скопирована",
+  "@checkLogViewerCopiedNotice": {
+    "description": "Snackbar notice after copying masked log summary"
+  },
+  "checkTimelineLoadMore": "Загрузить ещё",
+  "@checkTimelineLoadMore": {
+    "description": "Button to load older timeline entries"
+  },
+  "checkTimelineTransitionLabel": "{fromState} → {toState}",
+  "@checkTimelineTransitionLabel": {
+    "description": "Fallback transition title when transitionId is empty",
+    "placeholders": {
+      "fromState": {
+        "type": "String"
+      },
+      "toState": {
+        "type": "String"
+      }
+    }
+  },
+  "checkErrorTitle": "Ошибка диагностики",
+  "@checkErrorTitle": {
+    "description": "Title for error InlineNotice on Check screen"
+  },
+  "checkStateQuarantine": "Карантин",
+  "@checkStateQuarantine": {
+    "description": "Localized FSM Quarantine state label in Timeline"
+  },
+  "checkStateFailover": "Резервный маршрут",
+  "@checkStateFailover": {
+    "description": "Localized FSM Failover state label in Timeline"
+  },
+  "checkStateAttention": "Требуется внимание",
+  "@checkStateAttention": {
+    "description": "Localized FSM Attention state label in Timeline"
   }
 }
