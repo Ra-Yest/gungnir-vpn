@@ -19,6 +19,7 @@ class ZapretState {
     this.isProbing = false,
     this.isLoading = false,
     this.lastDiscordClear,
+    this.lastReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED,
     this.errorMessage,
   }) : status = status ?? pb.ZapretStatus();
 
@@ -29,6 +30,7 @@ class ZapretState {
   final bool isProbing;
   final bool isLoading;
   final pb.ClearDiscordCacheResponse? lastDiscordClear;
+  final pb.ReasonCode lastReasonCode;
   final String? errorMessage;
 
   ZapretState copyWith({
@@ -40,6 +42,8 @@ class ZapretState {
     bool? isProbing,
     bool? isLoading,
     pb.ClearDiscordCacheResponse? lastDiscordClear,
+    pb.ReasonCode? lastReasonCode,
+    bool clearLastReasonCode = false,
     String? errorMessage,
     bool clearErrorMessage = false,
   }) {
@@ -53,6 +57,9 @@ class ZapretState {
       isProbing: isProbing ?? this.isProbing,
       isLoading: isLoading ?? this.isLoading,
       lastDiscordClear: lastDiscordClear ?? this.lastDiscordClear,
+      lastReasonCode: clearLastReasonCode
+          ? pb.ReasonCode.REASON_CODE_UNSPECIFIED
+          : (lastReasonCode ?? this.lastReasonCode),
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
@@ -69,6 +76,7 @@ class ZapretState {
             other.isProbing == isProbing &&
             other.isLoading == isLoading &&
             other.lastDiscordClear == lastDiscordClear &&
+            other.lastReasonCode == lastReasonCode &&
             other.errorMessage == errorMessage);
   }
 
@@ -81,6 +89,7 @@ class ZapretState {
         isProbing,
         isLoading,
         lastDiscordClear,
+        lastReasonCode,
         errorMessage,
       );
 }
@@ -93,6 +102,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
   final Set<String> _ignoredProbeOpIds = <String>{};
   final Set<String> _completedProbeOpIds = <String>{};
   int _probeEpoch = 0;
+  int _statusEpoch = 0;
 
   @override
   ZapretState build() {
@@ -102,6 +112,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
     _ignoredProbeOpIds.clear();
     _completedProbeOpIds.clear();
     _probeEpoch = 0;
+    _statusEpoch = 0;
 
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
@@ -112,6 +123,56 @@ class ZapretNotifier extends Notifier<ZapretState> {
     });
 
     return ZapretState();
+  }
+
+  void _recordError(
+    Object err, {
+    bool? isLoading,
+    bool? isProbing,
+    bool clearActiveProbeOperationId = false,
+  }) {
+    final pb.ReasonCode reason;
+    final String? cleanMessage;
+    if (err is EngineRpcException) {
+      reason = safeReasonCode(err.reasonCode);
+      final String msg = err.message.trim();
+      final String detail = err.detail.trim();
+      if (msg.isNotEmpty) {
+        cleanMessage = msg;
+      } else if (detail.isNotEmpty) {
+        cleanMessage = detail;
+      } else if (reason == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+        cleanMessage = err.code.name.isNotEmpty
+            ? err.code.name
+            : 'RPC_${err.code.value}';
+      } else {
+        cleanMessage = null;
+      }
+    } else {
+      reason = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+      final String text = err.toString().trim();
+      cleanMessage = text.isNotEmpty ? text : null;
+    }
+
+    state = state.copyWith(
+      isLoading: isLoading,
+      isProbing: isProbing,
+      clearActiveProbeOperationId: clearActiveProbeOperationId,
+      lastReasonCode: reason,
+      errorMessage: cleanMessage,
+      clearErrorMessage: cleanMessage == null,
+    );
+  }
+
+  void dismissInlineNotice() {
+    if (state.lastReasonCode == pb.ReasonCode.REASON_CODE_UNSPECIFIED &&
+        state.errorMessage == null) {
+      return;
+    }
+    state = state.copyWith(
+      clearLastReasonCode: true,
+      clearErrorMessage: true,
+    );
   }
 
   void _handleEvent(pb.EngineEvent event) {
@@ -135,30 +196,39 @@ class ZapretNotifier extends Notifier<ZapretState> {
       return;
     }
 
+    final pb.ReasonCode stepReason = safeReasonCode(step.reasonCode);
+    final pb.StepProgressEvent copiedStep = step.deepCopy()
+      ..reasonCode = stepReason;
+
     final List<pb.StepProgressEvent> nextSteps =
         List<pb.StepProgressEvent>.from(state.autoProbeSteps);
     final int existingIdx = nextSteps.indexWhere(
-      (pb.StepProgressEvent e) => e.stepId == step.stepId,
+      (pb.StepProgressEvent e) => e.stepId == copiedStep.stepId,
     );
     if (existingIdx >= 0) {
-      nextSteps[existingIdx] = step.deepCopy();
+      if (copiedStep.reasonCode == pb.ReasonCode.REASON_CODE_UNSPECIFIED &&
+          nextSteps[existingIdx].reasonCode !=
+              pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+        copiedStep.reasonCode = nextSteps[existingIdx].reasonCode;
+      }
+      nextSteps[existingIdx] = copiedStep;
     } else {
-      nextSteps.add(step.deepCopy());
+      nextSteps.add(copiedStep);
     }
 
-    final bool isTerminal = step.finished || step.cancelled;
+    final bool isTerminal = copiedStep.finished || copiedStep.cancelled;
     if (isTerminal) {
-      _completedProbeOpIds.add(step.operationId);
+      _completedProbeOpIds.add(copiedStep.operationId);
     }
 
     state = state.copyWith(
       autoProbeSteps: nextSteps,
       isProbing: !isTerminal,
-      activeProbeOperationId: isTerminal ? null : step.operationId,
+      activeProbeOperationId: isTerminal ? null : copiedStep.operationId,
       clearActiveProbeOperationId: isTerminal,
     );
 
-    if (step.finished && !step.cancelled) {
+    if (copiedStep.finished && !copiedStep.cancelled) {
       unawaited(_refreshStatusAfterAutoProbe());
     }
   }
@@ -167,7 +237,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
     try {
       await load();
     } catch (_) {
-      // load() already records state.errorMessage.
+      // load() already records state.errorMessage and state.lastReasonCode.
     }
   }
 
@@ -175,22 +245,38 @@ class ZapretNotifier extends Notifier<ZapretState> {
     if (!snap.hasZapret()) {
       return;
     }
+    _statusEpoch++;
     state = state.copyWith(
       status: snap.zapret.deepCopy(),
       isLoading: false,
       clearErrorMessage: true,
+      clearLastReasonCode: true,
     );
   }
 
   Future<pb.ZapretStatus> load() async {
     final EngineClient client = ref.read(engineClientProvider);
-    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    final int epoch = ++_statusEpoch;
+    state = state.copyWith(
+      isLoading: true,
+      clearErrorMessage: true,
+      clearLastReasonCode: true,
+    );
     try {
       final pb.GetZapretStatusResponse resp = await client.getZapretStatus();
-      state = state.copyWith(status: resp.status.deepCopy(), isLoading: false);
+      if (epoch == _statusEpoch) {
+        state = state.copyWith(
+          status: resp.status.deepCopy(),
+          isLoading: false,
+          clearErrorMessage: true,
+          clearLastReasonCode: true,
+        );
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
       return state.status;
     } catch (err) {
-      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      _recordError(err, isLoading: false);
       rethrow;
     }
   }
@@ -201,55 +287,107 @@ class ZapretNotifier extends Notifier<ZapretState> {
     required pb.ZapretIpsetMode ipsetMode,
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.SetZapretConfigResponse resp = await client.setZapretConfig(
-      pb.SetZapretConfigRequest(
-        strategyId: strategyId,
-        gameFilterMode: gameFilterMode,
-        ipsetMode: ipsetMode,
-      ),
-    );
-    state = state.copyWith(status: resp.status.deepCopy());
-    return state.status;
+    try {
+      final pb.SetZapretConfigResponse resp = await client.setZapretConfig(
+        pb.SetZapretConfigRequest(
+          strategyId: strategyId,
+          gameFilterMode: gameFilterMode,
+          ipsetMode: ipsetMode,
+        ),
+      );
+      _statusEpoch++;
+      state = state.copyWith(
+        status: resp.status.deepCopy(),
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
+      );
+      return state.status;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
+    }
   }
 
   Future<pb.InstallOrUpdateZapretResponse> installOrUpdate({
     bool force = false,
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
-    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    final int epoch = ++_statusEpoch;
+    state = state.copyWith(
+      isLoading: true,
+      clearErrorMessage: true,
+      clearLastReasonCode: true,
+    );
     try {
       final pb.InstallOrUpdateZapretResponse resp =
           await client.installOrUpdateZapret(force: force);
-      state = state.copyWith(status: resp.status.deepCopy(), isLoading: false);
+      if (epoch == _statusEpoch) {
+        state = state.copyWith(
+          status: resp.status.deepCopy(),
+          isLoading: false,
+          clearErrorMessage: true,
+          clearLastReasonCode: true,
+        );
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
       return resp;
     } catch (err) {
-      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      _recordError(err, isLoading: false);
       rethrow;
     }
   }
 
   Future<pb.ZapretStatus> rollback() async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.RollbackZapretResponse resp = await client.rollbackZapret();
-    state = state.copyWith(status: resp.status.deepCopy());
-    return state.status;
+    try {
+      final pb.RollbackZapretResponse resp = await client.rollbackZapret();
+      _statusEpoch++;
+      state = state.copyWith(
+        status: resp.status.deepCopy(),
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
+      );
+      return state.status;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
+    }
   }
 
   Future<List<String>> readUserList() async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.ReadZapretUserListResponse resp =
-        await client.readZapretUserList();
-    final List<String> lines = List<String>.from(resp.lines);
-    state = state.copyWith(userListLines: lines);
-    return lines;
+    try {
+      final pb.ReadZapretUserListResponse resp =
+          await client.readZapretUserList();
+      final List<String> lines = List<String>.from(resp.lines);
+      state = state.copyWith(
+        userListLines: lines,
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
+      );
+      return lines;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
+    }
   }
 
   Future<int> writeUserList(List<String> lines) async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.WriteZapretUserListResponse resp =
-        await client.writeZapretUserList(lines);
-    state = state.copyWith(userListLines: List<String>.from(lines));
-    return resp.lineCount;
+    try {
+      final pb.WriteZapretUserListResponse resp =
+          await client.writeZapretUserList(lines);
+      state = state.copyWith(
+        userListLines: List<String>.from(lines),
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
+      );
+      return resp.lineCount;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
+    }
   }
 
   Future<pb.StartZapretAutoProbeResponse> startAutoProbe() async {
@@ -265,6 +403,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
       isProbing: true,
       clearActiveProbeOperationId: true,
       clearErrorMessage: true,
+      clearLastReasonCode: true,
     );
 
     try {
@@ -287,9 +426,10 @@ class ZapretNotifier extends Notifier<ZapretState> {
         clearActiveProbeOperationId: alreadyCompleted,
       );
       return resp;
-    } catch (_) {
+    } catch (err) {
       if (_probeEpoch == epoch) {
-        state = state.copyWith(
+        _recordError(
+          err,
           isProbing: false,
           clearActiveProbeOperationId: true,
         );
@@ -301,25 +441,47 @@ class ZapretNotifier extends Notifier<ZapretState> {
   Future<bool> cancelAutoProbe() async {
     final String? opId = state.activeProbeOperationId;
     if (opId == null || opId.isEmpty) {
+      if (state.isProbing) {
+        state = state.copyWith(isProbing: false);
+        await _refreshStatusAfterAutoProbe();
+      }
       return false;
     }
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.CancelStepOperationResponse resp =
-        await client.cancelStepOperation(opId);
-    if (resp.cancelled) {
+    try {
+      final pb.CancelStepOperationResponse resp =
+          await client.cancelStepOperation(opId);
       _ignoredProbeOpIds.add(opId);
       state = state.copyWith(
         isProbing: false,
         clearActiveProbeOperationId: true,
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
       );
+      if (!resp.cancelled) {
+        await _refreshStatusAfterAutoProbe();
+      }
+      return resp.cancelled;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
     }
-    return resp.cancelled;
   }
 
   Future<pb.ClearDiscordCacheResponse> clearDiscordCache() async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.ClearDiscordCacheResponse resp = await client.clearDiscordCache();
-    state = state.copyWith(lastDiscordClear: resp);
-    return resp;
+    try {
+      final pb.ClearDiscordCacheResponse resp =
+          await client.clearDiscordCache();
+      state = state.copyWith(
+        lastDiscordClear: resp,
+        clearErrorMessage: true,
+        clearLastReasonCode: true,
+      );
+      return resp;
+    } catch (err) {
+      _recordError(err);
+      rethrow;
+    }
   }
 }

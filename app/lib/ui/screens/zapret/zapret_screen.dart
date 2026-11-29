@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../../core/theme/tokens.dart';
+import '../../../data/engine_client/engine_client.dart';
+import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -66,6 +68,7 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
   bool _userListDirty = false;
   bool _isBusyAction = false;
   String? _actionError;
+  pb.ReasonCode _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
   String? _dismissedStateError;
 
   @override
@@ -95,11 +98,7 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
       await notifier.load();
       await notifier.readUserList();
     } catch (err) {
-      if (mounted) {
-        setState(() {
-          _actionError = err.toString();
-        });
-      }
+      _recordCaughtError(err);
     }
   }
 
@@ -111,6 +110,48 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
     return trimmed.isEmpty ? null : trimmed;
   }
 
+  String? _cleanExceptionMessage(Object err) {
+    if (err is EngineRpcException) {
+      final String msg = err.message.trim();
+      if (msg.isNotEmpty) {
+        return msg;
+      }
+      final String detail = err.detail.trim();
+      if (detail.isNotEmpty) {
+        return detail;
+      }
+      final pb.ReasonCode reason = safeReasonCode(err.reasonCode);
+      if (reason == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+        return err.code.name.isNotEmpty
+            ? err.code.name
+            : 'RPC_${err.code.value}';
+      }
+      return null;
+    }
+    return _nonEmptyError(err.toString());
+  }
+
+  void _recordCaughtError(Object err) {
+    if (!mounted) {
+      return;
+    }
+    final ZapretState latest = ref.read(zapretProvider);
+    final bool alreadyRecorded = _nonEmptyError(latest.errorMessage) != null ||
+        safeReasonCode(latest.lastReasonCode) !=
+            pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+    setState(() {
+      if (alreadyRecorded) {
+        _actionError = null;
+        _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+      } else {
+        _actionError = _cleanExceptionMessage(err);
+        _actionReasonCode = err is EngineRpcException
+            ? safeReasonCode(err.reasonCode)
+            : pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+      }
+    });
+  }
+
   Future<void> _runGuarded(Future<void> Function() action) async {
     if (_isBusyAction) {
       return;
@@ -118,16 +159,13 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
     setState(() {
       _isBusyAction = true;
       _actionError = null;
+      _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
       _dismissedStateError = null;
     });
     try {
       await action();
     } catch (err) {
-      if (mounted) {
-        setState(() {
-          _actionError = err.toString();
-        });
-      }
+      _recordCaughtError(err);
     } finally {
       if (mounted) {
         setState(() {
@@ -135,6 +173,60 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
         });
       }
     }
+  }
+
+  Future<void> _showErrorDetailsDialog(
+    BuildContext context,
+    ReasonEntry entry,
+    String detail,
+  ) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppPalette palette = AppPalette.of(context);
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+            side: BorderSide(
+              color: palette.outline,
+              width: AppTokens.outlineWidth,
+            ),
+          ),
+          title: Text(
+            entry.title,
+            style: textTheme.titleLarge?.copyWith(color: palette.text),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (entry.hint.isNotEmpty)
+                Text(
+                  entry.hint,
+                  style: textTheme.bodyMedium?.copyWith(color: palette.text),
+                ),
+              if (detail.isNotEmpty && detail != entry.hint) ...<Widget>[
+                const SizedBox(height: AppTokens.space12),
+                Text(
+                  detail,
+                  style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+                ),
+              ],
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.actionClose),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   String _resolveStrategyId(pb.ZapretStatus status, String? overrideId) {
@@ -227,6 +319,10 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
+
+    // Watch catalog so ReasonEntry values refresh once reasons.ru.json loads.
+    ref.watch(reasonsCatalogProvider);
+
     final ZapretState zapretState = ref.watch(zapretProvider);
     final pb.ZapretStatus status = zapretState.status;
 
@@ -256,12 +352,24 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
       },
     );
 
+    final pb.ReasonCode stateReason = safeReasonCode(zapretState.lastReasonCode);
+    final pb.ReasonCode effectiveReasonCode =
+        _actionReasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+            ? _actionReasonCode
+            : stateReason;
+    final bool hasReasonCode =
+        effectiveReasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+    final ReasonEntry? reasonEntry = hasReasonCode
+        ? ref.watch(reasonEntryProvider(effectiveReasonCode))
+        : null;
+
     final String? stateError = _nonEmptyError(zapretState.errorMessage) ??
         _nonEmptyError(status.lastError);
     final String? visibleError = _nonEmptyError(_actionError) ??
         (stateError != null && stateError != _dismissedStateError
             ? stateError
             : null);
+    final bool showErrorNotice = hasReasonCode || visibleError != null;
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -280,16 +388,37 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
                 l10n.zapretScreenSubtitle,
                 style: textTheme.bodySmall?.copyWith(color: palette.textDim),
               ),
-              if (visibleError != null) ...<Widget>[
+              if (showErrorNotice) ...<Widget>[
                 const SizedBox(height: AppTokens.space12),
                 InlineNotice(
                   key: ZapretScreen.errorNoticeKey,
-                  title: l10n.zapretErrorTitle,
-                  hint: visibleError,
+                  title: reasonEntry != null
+                      ? reasonEntry.title
+                      : l10n.zapretErrorTitle,
+                  hint: reasonEntry != null
+                      ? (reasonEntry.hint.isNotEmpty
+                          ? reasonEntry.hint
+                          : visibleError)
+                      : visibleError,
+                  actionLabel:
+                      reasonEntry != null && reasonEntry.action.isNotEmpty
+                          ? reasonEntry.action
+                          : null,
+                  onAction: reasonEntry != null && reasonEntry.action.isNotEmpty
+                      ? () => unawaited(
+                            _showErrorDetailsDialog(
+                              context,
+                              reasonEntry,
+                              visibleError ?? '',
+                            ),
+                          )
+                      : null,
                   onDismiss: () {
+                    ref.read(zapretProvider.notifier).dismissInlineNotice();
                     setState(() {
                       _actionError = null;
-                      _dismissedStateError = stateError;
+                      _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+                      _dismissedStateError = _nonEmptyError(status.lastError);
                     });
                   },
                 ),
@@ -470,19 +599,39 @@ class _ZapretScreenState extends ConsumerState<ZapretScreen> {
     TextTheme textTheme,
     ZapretState state,
   ) {
-    final List<StepListItem> items = state.autoProbeSteps
-        .map(
-          (pb.StepProgressEvent step) => StepListItem(
-            id: step.stepId,
-            title: step.title.isNotEmpty ? step.title : step.stepId,
-            status: step.status,
-            detail: step.detail.isNotEmpty ? step.detail : null,
-            elapsed: step.elapsedMs > 0
-                ? Duration(milliseconds: step.elapsedMs.toInt())
-                : null,
-          ),
-        )
-        .toList();
+    final List<StepListItem> items = state.autoProbeSteps.map(
+      (pb.StepProgressEvent step) {
+        final pb.ReasonCode stepReason = safeReasonCode(step.reasonCode);
+        final ReasonEntry? stepReasonEntry =
+            stepReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
+                ? ref.watch(reasonEntryProvider(stepReason))
+                : null;
+        final String title =
+            stepReasonEntry != null && !stepReasonEntry.isFallback
+                ? stepReasonEntry.title
+                : (step.title.isNotEmpty
+                    ? step.title
+                    : (stepReasonEntry?.title ?? step.stepId));
+        final String? detail = stepReasonEntry != null &&
+                !stepReasonEntry.isFallback &&
+                stepReasonEntry.hint.isNotEmpty
+            ? stepReasonEntry.hint
+            : (step.detail.isNotEmpty
+                ? step.detail
+                : (stepReasonEntry != null && stepReasonEntry.hint.isNotEmpty
+                    ? stepReasonEntry.hint
+                    : null));
+        return StepListItem(
+          id: step.stepId,
+          title: title,
+          status: step.status,
+          detail: detail,
+          elapsed: step.elapsedMs > 0
+              ? Duration(milliseconds: step.elapsedMs.toInt())
+              : null,
+        );
+      },
+    ).toList();
 
     final bool canAutoProbe =
         state.status.installed && state.status.strategies.isNotEmpty;
