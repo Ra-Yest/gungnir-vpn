@@ -59,6 +59,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
   static const Key allowLanSwitchKey = ValueKey<String>('settings-allow-lan');
   static const Key updateIntervalDropdownKey =
       ValueKey<String>('settings-update-interval');
+  static const Key addSubscriptionWizardButtonKey =
+      ValueKey<String>('settings-add-subscription-wizard-btn');
   static const Key copyHwidButtonKey = ValueKey<String>('settings-copy-hwid');
   static const Key resetHwidButtonKey = ValueKey<String>('settings-reset-hwid');
   static const Key hwidLockedNoticeKey =
@@ -624,6 +626,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: SettingsScreen.addSubscriptionWizardButtonKey,
+              onPressed: () =>
+                  GoRouter.maybeOf(context)?.go(AppRoutes.onboarding),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.add_link, size: 18),
+                  const SizedBox(width: AppTokens.space8),
+                  Flexible(
+                    child: Text(l10n.settingsAddSubscriptionWizard),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space12),
           DropdownButtonFormField<int>(
             key: SettingsScreen.updateIntervalDropdownKey,
             initialValue: intervalHours,

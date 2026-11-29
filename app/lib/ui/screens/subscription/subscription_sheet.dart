@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
 import '../../../domain/reason_entry.dart';
@@ -24,6 +26,7 @@ class SubscriptionSheet extends ConsumerStatefulWidget {
   const SubscriptionSheet({
     super.key,
     this.onOpenUrl,
+    this.onAddSubscription,
   });
 
   static const Key circularUsageKey =
@@ -32,23 +35,30 @@ class SubscriptionSheet extends ConsumerStatefulWidget {
   static const Key cabinetButtonKey = ValueKey<String>('subscription-cabinet');
   static const Key supportButtonKey = ValueKey<String>('subscription-support');
   static const Key deleteButtonKey = ValueKey<String>('subscription-delete');
+  static const Key addOrChangeButtonKey =
+      ValueKey<String>('subscription-add-or-change');
   static const Key resetHwidButtonKey =
       ValueKey<String>('subscription-reset-hwid');
   static const Key copyHwidButtonKey =
       ValueKey<String>('subscription-copy-hwid');
 
   final ValueChanged<String>? onOpenUrl;
+  final VoidCallback? onAddSubscription;
 
   /// Shows [SubscriptionSheet] as a modal bottom sheet.
   static Future<void> show(
     BuildContext context, {
     ValueChanged<String>? onOpenUrl,
+    VoidCallback? onAddSubscription,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext _) {
-        return SubscriptionSheet(onOpenUrl: onOpenUrl);
+        return SubscriptionSheet(
+          onOpenUrl: onOpenUrl,
+          onAddSubscription: onAddSubscription,
+        );
       },
     );
   }
@@ -60,6 +70,16 @@ class SubscriptionSheet extends ConsumerStatefulWidget {
 class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
   Future<void> _openUrl(BuildContext context, String url) {
     return openUrlOrCopy(context, url, onOpenUrl: widget.onOpenUrl);
+  }
+
+  void _openOnboarding(BuildContext context) {
+    final GoRouter? router = GoRouter.maybeOf(context);
+    Navigator.of(context).pop();
+    if (widget.onAddSubscription != null) {
+      widget.onAddSubscription!();
+      return;
+    }
+    router?.go(AppRoutes.onboarding);
   }
 
   Future<void> _refresh() async {
@@ -215,11 +235,21 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                 ),
                 const SizedBox(height: AppTokens.space12),
               ],
-              if (sub == null)
+              if (!subState.hasActiveSubscription || sub == null) ...<Widget>[
                 EmptyState(
                   icon: Icons.credit_card_off_outlined,
                   title: l10n.homeNoSubscription,
-                )
+                ),
+                const SizedBox(height: AppTokens.space16),
+                Center(
+                  child: FilledButton.icon(
+                    key: SubscriptionSheet.addOrChangeButtonKey,
+                    onPressed: () => _openOnboarding(context),
+                    icon: const Icon(Icons.add_link, size: 18),
+                    label: Text(l10n.actionAddSubscription),
+                  ),
+                ),
+              ]
               else ...<Widget>[
                 _CircularSubscriptionSummary(
                   sub: sub,
@@ -277,6 +307,12 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                       onPressed: subState.isLoading ? null : _refresh,
                       icon: const Icon(Icons.refresh, size: 18),
                       label: Text(l10n.actionRefresh),
+                    ),
+                    OutlinedButton.icon(
+                      key: SubscriptionSheet.addOrChangeButtonKey,
+                      onPressed: () => _openOnboarding(context),
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: Text(l10n.subscriptionChangeButton),
                     ),
                     if (sub.profileWebPageUrl.trim().isNotEmpty)
                       OutlinedButton.icon(

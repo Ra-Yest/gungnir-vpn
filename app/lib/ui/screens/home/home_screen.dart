@@ -15,10 +15,10 @@ import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
+import '../subscription/subscription.dart';
 import 'home_mode_switcher.dart';
 import 'home_servers_panel.dart';
 import 'home_status_matrix.dart';
-import 'home_subscription_sheet.dart';
 
 /// Home screen implementing TDD v3.5 sections 6.5.1 and 6.6:
 /// - 5 core elements above the fold (profile chip <=25 chars, ConnectOrb,
@@ -36,6 +36,7 @@ class HomeScreen extends ConsumerStatefulWidget {
     this.onOpenRules,
     this.onOpenDiagnostics,
     this.onOpenSettings,
+    this.onOpenOnboarding,
     this.onOpenUrl,
   });
 
@@ -43,6 +44,10 @@ class HomeScreen extends ConsumerStatefulWidget {
   static const Key settingsButtonKey = ValueKey<String>('home-settings-btn');
   static const Key primaryActionButtonKey =
       ValueKey<String>('home-primary-action-btn');
+  static const Key addSubscriptionBannerKey =
+      ValueKey<String>('home-add-subscription-banner');
+  static const Key addSubscriptionButtonKey =
+      ValueKey<String>('home-add-subscription-btn');
   static const Key compactSpeedKey = ValueKey<String>('home-compact-speed');
   static const Key modeSwitcherKey = ValueKey<String>('home-mode-switcher');
   static const Key rulesShortcutKey = ValueKey<String>('home-shortcut-rules');
@@ -54,6 +59,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   final VoidCallback? onOpenRules;
   final VoidCallback? onOpenDiagnostics;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenOnboarding;
   final ValueChanged<String>? onOpenUrl;
 
   @override
@@ -66,6 +72,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.initState();
     if (widget.autoLoadOnInit) {
       Future<void>.microtask(_initialLoad);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeAutoRedirectToOnboarding();
+      });
     }
   }
 
@@ -79,6 +89,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (_) {
       // ConnectionViewState captures errors for non-blocking UI surfacing.
     }
+    if (mounted) {
+      _maybeAutoRedirectToOnboarding();
+    }
+  }
+
+  void _maybeAutoRedirectToOnboarding() {
+    if (!mounted) {
+      return;
+    }
+    final GoRouter? router = GoRouter.maybeOf(context);
+    if (router == null) {
+      return;
+    }
+    final SubscriptionState subState = ref.read(subscriptionProvider);
+    if (!subState.hasLoadedSnapshot || subState.hasActiveSubscription) {
+      return;
+    }
+    if (ref.read(onboardingDismissedProvider)) {
+      return;
+    }
+    ref.read(onboardingDismissedProvider.notifier).markDismissed();
+    router.go(AppRoutes.onboarding);
+  }
+
+  void _openOnboarding(BuildContext context) {
+    _navigateTo(context, AppRoutes.onboarding, widget.onOpenOnboarding);
   }
 
   void _navigateTo(
@@ -208,7 +244,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (url.isNotEmpty) {
           await _openUrl(context, url);
         } else if (context.mounted) {
-          await HomeSubscriptionSheet.show(
+          await SubscriptionSheet.show(
             context,
             onOpenUrl: (String u) => _openUrl(context, u),
           );
@@ -221,7 +257,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (url.isNotEmpty) {
           await _openUrl(context, url);
         } else if (context.mounted) {
-          await HomeSubscriptionSheet.show(
+          await SubscriptionSheet.show(
             context,
             onOpenUrl: (String u) => _openUrl(context, u),
           );
@@ -233,7 +269,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (url.isNotEmpty) {
           await _openUrl(context, url);
         } else if (context.mounted) {
-          await HomeSubscriptionSheet.show(
+          await SubscriptionSheet.show(
             context,
             onOpenUrl: (String u) => _openUrl(context, u),
           );
@@ -400,6 +436,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppPalette palette = AppPalette.of(context);
 
+    ref.listen<SubscriptionState>(subscriptionProvider, (
+      SubscriptionState? prev,
+      SubscriptionState next,
+    ) {
+      if (next.hasLoadedSnapshot && !next.hasActiveSubscription) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeAutoRedirectToOnboarding();
+        });
+      }
+    });
+
     // Watch catalog so ReasonEntry values refresh once reasons.ru.json loads.
     ref.watch(reasonsCatalogProvider);
     final ReasonsRepository reasonsRepo = ref.watch(reasonsRepositoryProvider);
@@ -425,6 +472,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ? settingsMode
             : status.mode);
     final pb.SubscriptionInfo? sub = subState.subscription;
+    final bool hasActiveSubscription = subState.hasActiveSubscription;
 
     final pb.ServerSummary? activeServer = _findServerById(
           serversState.servers,
@@ -451,9 +499,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       reasonEntry: reasonEntry,
       activeServer: activeServer,
       lastServer: lastServer,
-      hasSubscription: sub != null,
+      hasSubscription: hasActiveSubscription,
       streamerMode: streamerMode,
     );
+
+    final HomeStatusPresentation effectivePresentation =
+        !hasActiveSubscription &&
+                presentation.primaryButtonAction ==
+                    HomePrimaryActionKind.connect
+            ? HomeStatusPresentation(
+                state: presentation.state,
+                title: presentation.title,
+                subtitle: presentation.subtitle,
+                titleColor: presentation.titleColor,
+                orbVisual: presentation.orbVisual,
+                primaryButtonLabel: l10n.actionAddSubscription,
+                primaryButtonAction: presentation.primaryButtonAction,
+                primaryButtonEnabled: presentation.primaryButtonEnabled,
+                showReasonCard: presentation.showReasonCard,
+                isFaultCard: presentation.isFaultCard,
+                hasRedFlash: presentation.hasRedFlash,
+              )
+            : presentation;
 
     final pb.ReasonCode? connInlineCode = connState.inlineNoticeReason;
     final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
@@ -464,10 +531,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? ref.watch(reasonEntryProvider(inlineCode))
         : null;
 
-    final String profileLabel = clampProfileTitle(
-      sub?.title,
-      fallback: l10n.homeDefaultProfile,
-    );
+    final String profileLabel = hasActiveSubscription
+        ? clampProfileTitle(
+            sub?.title,
+            fallback: l10n.homeDefaultProfile,
+          )
+        : clampProfileTitle(
+            l10n.actionAddSubscription,
+            fallback: l10n.homeDefaultProfile,
+          );
 
     final bool isTunnelActive = status.state ==
             pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
@@ -510,7 +582,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               status: status,
               effectiveMode: effectiveMode,
               statusReason: statusReason,
-              presentation: presentation,
+              presentation: effectivePresentation,
               reasonEntry: reasonEntry,
               inlineCode: inlineCode,
               inlineEntry: inlineEntry,
@@ -519,6 +591,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               activeServer: activeServer,
               subState: subState,
               sub: sub,
+              hasActiveSubscription: hasActiveSubscription,
               streamerMode: streamerMode,
               isTunnelActive: isTunnelActive,
             );
@@ -570,10 +643,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required pb.ServerSummary? activeServer,
     required SubscriptionState subState,
     required pb.SubscriptionInfo? sub,
+    required bool hasActiveSubscription,
     required bool streamerMode,
     required bool isTunnelActive,
   }) {
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool isAddSubscriptionPrimaryAction = !hasActiveSubscription &&
+        presentation.primaryButtonAction == HomePrimaryActionKind.connect;
 
     final String activeCountryCode = status.exitCountryCode.isNotEmpty
         ? status.exitCountryCode
@@ -609,10 +685,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // 1. Core above-fold element #1: Profile chip (<=25 chars) + Settings
                 _TopProfileRow(
                   profileLabel: profileLabel,
-                  onTapProfile: () => HomeSubscriptionSheet.show(
-                    context,
-                    onOpenUrl: (String u) => _openUrl(context, u),
-                  ),
+                  onTapProfile: hasActiveSubscription
+                      ? () => SubscriptionSheet.show(
+                            context,
+                            onOpenUrl: (String u) => _openUrl(context, u),
+                          )
+                      : () => _openOnboarding(context),
                   onTapSettings: () => _navigateTo(
                     context,
                     AppRoutes.settings,
@@ -630,14 +708,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     probeTotal: status.probeTotal,
                     semanticStateLabel: presentation.title,
                     onTap: presentation.primaryButtonEnabled
-                        ? () => _handleOrbTap(
-                              context,
-                              presentation,
-                              status,
-                              effectiveMode,
-                              activeServer,
-                              sub,
-                            )
+                        ? (isAddSubscriptionPrimaryAction
+                            ? () => _openOnboarding(context)
+                            : () => _handleOrbTap(
+                                  context,
+                                  presentation,
+                                  status,
+                                  effectiveMode,
+                                  activeServer,
+                                  sub,
+                                ))
                         : null,
                     onLongPress: () => _navigateTo(
                       context,
@@ -673,14 +753,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     presentation: presentation,
                     fallbackDisabledLabel: l10n.latencyUnavailable,
                     onPressed: presentation.primaryButtonEnabled
-                        ? () => _runPrimaryAction(
-                              context,
-                              presentation.primaryButtonAction,
-                              status,
-                              effectiveMode,
-                              activeServer,
-                              sub,
-                            )
+                        ? (isAddSubscriptionPrimaryAction
+                            ? () => _openOnboarding(context)
+                            : () => _runPrimaryAction(
+                                  context,
+                                  presentation.primaryButtonAction,
+                                  status,
+                                  effectiveMode,
+                                  activeServer,
+                                  sub,
+                                ))
                         : null,
                   ),
                 ),
@@ -730,6 +812,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   upBytesPerSec: connState.speed.vpnUpBps.toInt(),
                   isActive: isTunnelActive,
                 ),
+
+                if (!hasActiveSubscription) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  _AddSubscriptionBanner(
+                    key: HomeScreen.addSubscriptionBannerKey,
+                    title: l10n.homeNoSubscription,
+                    subtitle: l10n.homeAddSubscriptionBannerSubtitle,
+                    actionLabel: l10n.actionAddSubscription,
+                    onAdd: () => _openOnboarding(context),
+                  ),
+                ],
 
                 // Critical ReasonCard (Attention / Fault)
                 if (presentation.showReasonCard) ...<Widget>[
@@ -832,7 +925,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   vpnActive: isTunnelActive,
                 ),
 
-                if (sub != null) ...<Widget>[
+                if (hasActiveSubscription && sub != null) ...<Widget>[
                   const SizedBox(height: AppTokens.space12),
                   UsageBar(
                     uploadBytes: sub.uploadBytes.toInt(),
@@ -848,7 +941,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     showRenewButton: subState.showRenewButton,
                     onRenew: sub.expireButtonLink.isNotEmpty
                         ? () => _openUrl(context, sub.expireButtonLink)
-                        : () => HomeSubscriptionSheet.show(
+                        : () => SubscriptionSheet.show(
                               context,
                               onOpenUrl: (String u) => _openUrl(context, u),
                             ),
@@ -1105,6 +1198,74 @@ class _CompactVpnSpeedLine extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AddSubscriptionBanner extends StatelessWidget {
+  const _AddSubscriptionBanner({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.actionLabel,
+    required this.onAdd,
+  });
+
+  final String title;
+  final String subtitle;
+  final String actionLabel;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        border: Border.all(
+          color: palette.accent,
+          width: AppTokens.outlineWidth,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.space16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.add_link, size: 20, color: palette.accent),
+                const SizedBox(width: AppTokens.space8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: textTheme.titleMedium?.copyWith(color: palette.text),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTokens.space8),
+            Text(
+              subtitle,
+              style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                key: HomeScreen.addSubscriptionButtonKey,
+                onPressed: onAdd,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(actionLabel),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

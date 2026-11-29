@@ -114,3 +114,22 @@ final NotifierProvider<StreamerModeNotifier, bool> streamerModeProvider =
     NotifierProvider<StreamerModeNotifier, bool>(
   StreamerModeNotifier.new,
 );
+
+/// Tracks whether first-run onboarding was already completed, skipped, or
+/// auto-opened in this session so returning to Home never re-triggers redirect.
+class OnboardingDismissedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  /// Marks onboarding as dismissed/handled for the current app session.
+  void markDismissed() {
+    state = true;
+  }
+}
+
+/// Session-level gate preventing repeated auto-redirects to onboarding.
+final NotifierProvider<OnboardingDismissedNotifier, bool>
+    onboardingDismissedProvider =
+    NotifierProvider<OnboardingDismissedNotifier, bool>(
+  OnboardingDismissedNotifier.new,
+);

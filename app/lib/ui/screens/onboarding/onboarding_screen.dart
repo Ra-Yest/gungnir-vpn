@@ -58,6 +58,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   static const Key connectButtonKey =
       ValueKey<String>('onboarding-connect-btn');
   static const Key finishButtonKey = ValueKey<String>('onboarding-finish-btn');
+  static const Key skipButtonKey = ValueKey<String>('onboarding-skip-btn');
   static const Key offlineEmptyStateKey =
       ValueKey<String>('onboarding-offline-empty-state');
 
@@ -248,11 +249,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _finishOnboarding(BuildContext context) {
+    ref.read(onboardingDismissedProvider.notifier).markDismissed();
     if (widget.onCompleted != null) {
       widget.onCompleted!();
       return;
     }
-    GoRouter.maybeOf(context)?.go(AppRoutes.home);
+    if (GoRouter.maybeOf(context) != null) {
+      context.go(AppRoutes.home);
+    }
   }
 
   pb.ReasonCode? _resolveAttentionReason(
@@ -412,6 +416,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                       ),
                       TextButton(
+                        key: OnboardingScreen.skipButtonKey,
                         onPressed: () => _finishOnboarding(context),
                         child: Text(l10n.onboardingSkipToHome),
                       ),

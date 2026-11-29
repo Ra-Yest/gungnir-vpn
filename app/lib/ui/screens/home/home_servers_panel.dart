@@ -72,6 +72,9 @@ class HomeServersPanel extends ConsumerWidget {
     final pb.ConnectionState connState = ref.watch(
       connectionProvider.select((ConnectionViewState s) => s.status.state),
     );
+    final bool hasActiveSubscription = ref.watch(
+      subscriptionProvider.select((SubscriptionState s) => s.hasActiveSubscription),
+    );
 
     final bool isActiveConnection =
         connState != pb.ConnectionState.CONNECTION_STATE_IDLE &&
@@ -120,6 +123,13 @@ class HomeServersPanel extends ConsumerWidget {
                         icon: Icons.dns_outlined,
                         title: l10n.serversCount(0),
                         subtitle: l10n.homeServersPanelEmpty,
+                        actionLabel: !hasActiveSubscription
+                            ? l10n.actionAddSubscription
+                            : null,
+                        onAction: !hasActiveSubscription
+                            ? () => GoRouter.maybeOf(context)
+                                ?.go(AppRoutes.onboarding)
+                            : null,
                       ),
                     )
                   : ListView.separated(

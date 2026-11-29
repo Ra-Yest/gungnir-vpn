@@ -14,14 +14,21 @@ class SubscriptionState {
   const SubscriptionState({
     this.subscription,
     this.lastReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED,
+    this.hasLoadedSnapshot = false,
     this.isLoading = false,
     this.errorMessage,
   });
 
   final pb.SubscriptionInfo? subscription;
   final pb.ReasonCode lastReasonCode;
+  final bool hasLoadedSnapshot;
   final bool isLoading;
   final String? errorMessage;
+
+  bool get hasActiveSubscription {
+    final pb.SubscriptionInfo? sub = subscription;
+    return sub != null && sub.id.trim().isNotEmpty;
+  }
 
   bool get isExpired {
     final pb.SubscriptionInfo? sub = subscription;
@@ -59,6 +66,7 @@ class SubscriptionState {
     pb.SubscriptionInfo? subscription,
     bool clearSubscription = false,
     pb.ReasonCode? lastReasonCode,
+    bool? hasLoadedSnapshot,
     bool? isLoading,
     String? errorMessage,
     bool clearErrorMessage = false,
@@ -67,6 +75,7 @@ class SubscriptionState {
       subscription:
           clearSubscription ? null : (subscription ?? this.subscription),
       lastReasonCode: lastReasonCode ?? this.lastReasonCode,
+      hasLoadedSnapshot: hasLoadedSnapshot ?? this.hasLoadedSnapshot,
       isLoading: isLoading ?? this.isLoading,
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
@@ -79,13 +88,19 @@ class SubscriptionState {
         (other is SubscriptionState &&
             other.subscription == subscription &&
             other.lastReasonCode == lastReasonCode &&
+            other.hasLoadedSnapshot == hasLoadedSnapshot &&
             other.isLoading == isLoading &&
             other.errorMessage == errorMessage);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(subscription, lastReasonCode, isLoading, errorMessage);
+  int get hashCode => Object.hash(
+        subscription,
+        lastReasonCode,
+        hasLoadedSnapshot,
+        isLoading,
+        errorMessage,
+      );
 }
 
 /// Manages subscription CRUD, refresh, HWID reset, and expiry normalization.
@@ -121,11 +136,18 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   void applySnapshot(pb.GetSnapshotResponse snap) {
-    if (!snap.hasSubscription()) {
+    if (!snap.hasSubscription() || snap.subscription.id.trim().isEmpty) {
+      state = state.copyWith(
+        clearSubscription: true,
+        hasLoadedSnapshot: true,
+        isLoading: false,
+        clearErrorMessage: true,
+      );
       return;
     }
     state = state.copyWith(
       subscription: normalizeSubscriptionInfo(snap.subscription),
+      hasLoadedSnapshot: true,
       isLoading: false,
       clearErrorMessage: true,
     );

@@ -57,6 +57,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionRefresh => 'Обновить';
 
   @override
+  String get actionAddSubscription => 'Добавить подписку';
+
+  @override
   String get statusVpnOn => 'VPN включён';
 
   @override
@@ -429,6 +432,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get homeNoSubscription => 'Подписка не добавлена';
 
   @override
+  String get homeAddSubscriptionBannerSubtitle =>
+      'Добавьте ссылку подписки, чтобы загрузить серверы и подключиться';
+
+  @override
   String get homeProfileChipTooltip => 'Информация о подписке';
 
   @override
@@ -563,6 +570,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subscriptionDeleteButton => 'Удалить';
+
+  @override
+  String get subscriptionChangeButton => 'Добавить / сменить подписку';
 
   @override
   String get subscriptionDeleteConfirmTitle => 'Удалить подписку?';
@@ -1012,6 +1022,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsNoSubscriptionHwid =>
       'Добавьте подписку для просмотра и сброса X-HWID';
+
+  @override
+  String get settingsAddSubscriptionWizard =>
+      'Добавить подписку / Мастер настройки';
 
   @override
   String get settingsSectionUpdates => 'Обновления';

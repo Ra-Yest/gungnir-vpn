@@ -190,6 +190,12 @@ abstract class AppLocalizations {
   /// **'Обновить'**
   String get actionRefresh;
 
+  /// Action button label to add a subscription via onboarding wizard
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить подписку'**
+  String get actionAddSubscription;
+
   /// Status title when tunnel is verified
   ///
   /// In ru, this message translates to:
@@ -760,6 +766,12 @@ abstract class AppLocalizations {
   /// **'Подписка не добавлена'**
   String get homeNoSubscription;
 
+  /// Banner subtitle on HomeScreen when no active subscription exists
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавьте ссылку подписки, чтобы загрузить серверы и подключиться'**
+  String get homeAddSubscriptionBannerSubtitle;
+
   /// Tooltip for profile selector chip
   ///
   /// In ru, this message translates to:
@@ -981,6 +993,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Удалить'**
   String get subscriptionDeleteButton;
+
+  /// Button label inside SubscriptionSheet to add or replace subscription via onboarding
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить / сменить подписку'**
+  String get subscriptionChangeButton;
 
   /// Confirmation title before deleting subscription
   ///
@@ -1785,6 +1803,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Добавьте подписку для просмотра и сброса X-HWID'**
   String get settingsNoSubscriptionHwid;
+
+  /// Button label in Settings Subscriptions section to open onboarding wizard
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить подписку / Мастер настройки'**
+  String get settingsAddSubscriptionWizard;
 
   /// Settings section heading: Updates
   ///

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
 import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
+import '../subscription/subscription.dart';
 import 'server_list_card.dart';
 import 'servers_grouping.dart';
 
@@ -33,6 +36,10 @@ class ServersScreen extends ConsumerStatefulWidget {
   static const Key cancelPingButtonKey =
       ValueKey<String>('servers-cancel-ping-btn');
   static const Key refreshButtonKey = ValueKey<String>('servers-refresh-btn');
+  static const Key addSubscriptionHeaderButtonKey =
+      ValueKey<String>('servers-add-subscription-header-btn');
+  static const Key subscriptionButtonKey =
+      ValueKey<String>('servers-subscription-btn');
   static const Key stubExpansionKey = ValueKey<String>('servers-stub-section');
 
   final bool autoLoadOnInit;
@@ -160,6 +167,10 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     notifier.setFavoritesOnly(false);
   }
 
+  void _openOnboarding(BuildContext context) {
+    GoRouter.maybeOf(context)?.go(AppRoutes.onboarding);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -169,6 +180,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     ref.watch(reasonsCatalogProvider);
     final ServersState serversState = ref.watch(serversProvider);
     final SubscriptionState subState = ref.watch(subscriptionProvider);
+    final bool hasActiveSubscription = subState.hasActiveSubscription;
     final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
     final ReasonEntry? subNoticeEntry =
         subReason != pb.ReasonCode.REASON_CODE_UNSPECIFIED
@@ -218,10 +230,15 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space8,
+                    children: <Widget>[
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
@@ -256,34 +273,59 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                           ),
                         ],
                       ),
-                    ),
-                    IconButton(
-                      key: ServersScreen.refreshButtonKey,
-                      onPressed: serversState.isLoading ? null : _refreshAll,
-                      tooltip: l10n.actionRefresh,
-                      constraints: const BoxConstraints(
-                        minWidth: AppTokens.minTouchTarget,
-                        minHeight: AppTokens.minTouchTarget,
+                      Wrap(
+                        spacing: AppTokens.space4,
+                        runSpacing: AppTokens.space4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (hasActiveSubscription)
+                            OutlinedButton.icon(
+                              key: ServersScreen.subscriptionButtonKey,
+                              onPressed: () => SubscriptionSheet.show(context),
+                              icon: const Icon(
+                                Icons.credit_card_outlined,
+                                size: 18,
+                              ),
+                              label: Text(l10n.homeSubscriptionSheetTitle),
+                            )
+                          else
+                            FilledButton.icon(
+                              key: ServersScreen.addSubscriptionHeaderButtonKey,
+                              onPressed: () => _openOnboarding(context),
+                              icon: const Icon(Icons.add_link, size: 18),
+                              label: Text(l10n.actionAddSubscription),
+                            ),
+                          IconButton(
+                            key: ServersScreen.refreshButtonKey,
+                            onPressed:
+                                serversState.isLoading ? null : _refreshAll,
+                            tooltip: l10n.actionRefresh,
+                            constraints: const BoxConstraints(
+                              minWidth: AppTokens.minTouchTarget,
+                              minHeight: AppTokens.minTouchTarget,
+                            ),
+                            icon: Icon(Icons.refresh, color: palette.textDim),
+                          ),
+                          if (serversState.isPinging)
+                            OutlinedButton.icon(
+                              key: ServersScreen.cancelPingButtonKey,
+                              onPressed: _cancelPing,
+                              icon: const Icon(Icons.close, size: 18),
+                              label: Text(l10n.actionCancel),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              key: ServersScreen.pingButtonKey,
+                              onPressed: serversState.servers.isEmpty
+                                  ? null
+                                  : _triggerPing,
+                              icon: const Icon(Icons.network_check, size: 18),
+                              label: Text(l10n.serversPingAll),
+                            ),
+                        ],
                       ),
-                      icon: Icon(Icons.refresh, color: palette.textDim),
-                    ),
-                    const SizedBox(width: AppTokens.space4),
-                    if (serversState.isPinging)
-                      OutlinedButton.icon(
-                        key: ServersScreen.cancelPingButtonKey,
-                        onPressed: _cancelPing,
-                        icon: const Icon(Icons.close, size: 18),
-                        label: Text(l10n.actionCancel),
-                      )
-                    else
-                      OutlinedButton.icon(
-                        key: ServersScreen.pingButtonKey,
-                        onPressed:
-                            serversState.servers.isEmpty ? null : _triggerPing,
-                        icon: const Icon(Icons.network_check, size: 18),
-                        label: Text(l10n.serversPingAll),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 if (serversState.isPinging) ...<Widget>[
                   const SizedBox(height: AppTokens.space8),
@@ -447,6 +489,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                 serversState: serversState,
                 sections: sections,
                 activeId: activeId,
+                hasActiveSubscription: hasActiveSubscription,
                 streamerMode: streamerMode,
                 isTunnelActive: isTunnelActive,
               ),
@@ -490,6 +533,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     required ServersState serversState,
     required ServersViewSections sections,
     required String activeId,
+    required bool hasActiveSubscription,
     required bool streamerMode,
     required bool isTunnelActive,
   }) {
@@ -512,8 +556,18 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
             icon: Icons.dns_outlined,
             title: l10n.serversEmptyTitle,
             subtitle: l10n.serversEmptySubtitle,
-            actionLabel: l10n.actionRefresh,
-            onAction: _refreshAll,
+            actionLabel: !hasActiveSubscription
+                ? l10n.actionAddSubscription
+                : l10n.actionRefresh,
+            onAction: !hasActiveSubscription
+                ? () => _openOnboarding(context)
+                : _refreshAll,
+            secondaryActionLabel: !hasActiveSubscription
+                ? l10n.actionRefresh
+                : l10n.actionAddSubscription,
+            onSecondaryAction: !hasActiveSubscription
+                ? _refreshAll
+                : () => _openOnboarding(context),
           ),
         ],
       );

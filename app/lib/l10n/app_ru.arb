@@ -64,6 +64,10 @@
   "@actionRefresh": {
     "description": "Refresh subscription or data button label"
   },
+  "actionAddSubscription": "Добавить подписку",
+  "@actionAddSubscription": {
+    "description": "Action button label to add a subscription via onboarding wizard"
+  },
   "statusVpnOn": "VPN включён",
   "@statusVpnOn": {
     "description": "Status title when tunnel is verified"
@@ -580,6 +584,10 @@
   "@homeNoSubscription": {
     "description": "Subtitle when no subscription is configured"
   },
+  "homeAddSubscriptionBannerSubtitle": "Добавьте ссылку подписки, чтобы загрузить серверы и подключиться",
+  "@homeAddSubscriptionBannerSubtitle": {
+    "description": "Banner subtitle on HomeScreen when no active subscription exists"
+  },
   "homeProfileChipTooltip": "Информация о подписке",
   "@homeProfileChipTooltip": {
     "description": "Tooltip for profile selector chip"
@@ -765,6 +773,10 @@
   "subscriptionDeleteButton": "Удалить",
   "@subscriptionDeleteButton": {
     "description": "Delete subscription button label"
+  },
+  "subscriptionChangeButton": "Добавить / сменить подписку",
+  "@subscriptionChangeButton": {
+    "description": "Button label inside SubscriptionSheet to add or replace subscription via onboarding"
   },
   "subscriptionDeleteConfirmTitle": "Удалить подписку?",
   "@subscriptionDeleteConfirmTitle": {
@@ -1341,6 +1353,10 @@
   "settingsNoSubscriptionHwid": "Добавьте подписку для просмотра и сброса X-HWID",
   "@settingsNoSubscriptionHwid": {
     "description": "Placeholder when no subscription is loaded in HWID section"
+  },
+  "settingsAddSubscriptionWizard": "Добавить подписку / Мастер настройки",
+  "@settingsAddSubscriptionWizard": {
+    "description": "Button label in Settings Subscriptions section to open onboarding wizard"
   },
   "settingsSectionUpdates": "Обновления",
   "@settingsSectionUpdates": {
