@@ -1983,6 +1983,264 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Лицензии открытого ПО'**
   String get settingsLicensesButton;
+
+  /// Zapret screen title
+  ///
+  /// In ru, this message translates to:
+  /// **'Zapret'**
+  String get zapretScreenTitle;
+
+  /// Zapret screen subtitle
+  ///
+  /// In ru, this message translates to:
+  /// **'Обход DPI для YouTube и Discord на Windows (Flowseal v1.10.4+)'**
+  String get zapretScreenSubtitle;
+
+  /// Consent card title when Zapret is not installed or updating
+  ///
+  /// In ru, this message translates to:
+  /// **'Установка пакета Zapret'**
+  String get zapretConsentTitle;
+
+  /// Consent card explanation for separate Zapret download
+  ///
+  /// In ru, this message translates to:
+  /// **'Бинарные файлы Flowseal/zapret-discord-youtube (winws.exe, WinDivert) загружаются отдельно от установщика и проверяются по SHA-256.'**
+  String get zapretConsentBody;
+
+  /// Windows Defender false-positive note for WinDivert
+  ///
+  /// In ru, this message translates to:
+  /// **'Защитник Windows может ложно реагировать на драйвер WinDivert — при необходимости добавьте папку Zapret в исключения.'**
+  String get zapretDefenderNote;
+
+  /// Button to install Zapret package
+  ///
+  /// In ru, this message translates to:
+  /// **'Установить Zapret'**
+  String get zapretInstallButton;
+
+  /// Button to update Zapret package
+  ///
+  /// In ru, this message translates to:
+  /// **'Обновить пакет'**
+  String get zapretUpdateButton;
+
+  /// Button to atomically rollback Zapret package
+  ///
+  /// In ru, this message translates to:
+  /// **'Откатить версию'**
+  String get zapretRollbackButton;
+
+  /// ConfirmSheet title for Zapret rollback
+  ///
+  /// In ru, this message translates to:
+  /// **'Откатить версию Zapret?'**
+  String get zapretRollbackConfirmTitle;
+
+  /// ConfirmSheet message for Zapret rollback
+  ///
+  /// In ru, this message translates to:
+  /// **'Будет восстановлена предыдущая версия пакета Zapret ({version}).'**
+  String zapretRollbackConfirmMessage(String version);
+
+  /// Status chip when winws.exe is running
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба Zapret активна'**
+  String get zapretStatusRunning;
+
+  /// Status chip when winws.exe is stopped
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба Zapret остановлена'**
+  String get zapretStatusStopped;
+
+  /// Previous Zapret version label
+  ///
+  /// In ru, this message translates to:
+  /// **'Предыдущая: {version}'**
+  String zapretPreviousVersion(String version);
+
+  /// Section title for Zapret auto-probe
+  ///
+  /// In ru, this message translates to:
+  /// **'Автоподбор стратегии'**
+  String get zapretAutoProbeTitle;
+
+  /// Section subtitle for Zapret auto-probe
+  ///
+  /// In ru, this message translates to:
+  /// **'Поочерёдно проверяет доступные стратегии обхода DPI и выбирает рабочую.'**
+  String get zapretAutoProbeSubtitle;
+
+  /// Button to start Zapret strategy auto-probe
+  ///
+  /// In ru, this message translates to:
+  /// **'Подобрать автоматически'**
+  String get zapretAutoProbeButton;
+
+  /// Label shown while Zapret auto-probe is running
+  ///
+  /// In ru, this message translates to:
+  /// **'Идёт подбор стратегии…'**
+  String get zapretAutoProbeRunning;
+
+  /// Section title for Zapret strategy selector
+  ///
+  /// In ru, this message translates to:
+  /// **'Активная стратегия'**
+  String get zapretStrategyTitle;
+
+  /// Section subtitle for Zapret strategy selector
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбор стратегии передаётся демону строго по идентификатору манифеста.'**
+  String get zapretStrategySubtitle;
+
+  /// Badge for recommended Zapret strategy
+  ///
+  /// In ru, this message translates to:
+  /// **'Рекомендуемая'**
+  String get zapretStrategyRecommended;
+
+  /// Empty state for Zapret strategy list
+  ///
+  /// In ru, this message translates to:
+  /// **'Список стратегий пуст. Установите или обновите пакет Zapret.'**
+  String get zapretStrategyEmpty;
+
+  /// Section title for Zapret GameFilter mode picker
+  ///
+  /// In ru, this message translates to:
+  /// **'Игровой фильтр (GameFilter)'**
+  String get zapretGameFilterTitle;
+
+  /// Section subtitle for Zapret GameFilter mode picker
+  ///
+  /// In ru, this message translates to:
+  /// **'Диапазон TCP-портов, обрабатываемых winws.exe.'**
+  String get zapretGameFilterSubtitle;
+
+  /// GameFilter off mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключен'**
+  String get zapretGameFilterOff;
+
+  /// GameFilter RTMP-safe mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Игры без поломки стримов (без RTMP 1935: 1024-1934, 1936-65535)'**
+  String get zapretGameFilterRtmpSafe;
+
+  /// GameFilter full port range mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Полный диапазон (1024-65535)'**
+  String get zapretGameFilterFull;
+
+  /// WebRTC IP leak and RTMP/OBS warning for Full GameFilter mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Внимание: полный диапазон может вызывать утечку реального IP через WebRTC и конфликтовать со стримингом в OBS (порт 1935).'**
+  String get zapretGameFilterWebRtcWarning;
+
+  /// Section title for Zapret ipset mode toggle
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим ipset'**
+  String get zapretIpsetTitle;
+
+  /// Section subtitle for Zapret ipset mode toggle
+  ///
+  /// In ru, this message translates to:
+  /// **'Определяет, для каких IP-адресов применяется обход DPI.'**
+  String get zapretIpsetSubtitle;
+
+  /// Zapret ipset mode: all IPs
+  ///
+  /// In ru, this message translates to:
+  /// **'Все IP'**
+  String get zapretIpsetAll;
+
+  /// Zapret ipset mode: list only
+  ///
+  /// In ru, this message translates to:
+  /// **'Только по списку'**
+  String get zapretIpsetList;
+
+  /// Zapret ipset mode: off
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключен'**
+  String get zapretIpsetOff;
+
+  /// Section title for lists/list-general-user.txt editor
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользовательский список доменов'**
+  String get zapretUserListTitle;
+
+  /// Section subtitle for lists/list-general-user.txt editor
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл lists/list-general-user.txt (по одному домену на строку). Используется также в режиме «Гибрид».'**
+  String get zapretUserListSubtitle;
+
+  /// Placeholder hint for list-general-user.txt editor
+  ///
+  /// In ru, this message translates to:
+  /// **'youtube.com\ndiscord.com'**
+  String get zapretUserListHint;
+
+  /// Save button for list-general-user.txt editor
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранить список'**
+  String get zapretUserListSaveButton;
+
+  /// Snackbar notice after saving list-general-user.txt
+  ///
+  /// In ru, this message translates to:
+  /// **'Список сохранён (строк: {count})'**
+  String zapretUserListSavedNotice(int count);
+
+  /// Section title for ClearDiscordCache
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление Discord'**
+  String get zapretDiscordTitle;
+
+  /// Section subtitle for ClearDiscordCache
+  ///
+  /// In ru, this message translates to:
+  /// **'Очищает кэш всех 4 веток Discord (Stable, PTB, Canary, Development) для устранения зависания обновлений и голоса.'**
+  String get zapretDiscordSubtitle;
+
+  /// Button to clear Discord cache across all 4 branches
+  ///
+  /// In ru, this message translates to:
+  /// **'Починить Discord (очистить кэш)'**
+  String get zapretDiscordClearButton;
+
+  /// Result summary after ClearDiscordCache
+  ///
+  /// In ru, this message translates to:
+  /// **'Очищено веток: {branches} · освобождено {size}'**
+  String zapretDiscordClearedResult(String branches, String size);
+
+  /// Shown when no Discord cache branches had files to remove
+  ///
+  /// In ru, this message translates to:
+  /// **'кэш уже пуст'**
+  String get zapretDiscordBranchNone;
+
+  /// Title for Zapret error InlineNotice
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка Zapret'**
+  String get zapretErrorTitle;
 }
 
 class _AppLocalizationsDelegate

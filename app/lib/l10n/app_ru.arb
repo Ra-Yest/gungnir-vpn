@@ -1508,5 +1508,200 @@
   "settingsLicensesButton": "Лицензии открытого ПО",
   "@settingsLicensesButton": {
     "description": "Open-source licenses button label"
+  },
+  "zapretScreenTitle": "Zapret",
+  "@zapretScreenTitle": {
+    "description": "Zapret screen title"
+  },
+  "zapretScreenSubtitle": "Обход DPI для YouTube и Discord на Windows (Flowseal v1.10.4+)",
+  "@zapretScreenSubtitle": {
+    "description": "Zapret screen subtitle"
+  },
+  "zapretConsentTitle": "Установка пакета Zapret",
+  "@zapretConsentTitle": {
+    "description": "Consent card title when Zapret is not installed or updating"
+  },
+  "zapretConsentBody": "Бинарные файлы Flowseal/zapret-discord-youtube (winws.exe, WinDivert) загружаются отдельно от установщика и проверяются по SHA-256.",
+  "@zapretConsentBody": {
+    "description": "Consent card explanation for separate Zapret download"
+  },
+  "zapretDefenderNote": "Защитник Windows может ложно реагировать на драйвер WinDivert — при необходимости добавьте папку Zapret в исключения.",
+  "@zapretDefenderNote": {
+    "description": "Windows Defender false-positive note for WinDivert"
+  },
+  "zapretInstallButton": "Установить Zapret",
+  "@zapretInstallButton": {
+    "description": "Button to install Zapret package"
+  },
+  "zapretUpdateButton": "Обновить пакет",
+  "@zapretUpdateButton": {
+    "description": "Button to update Zapret package"
+  },
+  "zapretRollbackButton": "Откатить версию",
+  "@zapretRollbackButton": {
+    "description": "Button to atomically rollback Zapret package"
+  },
+  "zapretRollbackConfirmTitle": "Откатить версию Zapret?",
+  "@zapretRollbackConfirmTitle": {
+    "description": "ConfirmSheet title for Zapret rollback"
+  },
+  "zapretRollbackConfirmMessage": "Будет восстановлена предыдущая версия пакета Zapret ({version}).",
+  "@zapretRollbackConfirmMessage": {
+    "description": "ConfirmSheet message for Zapret rollback",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "zapretStatusRunning": "Служба Zapret активна",
+  "@zapretStatusRunning": {
+    "description": "Status chip when winws.exe is running"
+  },
+  "zapretStatusStopped": "Служба Zapret остановлена",
+  "@zapretStatusStopped": {
+    "description": "Status chip when winws.exe is stopped"
+  },
+  "zapretPreviousVersion": "Предыдущая: {version}",
+  "@zapretPreviousVersion": {
+    "description": "Previous Zapret version label",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "zapretAutoProbeTitle": "Автоподбор стратегии",
+  "@zapretAutoProbeTitle": {
+    "description": "Section title for Zapret auto-probe"
+  },
+  "zapretAutoProbeSubtitle": "Поочерёдно проверяет доступные стратегии обхода DPI и выбирает рабочую.",
+  "@zapretAutoProbeSubtitle": {
+    "description": "Section subtitle for Zapret auto-probe"
+  },
+  "zapretAutoProbeButton": "Подобрать автоматически",
+  "@zapretAutoProbeButton": {
+    "description": "Button to start Zapret strategy auto-probe"
+  },
+  "zapretAutoProbeRunning": "Идёт подбор стратегии…",
+  "@zapretAutoProbeRunning": {
+    "description": "Label shown while Zapret auto-probe is running"
+  },
+  "zapretStrategyTitle": "Активная стратегия",
+  "@zapretStrategyTitle": {
+    "description": "Section title for Zapret strategy selector"
+  },
+  "zapretStrategySubtitle": "Выбор стратегии передаётся демону строго по идентификатору манифеста.",
+  "@zapretStrategySubtitle": {
+    "description": "Section subtitle for Zapret strategy selector"
+  },
+  "zapretStrategyRecommended": "Рекомендуемая",
+  "@zapretStrategyRecommended": {
+    "description": "Badge for recommended Zapret strategy"
+  },
+  "zapretStrategyEmpty": "Список стратегий пуст. Установите или обновите пакет Zapret.",
+  "@zapretStrategyEmpty": {
+    "description": "Empty state for Zapret strategy list"
+  },
+  "zapretGameFilterTitle": "Игровой фильтр (GameFilter)",
+  "@zapretGameFilterTitle": {
+    "description": "Section title for Zapret GameFilter mode picker"
+  },
+  "zapretGameFilterSubtitle": "Диапазон TCP-портов, обрабатываемых winws.exe.",
+  "@zapretGameFilterSubtitle": {
+    "description": "Section subtitle for Zapret GameFilter mode picker"
+  },
+  "zapretGameFilterOff": "Выключен",
+  "@zapretGameFilterOff": {
+    "description": "GameFilter off mode"
+  },
+  "zapretGameFilterRtmpSafe": "Игры без поломки стримов (без RTMP 1935: 1024-1934, 1936-65535)",
+  "@zapretGameFilterRtmpSafe": {
+    "description": "GameFilter RTMP-safe mode"
+  },
+  "zapretGameFilterFull": "Полный диапазон (1024-65535)",
+  "@zapretGameFilterFull": {
+    "description": "GameFilter full port range mode"
+  },
+  "zapretGameFilterWebRtcWarning": "Внимание: полный диапазон может вызывать утечку реального IP через WebRTC и конфликтовать со стримингом в OBS (порт 1935).",
+  "@zapretGameFilterWebRtcWarning": {
+    "description": "WebRTC IP leak and RTMP/OBS warning for Full GameFilter mode"
+  },
+  "zapretIpsetTitle": "Режим ipset",
+  "@zapretIpsetTitle": {
+    "description": "Section title for Zapret ipset mode toggle"
+  },
+  "zapretIpsetSubtitle": "Определяет, для каких IP-адресов применяется обход DPI.",
+  "@zapretIpsetSubtitle": {
+    "description": "Section subtitle for Zapret ipset mode toggle"
+  },
+  "zapretIpsetAll": "Все IP",
+  "@zapretIpsetAll": {
+    "description": "Zapret ipset mode: all IPs"
+  },
+  "zapretIpsetList": "Только по списку",
+  "@zapretIpsetList": {
+    "description": "Zapret ipset mode: list only"
+  },
+  "zapretIpsetOff": "Выключен",
+  "@zapretIpsetOff": {
+    "description": "Zapret ipset mode: off"
+  },
+  "zapretUserListTitle": "Пользовательский список доменов",
+  "@zapretUserListTitle": {
+    "description": "Section title for lists/list-general-user.txt editor"
+  },
+  "zapretUserListSubtitle": "Файл lists/list-general-user.txt (по одному домену на строку). Используется также в режиме «Гибрид».",
+  "@zapretUserListSubtitle": {
+    "description": "Section subtitle for lists/list-general-user.txt editor"
+  },
+  "zapretUserListHint": "youtube.com\ndiscord.com",
+  "@zapretUserListHint": {
+    "description": "Placeholder hint for list-general-user.txt editor"
+  },
+  "zapretUserListSaveButton": "Сохранить список",
+  "@zapretUserListSaveButton": {
+    "description": "Save button for list-general-user.txt editor"
+  },
+  "zapretUserListSavedNotice": "Список сохранён (строк: {count})",
+  "@zapretUserListSavedNotice": {
+    "description": "Snackbar notice after saving list-general-user.txt",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "zapretDiscordTitle": "Восстановление Discord",
+  "@zapretDiscordTitle": {
+    "description": "Section title for ClearDiscordCache"
+  },
+  "zapretDiscordSubtitle": "Очищает кэш всех 4 веток Discord (Stable, PTB, Canary, Development) для устранения зависания обновлений и голоса.",
+  "@zapretDiscordSubtitle": {
+    "description": "Section subtitle for ClearDiscordCache"
+  },
+  "zapretDiscordClearButton": "Починить Discord (очистить кэш)",
+  "@zapretDiscordClearButton": {
+    "description": "Button to clear Discord cache across all 4 branches"
+  },
+  "zapretDiscordClearedResult": "Очищено веток: {branches} · освобождено {size}",
+  "@zapretDiscordClearedResult": {
+    "description": "Result summary after ClearDiscordCache",
+    "placeholders": {
+      "branches": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "zapretDiscordBranchNone": "кэш уже пуст",
+  "@zapretDiscordBranchNone": {
+    "description": "Shown when no Discord cache branches had files to remove"
+  },
+  "zapretErrorTitle": "Ошибка Zapret",
+  "@zapretErrorTitle": {
+    "description": "Title for Zapret error InlineNotice"
   }
 }

@@ -90,12 +90,18 @@ class ZapretState {
 class ZapretNotifier extends Notifier<ZapretState> {
   StreamSubscription<pb.EngineEvent>? _eventsSub;
   StreamSubscription<pb.GetSnapshotResponse>? _resyncSub;
+  final Set<String> _ignoredProbeOpIds = <String>{};
+  final Set<String> _completedProbeOpIds = <String>{};
+  int _probeEpoch = 0;
 
   @override
   ZapretState build() {
     final EngineClient client = ref.watch(engineClientProvider);
     _eventsSub?.cancel();
     _resyncSub?.cancel();
+    _ignoredProbeOpIds.clear();
+    _completedProbeOpIds.clear();
+    _probeEpoch = 0;
 
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
@@ -116,6 +122,19 @@ class ZapretNotifier extends Notifier<ZapretState> {
     if (step.taskKind != pb.StepTaskKind.STEP_TASK_KIND_ZAPRET_AUTO_PROBE) {
       return;
     }
+    if (!state.isProbing) {
+      return;
+    }
+    if (_ignoredProbeOpIds.contains(step.operationId)) {
+      return;
+    }
+    final String? activeOpId = state.activeProbeOperationId;
+    if (activeOpId != null &&
+        activeOpId.isNotEmpty &&
+        step.operationId != activeOpId) {
+      return;
+    }
+
     final List<pb.StepProgressEvent> nextSteps =
         List<pb.StepProgressEvent>.from(state.autoProbeSteps);
     final int existingIdx = nextSteps.indexWhere(
@@ -126,13 +145,30 @@ class ZapretNotifier extends Notifier<ZapretState> {
     } else {
       nextSteps.add(step.deepCopy());
     }
+
+    final bool isTerminal = step.finished || step.cancelled;
+    if (isTerminal) {
+      _completedProbeOpIds.add(step.operationId);
+    }
+
     state = state.copyWith(
       autoProbeSteps: nextSteps,
-      isProbing: !step.finished && !step.cancelled,
-      activeProbeOperationId:
-          step.finished || step.cancelled ? null : step.operationId,
-      clearActiveProbeOperationId: step.finished || step.cancelled,
+      isProbing: !isTerminal,
+      activeProbeOperationId: isTerminal ? null : step.operationId,
+      clearActiveProbeOperationId: isTerminal,
     );
+
+    if (step.finished && !step.cancelled) {
+      unawaited(_refreshStatusAfterAutoProbe());
+    }
+  }
+
+  Future<void> _refreshStatusAfterAutoProbe() async {
+    try {
+      await load();
+    } catch (_) {
+      // load() already records state.errorMessage.
+    }
   }
 
   void applySnapshot(pb.GetSnapshotResponse snap) {
@@ -218,14 +254,48 @@ class ZapretNotifier extends Notifier<ZapretState> {
 
   Future<pb.StartZapretAutoProbeResponse> startAutoProbe() async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.StartZapretAutoProbeResponse resp =
-        await client.startZapretAutoProbe();
+    final int epoch = ++_probeEpoch;
+    final String? prevOpId = state.activeProbeOperationId;
+    if (prevOpId != null && prevOpId.isNotEmpty) {
+      _ignoredProbeOpIds.add(prevOpId);
+    }
+    _completedProbeOpIds.clear();
     state = state.copyWith(
       autoProbeSteps: const <pb.StepProgressEvent>[],
       isProbing: true,
-      activeProbeOperationId: resp.operationId,
+      clearActiveProbeOperationId: true,
+      clearErrorMessage: true,
     );
-    return resp;
+
+    try {
+      final pb.StartZapretAutoProbeResponse resp =
+          await client.startZapretAutoProbe();
+      if (_probeEpoch != epoch) {
+        return resp;
+      }
+      final List<pb.StepProgressEvent> filteredSteps = state.autoProbeSteps
+          .where(
+            (pb.StepProgressEvent s) => s.operationId == resp.operationId,
+          )
+          .toList();
+      final bool alreadyCompleted =
+          _completedProbeOpIds.contains(resp.operationId);
+      state = state.copyWith(
+        autoProbeSteps: filteredSteps,
+        isProbing: !alreadyCompleted,
+        activeProbeOperationId: alreadyCompleted ? null : resp.operationId,
+        clearActiveProbeOperationId: alreadyCompleted,
+      );
+      return resp;
+    } catch (_) {
+      if (_probeEpoch == epoch) {
+        state = state.copyWith(
+          isProbing: false,
+          clearActiveProbeOperationId: true,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<bool> cancelAutoProbe() async {
@@ -237,6 +307,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
     final pb.CancelStepOperationResponse resp =
         await client.cancelStepOperation(opId);
     if (resp.cancelled) {
+      _ignoredProbeOpIds.add(opId);
       state = state.copyWith(
         isProbing: false,
         clearActiveProbeOperationId: true,

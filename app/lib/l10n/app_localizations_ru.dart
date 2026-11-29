@@ -1132,4 +1132,153 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsLicensesButton => 'Лицензии открытого ПО';
+
+  @override
+  String get zapretScreenTitle => 'Zapret';
+
+  @override
+  String get zapretScreenSubtitle =>
+      'Обход DPI для YouTube и Discord на Windows (Flowseal v1.10.4+)';
+
+  @override
+  String get zapretConsentTitle => 'Установка пакета Zapret';
+
+  @override
+  String get zapretConsentBody =>
+      'Бинарные файлы Flowseal/zapret-discord-youtube (winws.exe, WinDivert) загружаются отдельно от установщика и проверяются по SHA-256.';
+
+  @override
+  String get zapretDefenderNote =>
+      'Защитник Windows может ложно реагировать на драйвер WinDivert — при необходимости добавьте папку Zapret в исключения.';
+
+  @override
+  String get zapretInstallButton => 'Установить Zapret';
+
+  @override
+  String get zapretUpdateButton => 'Обновить пакет';
+
+  @override
+  String get zapretRollbackButton => 'Откатить версию';
+
+  @override
+  String get zapretRollbackConfirmTitle => 'Откатить версию Zapret?';
+
+  @override
+  String zapretRollbackConfirmMessage(String version) {
+    return 'Будет восстановлена предыдущая версия пакета Zapret ($version).';
+  }
+
+  @override
+  String get zapretStatusRunning => 'Служба Zapret активна';
+
+  @override
+  String get zapretStatusStopped => 'Служба Zapret остановлена';
+
+  @override
+  String zapretPreviousVersion(String version) {
+    return 'Предыдущая: $version';
+  }
+
+  @override
+  String get zapretAutoProbeTitle => 'Автоподбор стратегии';
+
+  @override
+  String get zapretAutoProbeSubtitle =>
+      'Поочерёдно проверяет доступные стратегии обхода DPI и выбирает рабочую.';
+
+  @override
+  String get zapretAutoProbeButton => 'Подобрать автоматически';
+
+  @override
+  String get zapretAutoProbeRunning => 'Идёт подбор стратегии…';
+
+  @override
+  String get zapretStrategyTitle => 'Активная стратегия';
+
+  @override
+  String get zapretStrategySubtitle =>
+      'Выбор стратегии передаётся демону строго по идентификатору манифеста.';
+
+  @override
+  String get zapretStrategyRecommended => 'Рекомендуемая';
+
+  @override
+  String get zapretStrategyEmpty =>
+      'Список стратегий пуст. Установите или обновите пакет Zapret.';
+
+  @override
+  String get zapretGameFilterTitle => 'Игровой фильтр (GameFilter)';
+
+  @override
+  String get zapretGameFilterSubtitle =>
+      'Диапазон TCP-портов, обрабатываемых winws.exe.';
+
+  @override
+  String get zapretGameFilterOff => 'Выключен';
+
+  @override
+  String get zapretGameFilterRtmpSafe =>
+      'Игры без поломки стримов (без RTMP 1935: 1024-1934, 1936-65535)';
+
+  @override
+  String get zapretGameFilterFull => 'Полный диапазон (1024-65535)';
+
+  @override
+  String get zapretGameFilterWebRtcWarning =>
+      'Внимание: полный диапазон может вызывать утечку реального IP через WebRTC и конфликтовать со стримингом в OBS (порт 1935).';
+
+  @override
+  String get zapretIpsetTitle => 'Режим ipset';
+
+  @override
+  String get zapretIpsetSubtitle =>
+      'Определяет, для каких IP-адресов применяется обход DPI.';
+
+  @override
+  String get zapretIpsetAll => 'Все IP';
+
+  @override
+  String get zapretIpsetList => 'Только по списку';
+
+  @override
+  String get zapretIpsetOff => 'Выключен';
+
+  @override
+  String get zapretUserListTitle => 'Пользовательский список доменов';
+
+  @override
+  String get zapretUserListSubtitle =>
+      'Файл lists/list-general-user.txt (по одному домену на строку). Используется также в режиме «Гибрид».';
+
+  @override
+  String get zapretUserListHint => 'youtube.com\ndiscord.com';
+
+  @override
+  String get zapretUserListSaveButton => 'Сохранить список';
+
+  @override
+  String zapretUserListSavedNotice(int count) {
+    return 'Список сохранён (строк: $count)';
+  }
+
+  @override
+  String get zapretDiscordTitle => 'Восстановление Discord';
+
+  @override
+  String get zapretDiscordSubtitle =>
+      'Очищает кэш всех 4 веток Discord (Stable, PTB, Canary, Development) для устранения зависания обновлений и голоса.';
+
+  @override
+  String get zapretDiscordClearButton => 'Починить Discord (очистить кэш)';
+
+  @override
+  String zapretDiscordClearedResult(String branches, String size) {
+    return 'Очищено веток: $branches · освобождено $size';
+  }
+
+  @override
+  String get zapretDiscordBranchNone => 'кэш уже пуст';
+
+  @override
+  String get zapretErrorTitle => 'Ошибка Zapret';
 }
