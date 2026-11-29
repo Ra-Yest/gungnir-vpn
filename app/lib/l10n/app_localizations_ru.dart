@@ -1281,4 +1281,67 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get zapretErrorTitle => 'Ошибка Zapret';
+
+  @override
+  String get trayServersSubmenu => 'Серверы';
+
+  @override
+  String get trayModeSubmenu => 'Режим';
+
+  @override
+  String get trayExitUiKeepService => 'Выход из UI (служба продолжит работать)';
+
+  @override
+  String trayTooltipServerSpeed(String status, String server, String speed) {
+    return '$status · $server · ↓$speed';
+  }
+
+  @override
+  String trayTooltipServer(String status, String server) {
+    return '$status · $server';
+  }
+
+  @override
+  String get toastNodeSwitchedTitle => 'Сервер переключён';
+
+  @override
+  String toastNodeSwitchedBody(String server) {
+    return 'Новый активный узел: $server';
+  }
+
+  @override
+  String get toastSubExpiringTitle => 'Подписка скоро истекает';
+
+  @override
+  String toastSubExpiringDaysBody(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Осталось $days дней. Продлите подписку.',
+      many: 'Осталось $days дней. Продлите подписку.',
+      few: 'Осталось $days дня. Продлите подписку.',
+      one: 'Остался $days день. Продлите подписку.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toastSubExpiringLessThanDayBody =>
+      'Осталось меньше дня. Продлите подписку.';
+
+  @override
+  String toastQuota90Title(int percent) {
+    return 'Использовано $percent% трафика';
+  }
+
+  @override
+  String get toastQuota90Body => 'Приближается лимит трафика по подписке.';
+
+  @override
+  String get toastUpdateReadyTitle => 'Доступно обновление';
+
+  @override
+  String toastUpdateReadyBody(String version) {
+    return 'Доступна новая версия $version.';
+  }
 }

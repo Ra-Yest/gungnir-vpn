@@ -2241,6 +2241,90 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Ошибка Zapret'**
   String get zapretErrorTitle;
+
+  /// Tray context menu submenu label for top-5 servers + Auto
+  ///
+  /// In ru, this message translates to:
+  /// **'Серверы'**
+  String get trayServersSubmenu;
+
+  /// Tray context menu submenu label for connection mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим'**
+  String get trayModeSubmenu;
+
+  /// Tray menu item to exit UI while keeping the Windows VPN service running
+  ///
+  /// In ru, this message translates to:
+  /// **'Выход из UI (служба продолжит работать)'**
+  String get trayExitUiKeepService;
+
+  /// Tray icon tooltip with status, active server, and download speed
+  ///
+  /// In ru, this message translates to:
+  /// **'{status} · {server} · ↓{speed}'**
+  String trayTooltipServerSpeed(String status, String server, String speed);
+
+  /// Tray icon tooltip with status and server
+  ///
+  /// In ru, this message translates to:
+  /// **'{status} · {server}'**
+  String trayTooltipServer(String status, String server);
+
+  /// Toast notification title when Watchdog auto-switches node
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер переключён'**
+  String get toastNodeSwitchedTitle;
+
+  /// Toast notification body when Watchdog auto-switches node
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый активный узел: {server}'**
+  String toastNodeSwitchedBody(String server);
+
+  /// Toast notification title for 3d/1d subscription expiry warning
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка скоро истекает'**
+  String get toastSubExpiringTitle;
+
+  /// Toast notification body when 1-3 days remain on subscription
+  ///
+  /// In ru, this message translates to:
+  /// **'{days, plural, one{Остался {days} день. Продлите подписку.} few{Осталось {days} дня. Продлите подписку.} many{Осталось {days} дней. Продлите подписку.} other{Осталось {days} дней. Продлите подписку.}}'**
+  String toastSubExpiringDaysBody(int days);
+
+  /// Toast notification body when <24h remain on subscription (still not expired)
+  ///
+  /// In ru, this message translates to:
+  /// **'Осталось меньше дня. Продлите подписку.'**
+  String get toastSubExpiringLessThanDayBody;
+
+  /// Toast notification title when subscription usage reaches 90%
+  ///
+  /// In ru, this message translates to:
+  /// **'Использовано {percent}% трафика'**
+  String toastQuota90Title(int percent);
+
+  /// Toast notification body when subscription usage reaches 90%
+  ///
+  /// In ru, this message translates to:
+  /// **'Приближается лимит трафика по подписке.'**
+  String get toastQuota90Body;
+
+  /// Toast notification title when an app update is available
+  ///
+  /// In ru, this message translates to:
+  /// **'Доступно обновление'**
+  String get toastUpdateReadyTitle;
+
+  /// Toast notification body when an app update is available
+  ///
+  /// In ru, this message translates to:
+  /// **'Доступна новая версия {version}.'**
+  String toastUpdateReadyBody(String version);
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,421 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gungnir_api/gungnir_api.dart' as pb;
+
+import '../../data/engine_client/engine_client.dart';
+import '../../l10n/app_localizations.dart';
+import '../../state/providers.dart';
+import '../../ui/screens/home/home_status_matrix.dart';
+import 'autostart_registry.dart';
+import 'global_hotkey.dart';
+import 'toast_notifier.dart';
+import 'tray_controller.dart';
+import 'window_bounds_store.dart';
+
+/// Coordinates all Windows desktop shell integrations (`window_manager`,
+/// `tray_manager`, global hotkey, HKCU autostart, and rate-limited toasts)
+/// against the Riverpod [ProviderContainer].
+class DesktopShellCoordinator {
+  DesktopShellCoordinator({
+    required this.container,
+    AppLocalizations? l10n,
+    WindowPlatformAdapter? windowAdapter,
+    WindowBoundsStore? boundsStore,
+    TrayPlatformAdapter? trayAdapter,
+    HotkeyBackend? hotkeyBackend,
+    AutostartRegistryBackend? autostartBackend,
+    ToastPlatformAdapter? toastAdapter,
+    DateTime Function()? clock,
+    String? executablePath,
+    Future<void> Function()? onExitUi,
+  }) : _l10n = l10n ?? lookupAppLocalizations(const Locale('ru')),
+       _executablePath = executablePath {
+    _autostart = AutostartHelper(backend: autostartBackend);
+    _toasts = DesktopToastNotifier(
+      adapter: toastAdapter,
+      l10n: _l10n,
+      clock: clock,
+    );
+    _window = WindowShellController(
+      adapter: windowAdapter,
+      boundsStore: boundsStore,
+      shouldMinimizeToTray: () => _disposed
+          ? true
+          : container.read(settingsProvider).settings.minimizeToTray,
+      onExitUi: onExitUi ?? _defaultExitUi,
+    );
+    _tray = TrayController(
+      adapter: trayAdapter,
+      l10n: _l10n,
+      onToggleWindow: _window.toggleVisibility,
+      onShowWindow: _window.showWindow,
+      onConnect: _connectFromTrayOrHotkey,
+      onDisconnect: _disconnectFromTrayOrHotkey,
+      onSelectServer: _selectServerFromTray,
+      onSelectMode: _selectModeFromTray,
+      onExitUi: _window.exitUiOnly,
+    );
+    _hotkey = GlobalHotkeyController(
+      backend: hotkeyBackend,
+      onTriggered: () => unawaited(toggleConnectionFromHotkey()),
+    );
+  }
+
+  final ProviderContainer container;
+  final AppLocalizations _l10n;
+  final String? _executablePath;
+
+  late final WindowShellController _window;
+  late final TrayController _tray;
+  late final GlobalHotkeyController _hotkey;
+  late final AutostartHelper _autostart;
+  late final DesktopToastNotifier _toasts;
+
+  final List<ProviderSubscription<dynamic>> _subs =
+      <ProviderSubscription<dynamic>>[];
+
+  bool _initialized = false;
+  bool _disposed = false;
+  bool _autoconnectAttempted = false;
+  pb.ConnectionState _lastConnectionState =
+      pb.ConnectionState.CONNECTION_STATE_IDLE;
+  String _lastActiveEntryId = '';
+  String _lastActiveOutboundTag = '';
+  bool _sawAutoSwitchPhase = false;
+
+  @visibleForTesting
+  WindowShellController get windowController => _window;
+
+  @visibleForTesting
+  TrayController get trayController => _tray;
+
+  @visibleForTesting
+  GlobalHotkeyController get hotkeyController => _hotkey;
+
+  @visibleForTesting
+  AutostartHelper get autostartHelper => _autostart;
+
+  @visibleForTesting
+  DesktopToastNotifier get toastNotifier => _toasts;
+
+  Future<void> _defaultExitUi() async {
+    await dispose();
+    exit(0);
+  }
+
+  Future<void> initialize({bool startMinimized = false}) async {
+    if (_initialized || _disposed) {
+      return;
+    }
+    _initialized = true;
+
+    final ConnectionViewState conn = container.read(connectionProvider);
+    final ServersState servers = container.read(serversProvider);
+    final SettingsState settings = container.read(settingsProvider);
+
+    _lastConnectionState = safeConnectionState(conn.status.state);
+    _lastActiveEntryId = conn.status.activeEntryId;
+    _lastActiveOutboundTag = conn.status.activeOutboundTag;
+
+    await _window.initialize(
+      title: _l10n.appTitle,
+      startMinimized: startMinimized,
+    );
+    await _tray.initialize(
+      status: conn.status,
+      speed: conn.speed,
+      servers: servers.servers,
+      currentMode: _effectiveMode(conn, settings),
+    );
+    await _toasts.initialize();
+
+    final String initialHotkey = settings.settings.globalHotkey.isNotEmpty
+        ? settings.settings.globalHotkey
+        : GlobalHotkeyController.defaultHotkey;
+    await _hotkey.updateHotkey(initialHotkey);
+
+    _attachListeners();
+  }
+
+  void _attachListeners() {
+    _subs.add(
+      container.listen<ConnectionViewState>(
+        connectionProvider,
+        (ConnectionViewState? prev, ConnectionViewState next) {
+          _onConnectionChanged(prev, next);
+        },
+      ),
+    );
+    _subs.add(
+      container.listen<ServersState>(
+        serversProvider,
+        (ServersState? prev, ServersState next) {
+          _syncTray();
+        },
+      ),
+    );
+    _subs.add(
+      container.listen<SettingsState>(
+        settingsProvider,
+        (SettingsState? prev, SettingsState next) {
+          _onSettingsChanged(prev, next);
+        },
+      ),
+    );
+    _subs.add(
+      container.listen<SubscriptionState>(
+        subscriptionProvider,
+        (SubscriptionState? prev, SubscriptionState next) {
+          unawaited(_toasts.evaluateSubscription(next.subscription));
+        },
+      ),
+    );
+  }
+
+  /// Syncs initial engine handshake & snapshot after IPC connection completes.
+  Future<void> onEngineConnected() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(connectionProvider.notifier).performHello();
+    } catch (_) {
+      // Optional handshake metadata; snapshot still populates state.
+    }
+    try {
+      await container.read(connectionProvider.notifier).refreshSnapshot();
+      await _maybeAutoconnectOnLaunch();
+    } catch (_) {
+      // UI screens expose snapshot errors and allow manual retry.
+    }
+  }
+
+  Future<void> _maybeAutoconnectOnLaunch() async {
+    if (_autoconnectAttempted || _disposed) {
+      return;
+    }
+    _autoconnectAttempted = true;
+    final pb.Settings settings = container.read(settingsProvider).settings;
+    final pb.EngineStatus status = container.read(connectionProvider).status;
+    final List<pb.ServerSummary> servers =
+        container.read(serversProvider).servers;
+    if (settings.autoconnectOnAppLaunch &&
+        safeConnectionState(status.state) ==
+            pb.ConnectionState.CONNECTION_STATE_IDLE &&
+        servers.isNotEmpty) {
+      try {
+        await container.read(connectionProvider.notifier).connect();
+      } catch (_) {
+        // State notifier captures error message.
+      }
+    }
+  }
+
+  pb.ConnectionMode _effectiveMode(
+    ConnectionViewState conn,
+    SettingsState settings,
+  ) {
+    final pb.ConnectionMode statusMode = safeConnectionMode(conn.status.mode);
+    if (statusMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED) {
+      return statusMode;
+    }
+    final pb.ConnectionMode settingsMode =
+        safeConnectionMode(settings.settings.defaultMode);
+    if (settingsMode != pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED) {
+      return settingsMode;
+    }
+    return pb.ConnectionMode.CONNECTION_MODE_VPN;
+  }
+
+  void _syncTray() {
+    if (_disposed) {
+      return;
+    }
+    final ConnectionViewState conn = container.read(connectionProvider);
+    final ServersState servers = container.read(serversProvider);
+    final SettingsState settings = container.read(settingsProvider);
+    unawaited(
+      _tray.sync(
+        status: conn.status,
+        speed: conn.speed,
+        servers: servers.servers,
+        currentMode: _effectiveMode(conn, settings),
+      ),
+    );
+  }
+
+  void _onConnectionChanged(
+    ConnectionViewState? prev,
+    ConnectionViewState next,
+  ) {
+    _syncTray();
+
+    final pb.ConnectionState nextState = safeConnectionState(next.status.state);
+    if (nextState == pb.ConnectionState.CONNECTION_STATE_DEGRADED ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_SWITCHING ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_QUARANTINE ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_FAILOVER) {
+      _sawAutoSwitchPhase = true;
+    } else if (nextState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
+        nextState == pb.ConnectionState.CONNECTION_STATE_STOPPING) {
+      _sawAutoSwitchPhase = false;
+    }
+
+    final bool nodeChanged = next.status.activeEntryId != _lastActiveEntryId ||
+        next.status.activeOutboundTag != _lastActiveOutboundTag;
+    final bool enteredVerifiedOrUnverified =
+        nextState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+            nextState ==
+                pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED;
+
+    if (_sawAutoSwitchPhase &&
+        enteredVerifiedOrUnverified &&
+        (nodeChanged ||
+            _lastConnectionState ==
+                pb.ConnectionState.CONNECTION_STATE_SWITCHING ||
+            _lastConnectionState ==
+                pb.ConnectionState.CONNECTION_STATE_FAILOVER)) {
+      _sawAutoSwitchPhase = false;
+      final String label = _resolveServerLabel(next.status);
+      if (label.isNotEmpty) {
+        unawaited(_toasts.notifyAutoSwitch(label));
+      }
+    }
+
+    if (prev?.updateInfo != next.updateInfo) {
+      unawaited(_toasts.notifyUpdateAvailable(next.updateInfo));
+    }
+
+    _lastConnectionState = nextState;
+    _lastActiveEntryId = next.status.activeEntryId;
+    _lastActiveOutboundTag = next.status.activeOutboundTag;
+  }
+
+  String _resolveServerLabel(pb.EngineStatus status) {
+    final List<pb.ServerSummary> servers =
+        container.read(serversProvider).servers;
+    for (final pb.ServerSummary srv in servers) {
+      if (srv.entryId == status.activeEntryId &&
+          status.activeEntryId.isNotEmpty) {
+        final String label = formatServerDisplayLabel(srv);
+        if (label.isNotEmpty) {
+          return label;
+        }
+      }
+    }
+    return status.activeOutboundTag.trim();
+  }
+
+  void _onSettingsChanged(SettingsState? prev, SettingsState next) {
+    _syncTray();
+    if (prev?.settings.globalHotkey != next.settings.globalHotkey) {
+      final String spec = next.settings.globalHotkey.isNotEmpty
+          ? next.settings.globalHotkey
+          : GlobalHotkeyController.defaultHotkey;
+      unawaited(_hotkey.updateHotkey(spec));
+    }
+    if (prev?.settings.autoconnectOnOsBoot !=
+        next.settings.autoconnectOnOsBoot) {
+      unawaited(
+        _syncAutostart(next.settings.autoconnectOnOsBoot),
+      );
+    }
+  }
+
+  Future<void> _syncAutostart(bool enabled) async {
+    try {
+      await _autostart.setEnabled(
+        enabled,
+        executablePath: _executablePath,
+      );
+    } catch (_) {
+      // Registry write failure must not crash settings sync.
+    }
+  }
+
+  Future<void> toggleConnectionFromHotkey() async {
+    if (_disposed) {
+      return;
+    }
+    final pb.ConnectionState current = safeConnectionState(
+      container.read(connectionProvider).status.state,
+    );
+    if (isConnectionActiveForTray(current)) {
+      await _disconnectFromTrayOrHotkey();
+    } else {
+      await _connectFromTrayOrHotkey();
+    }
+  }
+
+  Future<void> _connectFromTrayOrHotkey() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      final pb.ConnectionState current = safeConnectionState(
+        container.read(connectionProvider).status.state,
+      );
+      if (current == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+          current == pb.ConnectionState.CONNECTION_STATE_FAULT) {
+        await container.read(connectionProvider.notifier).resetError();
+      }
+      await container.read(connectionProvider.notifier).connect();
+    } catch (_) {
+      // ConnectionNotifier captures error state.
+    }
+  }
+
+  Future<void> _disconnectFromTrayOrHotkey() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(connectionProvider.notifier).disconnect();
+    } catch (_) {
+      // ConnectionNotifier captures error state.
+    }
+  }
+
+  Future<void> _selectServerFromTray(String entryId) async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(serversProvider.notifier).selectServer(
+            entryId,
+            reconnectIfActive: true,
+          );
+    } catch (_) {
+      // ServersNotifier captures error state.
+    }
+  }
+
+  Future<void> _selectModeFromTray(pb.ConnectionMode mode) async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(connectionProvider.notifier).setMode(mode);
+    } catch (_) {
+      // ConnectionNotifier/SettingsNotifier captures error state.
+    }
+  }
+
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    for (final ProviderSubscription<dynamic> sub in _subs) {
+      sub.close();
+    }
+    _subs.clear();
+    _window.dispose();
+    await _hotkey.dispose();
+    await _tray.dispose();
+  }
+}

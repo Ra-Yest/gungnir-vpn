@@ -4,11 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:window_manager/window_manager.dart';
 
+import 'core/desktop/desktop.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/tokens.dart';
 import 'data/engine_client/engine_client.dart';
 import 'data/engine_client/pipe_engine_client.dart';
 import 'data/engine_client/sim_engine_client.dart';
@@ -38,29 +37,37 @@ Future<void> bootstrapEngineClient(EngineClient client) async {
   }
 }
 
-Future<void> main() async {
+/// Connects the engine client and synchronizes the desktop shell once ready.
+Future<void> bootstrapDesktopAndEngine(
+  EngineClient client, {
+  DesktopShellCoordinator? coordinator,
+}) async {
+  await bootstrapEngineClient(client);
+  await coordinator?.onEngineConnected();
+}
+
+Future<void> main([List<String> args = const <String>[]]) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final bool startMinimized = args.contains('--minimized');
+  final EngineClient client = createDefaultEngineClient();
+  final ProviderContainer container = ProviderContainer(
+    overrides: <Override>[
+      engineClientProvider.overrideWithValue(client),
+    ],
+  );
+
+  DesktopShellCoordinator? desktopShell;
   if (Platform.isWindows) {
-    await windowManager.ensureInitialized();
-    const WindowOptions windowOptions = WindowOptions(
-      size: AppTokens.defaultWindowSize,
-      minimumSize: AppTokens.minWindowSize,
-      center: true,
-    );
-    await windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
+    desktopShell = DesktopShellCoordinator(container: container);
+    await desktopShell.initialize(startMinimized: startMinimized);
   }
 
-  final EngineClient client = createDefaultEngineClient();
-  unawaited(bootstrapEngineClient(client));
+  unawaited(bootstrapDesktopAndEngine(client, coordinator: desktopShell));
 
   runApp(
-    ProviderScope(
-      overrides: <Override>[
-        engineClientProvider.overrideWithValue(client),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const GungnirApp(),
     ),
   );

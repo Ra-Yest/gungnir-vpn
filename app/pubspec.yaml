@@ -32,3 +32,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/tray_grey.ico
+    - assets/tray_green.ico
+    - assets/tray_yellow.ico
+    - assets/tray_red.ico

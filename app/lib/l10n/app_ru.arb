@@ -1703,5 +1703,100 @@
   "zapretErrorTitle": "Ошибка Zapret",
   "@zapretErrorTitle": {
     "description": "Title for Zapret error InlineNotice"
+  },
+  "trayServersSubmenu": "Серверы",
+  "@trayServersSubmenu": {
+    "description": "Tray context menu submenu label for top-5 servers + Auto"
+  },
+  "trayModeSubmenu": "Режим",
+  "@trayModeSubmenu": {
+    "description": "Tray context menu submenu label for connection mode"
+  },
+  "trayExitUiKeepService": "Выход из UI (служба продолжит работать)",
+  "@trayExitUiKeepService": {
+    "description": "Tray menu item to exit UI while keeping the Windows VPN service running"
+  },
+  "trayTooltipServerSpeed": "{status} · {server} · ↓{speed}",
+  "@trayTooltipServerSpeed": {
+    "description": "Tray icon tooltip with status, active server, and download speed",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "trayTooltipServer": "{status} · {server}",
+  "@trayTooltipServer": {
+    "description": "Tray icon tooltip with status and server",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "toastNodeSwitchedTitle": "Сервер переключён",
+  "@toastNodeSwitchedTitle": {
+    "description": "Toast notification title when Watchdog auto-switches node"
+  },
+  "toastNodeSwitchedBody": "Новый активный узел: {server}",
+  "@toastNodeSwitchedBody": {
+    "description": "Toast notification body when Watchdog auto-switches node",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "toastSubExpiringTitle": "Подписка скоро истекает",
+  "@toastSubExpiringTitle": {
+    "description": "Toast notification title for 3d/1d subscription expiry warning"
+  },
+  "toastSubExpiringDaysBody": "{days, plural, one{Остался {days} день. Продлите подписку.} few{Осталось {days} дня. Продлите подписку.} many{Осталось {days} дней. Продлите подписку.} other{Осталось {days} дней. Продлите подписку.}}",
+  "@toastSubExpiringDaysBody": {
+    "description": "Toast notification body when 1-3 days remain on subscription",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "toastSubExpiringLessThanDayBody": "Осталось меньше дня. Продлите подписку.",
+  "@toastSubExpiringLessThanDayBody": {
+    "description": "Toast notification body when <24h remain on subscription (still not expired)"
+  },
+  "toastQuota90Title": "Использовано {percent}% трафика",
+  "@toastQuota90Title": {
+    "description": "Toast notification title when subscription usage reaches 90%",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "toastQuota90Body": "Приближается лимит трафика по подписке.",
+  "@toastQuota90Body": {
+    "description": "Toast notification body when subscription usage reaches 90%"
+  },
+  "toastUpdateReadyTitle": "Доступно обновление",
+  "@toastUpdateReadyTitle": {
+    "description": "Toast notification title when an app update is available"
+  },
+  "toastUpdateReadyBody": "Доступна новая версия {version}.",
+  "@toastUpdateReadyBody": {
+    "description": "Toast notification body when an app update is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
   }
 }
