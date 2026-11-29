@@ -82,11 +82,19 @@ class DiagnosticsState {
 /// Manages 6-step Diagnostics, `ResetNetwork`, and masked `ExportDiagnostics`.
 class DiagnosticsNotifier extends Notifier<DiagnosticsState> {
   StreamSubscription<pb.EngineEvent>? _eventsSub;
+  final Set<String> _ignoredOpIds = <String>{};
+  final Set<String> _completedOpIds = <String>{};
+  int _diagEpoch = 0;
+  bool _startingDiagnostics = false;
 
   @override
   DiagnosticsState build() {
     final EngineClient client = ref.watch(engineClientProvider);
     _eventsSub?.cancel();
+    _ignoredOpIds.clear();
+    _completedOpIds.clear();
+    _diagEpoch = 0;
+    _startingDiagnostics = false;
     _eventsSub = client.events.listen(_handleEvent);
 
     ref.onDispose(() {
@@ -104,53 +112,164 @@ class DiagnosticsNotifier extends Notifier<DiagnosticsState> {
     if (step.taskKind != pb.StepTaskKind.STEP_TASK_KIND_DIAGNOSTICS) {
       return;
     }
+    if (step.operationId.isNotEmpty &&
+        _ignoredOpIds.contains(step.operationId)) {
+      return;
+    }
+    final String? activeOpId = state.activeOperationId;
+    if (activeOpId != null &&
+        activeOpId.isNotEmpty &&
+        step.operationId != activeOpId) {
+      return;
+    }
+
+    final pb.ReasonCode stepReason = safeReasonCode(step.reasonCode);
+    final pb.StepProgressEvent copiedStep = step.deepCopy()
+      ..reasonCode = stepReason;
+
     final List<pb.StepProgressEvent> nextSteps =
         List<pb.StepProgressEvent>.from(state.steps);
     final int idx = nextSteps.indexWhere(
-      (pb.StepProgressEvent e) => e.stepId == step.stepId,
+      (pb.StepProgressEvent e) => e.stepId == copiedStep.stepId,
     );
     if (idx >= 0) {
-      nextSteps[idx] = step.deepCopy();
+      if (copiedStep.reasonCode == pb.ReasonCode.REASON_CODE_UNSPECIFIED &&
+          nextSteps[idx].reasonCode !=
+              pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
+        copiedStep.reasonCode = nextSteps[idx].reasonCode;
+      }
+      nextSteps[idx] = copiedStep;
     } else {
-      nextSteps.add(step.deepCopy());
+      nextSteps.add(copiedStep);
     }
+
+    final bool isTerminal = copiedStep.finished || copiedStep.cancelled;
+    if (isTerminal && copiedStep.operationId.isNotEmpty) {
+      _completedOpIds.add(copiedStep.operationId);
+    }
+
+    final bool nextIsRunning =
+        _startingDiagnostics ? state.isRunning : !isTerminal;
+    final String? nextOpId;
+    final bool clearOpId;
+    if (_startingDiagnostics) {
+      nextOpId = activeOpId;
+      clearOpId = activeOpId == null;
+    } else if (isTerminal) {
+      nextOpId = null;
+      clearOpId = true;
+    } else {
+      nextOpId = copiedStep.operationId.isNotEmpty
+          ? copiedStep.operationId
+          : activeOpId;
+      clearOpId = nextOpId == null;
+    }
+
     state = state.copyWith(
       steps: nextSteps,
-      isRunning: !step.finished && !step.cancelled,
-      activeOperationId:
-          step.finished || step.cancelled ? null : step.operationId,
-      clearActiveOperationId: step.finished || step.cancelled,
-      totalSteps: step.totalSteps > 0 ? step.totalSteps : state.totalSteps,
+      isRunning: nextIsRunning,
+      activeOperationId: nextOpId,
+      clearActiveOperationId: clearOpId,
+      totalSteps:
+          copiedStep.totalSteps > 0 ? copiedStep.totalSteps : state.totalSteps,
     );
   }
 
   Future<pb.StartDiagnosticsResponse> startDiagnostics() async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.StartDiagnosticsResponse resp = await client.startDiagnostics();
+    final int epoch = ++_diagEpoch;
+    final String? prevOpId = state.activeOperationId;
+    final List<String> prevStepOpIds = state.steps
+        .map((pb.StepProgressEvent s) => s.operationId)
+        .where((String id) => id.isNotEmpty)
+        .toList(growable: false);
+    _completedOpIds.clear();
+    _startingDiagnostics = true;
     state = state.copyWith(
       steps: const <pb.StepProgressEvent>[],
       isRunning: true,
-      activeOperationId: resp.operationId,
-      totalSteps: resp.totalSteps > 0 ? resp.totalSteps : 6,
+      clearActiveOperationId: true,
       clearErrorMessage: true,
     );
-    return resp;
+
+    try {
+      final pb.StartDiagnosticsResponse resp = await client.startDiagnostics();
+      if (_diagEpoch != epoch) {
+        return resp;
+      }
+      _startingDiagnostics = false;
+      if (prevOpId != null &&
+          prevOpId.isNotEmpty &&
+          prevOpId != resp.operationId) {
+        _ignoredOpIds.add(prevOpId);
+      }
+      for (final String oldId in prevStepOpIds) {
+        if (oldId != resp.operationId) {
+          _ignoredOpIds.add(oldId);
+        }
+      }
+      if (resp.operationId.isNotEmpty) {
+        _ignoredOpIds.remove(resp.operationId);
+      }
+      final List<pb.StepProgressEvent> filteredSteps = state.steps
+          .where(
+            (pb.StepProgressEvent s) =>
+                resp.operationId.isEmpty || s.operationId == resp.operationId,
+          )
+          .toList(growable: false);
+      final bool alreadyCompleted =
+          (resp.operationId.isNotEmpty &&
+                  _completedOpIds.contains(resp.operationId)) ||
+              filteredSteps.any(
+                (pb.StepProgressEvent s) => s.finished || s.cancelled,
+              );
+      final int? eventTotalSteps =
+          filteredSteps.isNotEmpty && filteredSteps.last.totalSteps > 0
+              ? filteredSteps.last.totalSteps
+              : null;
+      state = state.copyWith(
+        steps: filteredSteps,
+        isRunning: !alreadyCompleted,
+        activeOperationId: alreadyCompleted ? null : resp.operationId,
+        clearActiveOperationId: alreadyCompleted,
+        totalSteps: resp.totalSteps > 0
+            ? resp.totalSteps
+            : (eventTotalSteps ?? 6),
+        clearErrorMessage: true,
+      );
+      return resp;
+    } catch (_) {
+      if (_diagEpoch == epoch) {
+        _startingDiagnostics = false;
+        state = state.copyWith(
+          steps: const <pb.StepProgressEvent>[],
+          isRunning: false,
+          clearActiveOperationId: true,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<bool> cancelDiagnostics() async {
     final String? opId = state.activeOperationId;
     if (opId == null || opId.isEmpty) {
+      if (state.isRunning) {
+        state = state.copyWith(
+          isRunning: false,
+          clearActiveOperationId: true,
+        );
+      }
       return false;
     }
     final EngineClient client = ref.read(engineClientProvider);
     final pb.CancelStepOperationResponse resp =
         await client.cancelStepOperation(opId);
-    if (resp.cancelled) {
-      state = state.copyWith(
-        isRunning: false,
-        clearActiveOperationId: true,
-      );
-    }
+    _ignoredOpIds.add(opId);
+    state = state.copyWith(
+      isRunning: false,
+      clearActiveOperationId: true,
+    );
     return resp.cancelled;
   }
 

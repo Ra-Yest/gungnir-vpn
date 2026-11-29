@@ -63,10 +63,30 @@ class CheckScreen extends ConsumerStatefulWidget {
 
 class _CheckScreenState extends ConsumerState<CheckScreen>
     with SingleTickerProviderStateMixin {
+  static final RegExp _ipv6Pattern = RegExp(
+    r'(?<![0-9a-fA-F:])(?:'
+    r'(?:[0-9a-fA-F]{1,4}:){6}(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|'
+    r'::(?:[0-9a-fA-F]{1,4}:)*(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|'
+    r'(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,7}:|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|'
+    r'[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}|'
+    r':(?::[0-9a-fA-F]{1,4}){1,7}'
+    r')(?![0-9a-fA-F:])',
+  );
+  static final RegExp _ipv4Pattern = RegExp(
+    r'(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])',
+  );
+
   late final TabController _tabController;
   bool _includeLogs = true;
   bool _isBusyAction = false;
   bool _isCancellingDiagnostics = false;
+  bool _hasActionError = false;
   String? _actionError;
   pb.ReasonCode _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
   Future<void> Function()? _lastFailedAction;
@@ -149,6 +169,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
         ? safeReasonCode(err.reasonCode)
         : pb.ReasonCode.REASON_CODE_UNSPECIFIED;
     setState(() {
+      _hasActionError = true;
       _actionReasonCode = code;
       _actionError = _cleanExceptionMessage(err);
       _lastFailedAction = retryAction;
@@ -161,6 +182,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     }
     setState(() {
       _isBusyAction = true;
+      _hasActionError = false;
       _actionError = null;
       _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
       _lastFailedAction = null;
@@ -198,6 +220,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     }
     setState(() {
       _isCancellingDiagnostics = true;
+      _hasActionError = false;
       _actionError = null;
       _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
       _lastFailedAction = null;
@@ -312,6 +335,34 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     };
   }
 
+  String _formatStepStatus(pb.StepStatus status) {
+    final pb.StepStatus safe = pb.StepStatus.valueOf(status.value) ??
+        pb.StepStatus.STEP_STATUS_UNSPECIFIED;
+    return switch (safe) {
+      pb.StepStatus.STEP_STATUS_PENDING => 'STEP_STATUS_PENDING',
+      pb.StepStatus.STEP_STATUS_RUNNING => 'STEP_STATUS_RUNNING',
+      pb.StepStatus.STEP_STATUS_PASSED => 'STEP_STATUS_PASSED',
+      pb.StepStatus.STEP_STATUS_WARNING => 'STEP_STATUS_WARNING',
+      pb.StepStatus.STEP_STATUS_FAILED => 'STEP_STATUS_FAILED',
+      pb.StepStatus.STEP_STATUS_CANCELLED => 'STEP_STATUS_CANCELLED',
+      _ => 'STEP_STATUS_UNSPECIFIED',
+    };
+  }
+
+  String _maskIpsInText(String text) {
+    if (text.isEmpty) {
+      return text;
+    }
+    final String maskedV6 = text.replaceAllMapped(
+      _ipv6Pattern,
+      (Match m) => maskIpAddress(m.group(0)!),
+    );
+    return maskedV6.replaceAllMapped(
+      _ipv4Pattern,
+      (Match m) => maskIpAddress(m.group(0)!),
+    );
+  }
+
   String _buildMaskedLogText({
     required AppLocalizations l10n,
     required pb.EngineStatus status,
@@ -337,9 +388,12 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
       );
     }
     for (final pb.StepProgressEvent step in diagState.steps) {
+      final String detailText = step.detail.isNotEmpty
+          ? (streamerMode ? _maskIpsInText(step.detail) : step.detail)
+          : '';
       buf.writeln(
-        '[step:${step.stepId}] ${step.title} -> ${step.status.name}'
-        '${step.detail.isNotEmpty ? ' (${step.detail})' : ''}',
+        '[step:${step.stepId}] ${step.title} -> ${_formatStepStatus(step.status)}'
+        '${detailText.isNotEmpty ? ' ($detailText)' : ''}',
       );
     }
     for (final pb.TimelineEntry entry in entries.take(5)) {
@@ -446,25 +500,29 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
       }
     }
 
-    final bool hasActionError =
+    final bool hasActionError = _hasActionError ||
         _actionReasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED ||
-            _actionError != null;
+        _actionError != null;
     if (hasActionError) {
-      final ReasonEntry? reason =
-          _actionReasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
-              ? ref.watch(reasonEntryProvider(_actionReasonCode))
-              : null;
-      final String title = reason != null && reason.title.isNotEmpty
+      final ReasonEntry reason =
+          ref.watch(reasonEntryProvider(_actionReasonCode));
+      final bool hasExplicitCode =
+          _actionReasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED;
+      final String title = hasExplicitCode && reason.title.isNotEmpty
           ? reason.title
-          : l10n.checkErrorTitle;
-      final String? subtitle =
-          reason != null && reason.hint.isNotEmpty ? reason.hint : _actionError;
-      final VoidCallback? onAction =
-          _resolveErrorNoticeAction(l10n, _actionReasonCode, reason);
+          : (_actionError != null
+              ? l10n.checkErrorTitle
+              : (reason.title.isNotEmpty
+                  ? reason.title
+                  : l10n.checkErrorTitle));
+      final String? subtitle = hasExplicitCode && reason.hint.isNotEmpty
+          ? reason.hint
+          : (_actionError ?? (reason.hint.isNotEmpty ? reason.hint : null));
+      final VoidCallback? onAction = hasExplicitCode
+          ? _resolveErrorNoticeAction(l10n, _actionReasonCode, reason)
+          : null;
       final String? actionLabel =
-          onAction != null && reason != null && reason.action.isNotEmpty
-              ? reason.action
-              : null;
+          onAction != null && reason.action.isNotEmpty ? reason.action : null;
       return InlineNotice(
         key: CheckScreen.errorNoticeKey,
         title: title,
@@ -473,6 +531,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
         onAction: onAction,
         onDismiss: () {
           setState(() {
+            _hasActionError = false;
             _actionError = null;
             _actionReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED;
             _lastFailedAction = null;
@@ -633,7 +692,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
                 : (step.title.isNotEmpty
                     ? step.title
                     : (stepReasonEntry?.title ?? step.stepId));
-        final String? detail = stepReasonEntry != null &&
+        final String? rawDetail = stepReasonEntry != null &&
                 !stepReasonEntry.isFallback &&
                 stepReasonEntry.hint.isNotEmpty
             ? stepReasonEntry.hint
@@ -642,6 +701,9 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
                 : (stepReasonEntry != null && stepReasonEntry.hint.isNotEmpty
                     ? stepReasonEntry.hint
                     : null));
+        final String? detail = rawDetail != null && streamerMode
+            ? _maskIpsInText(rawDetail)
+            : rawDetail;
         return StepListItem(
           id: step.stepId,
           title: title,
