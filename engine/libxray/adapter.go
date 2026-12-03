@@ -371,6 +371,9 @@ func parseVlessURI(raw string, index int) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if u.Scheme == "" {
+		return nil, errors.New("missing scheme")
+	}
 	if strings.ToLower(u.Scheme) != "vless" {
 		return nil, fmt.Errorf("%w %q", errUnsupportedScheme, u.Scheme)
 	}
