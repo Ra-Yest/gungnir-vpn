@@ -76,6 +76,9 @@ func (p *Parser) Parse(_ context.Context, input ParseInput) (*ParsedSubscription
 
 	trimmed := strings.TrimSpace(cleanedBody)
 	if trimmed == "" {
+		if assessment.IsAttention {
+			return parsed, nil
+		}
 		return nil, ErrEmptySubscription
 	}
 
@@ -86,9 +89,15 @@ func (p *Parser) Parse(_ context.Context, input ParseInput) (*ParsedSubscription
 		err = p.parseShareLinks(trimmed, input.Headers, input.SubscriptionID, serverNow, parsed)
 	}
 	if err != nil {
+		if assessment.IsAttention {
+			return parsed, nil
+		}
 		return nil, err
 	}
 	if len(parsed.Entries) == 0 {
+		if assessment.IsAttention {
+			return parsed, nil
+		}
 		return nil, ErrNoEntries
 	}
 
@@ -101,9 +110,11 @@ func (p *Parser) Parse(_ context.Context, input ParseInput) (*ParsedSubscription
 	}
 	if allStub {
 		parsed.HasOnlyStubs = true
-		parsed.HTTPAssessment.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
-		parsed.HTTPAssessment.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_STUB
-		parsed.HTTPAssessment.IsAttention = true
+		if !parsed.HTTPAssessment.IsAttention {
+			parsed.HTTPAssessment.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
+			parsed.HTTPAssessment.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_STUB
+			parsed.HTTPAssessment.IsAttention = true
+		}
 	}
 	return parsed, nil
 }

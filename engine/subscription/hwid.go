@@ -101,6 +101,18 @@ func AssessHTTPResponse(statusCode int, headers http.Header, _ []byte) HwidHeade
 
 	if statusCode < 200 || statusCode >= 300 {
 		a.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL
+		return a
+	}
+
+	switch {
+	case a.HwidMaxDevicesReached:
+		a.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
+		a.ReasonCode = enginev1.ReasonCode_REASON_CODE_HWID_LIMIT
+		a.IsAttention = true
+	case a.HwidNotSupported:
+		a.TargetState = enginev1.ConnectionState_CONNECTION_STATE_ATTENTION
+		a.ReasonCode = enginev1.ReasonCode_REASON_CODE_SUB_STUB
+		a.IsAttention = true
 	}
 	return a
 }

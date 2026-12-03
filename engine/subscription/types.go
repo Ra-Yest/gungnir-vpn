@@ -192,6 +192,6 @@ func (p *ParsedSubscription) ToProto(id string, maskedHwid string, lastUpdatedUn
 			HwidNotSupported: p.HTTPAssessment.HwidNotSupported, LastHttpStatus: uint32(p.HTTPAssessment.StatusCode),
 		},
 		LastUpdatedUnix: lastUpdatedUnix,
-		IsStub:          p.HasOnlyStubs || p.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_STUB,
+		IsStub:          !p.HTTPAssessment.HwidMaxDevicesReached && (p.HasOnlyStubs || p.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_STUB),
 	}
 }

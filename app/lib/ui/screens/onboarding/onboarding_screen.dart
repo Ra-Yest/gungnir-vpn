@@ -314,11 +314,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
     final pb.SubscriptionInfo? sub = subState.subscription;
     if (sub != null) {
-      if (sub.isStub || sub.hwid.hwidNotSupported) {
-        return pb.ReasonCode.REASON_CODE_SUB_STUB;
-      }
       if (sub.hwid.hwidMaxDevicesReached) {
         return pb.ReasonCode.REASON_CODE_HWID_LIMIT;
+      }
+      if (sub.isStub || sub.hwid.hwidNotSupported) {
+        return pb.ReasonCode.REASON_CODE_SUB_STUB;
       }
       if (isSubscriptionExpired(sub)) {
         return pb.ReasonCode.REASON_CODE_SUB_EXPIRED;

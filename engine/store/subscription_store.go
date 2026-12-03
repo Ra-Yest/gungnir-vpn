@@ -628,7 +628,7 @@ func mergeStoredFromParsed(sub StoredSubscription, parsed *subscription.ParsedSu
 	out.HwidActive, out.HwidLimit = parsed.HTTPAssessment.HwidActive, parsed.HTTPAssessment.HwidLimit
 	out.HwidMaxDevicesReached, out.HwidNotSupported = parsed.HTTPAssessment.HwidMaxDevicesReached, parsed.HTTPAssessment.HwidNotSupported
 	out.LastHTTPStatus = uint32(parsed.HTTPAssessment.StatusCode)
-	out.IsStub = parsed.HasOnlyStubs || parsed.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_STUB
+	out.IsStub = !parsed.HTTPAssessment.HwidMaxDevicesReached && (parsed.HasOnlyStubs || parsed.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_STUB)
 	if out.LastUpdatedUnix == 0 {
 		if parsed.Expiry.ServerNowUnix > 0 {
 			out.LastUpdatedUnix = parsed.Expiry.ServerNowUnix
