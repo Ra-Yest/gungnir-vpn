@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"os"
@@ -54,6 +55,7 @@ var (
 	ErrInvalidInput       = errors.New("libxray: invalid input")
 	ErrEnvelopeTooLarge   = errors.New("libxray: payload exceeds 16 MiB envelope limit")
 	ErrAgeNotSupported    = errors.New("libxray: age-encrypted subscriptions are deferred to v1.1")
+	errUnsupportedScheme  = errors.New("unsupported scheme")
 )
 
 // XrayState represents the lifecycle state of the Xray core.
@@ -322,13 +324,17 @@ func (a *NativeAdapter) ConvertShareLinksToXrayJson(shareLinks string) (string, 
 		}
 		ob, err := parseVlessURI(line, i)
 		if err != nil {
+			if errors.Is(err, errUnsupportedScheme) {
+				log.Printf("libxray: skipping share link on line %d: %v", i+1, err)
+				continue
+			}
 			return "", fmt.Errorf("%w: line %d: %v", ErrInvalidInput, i+1, err)
 		}
 		outbounds = append(outbounds, ob)
 	}
 
 	if len(outbounds) == 0 {
-		return "", fmt.Errorf("%w: no share links provided", ErrInvalidInput)
+		return "", fmt.Errorf("%w: no valid share links provided", ErrInvalidInput)
 	}
 
 	doc := map[string]any{
@@ -366,7 +372,7 @@ func parseVlessURI(raw string, index int) (map[string]any, error) {
 		return nil, err
 	}
 	if strings.ToLower(u.Scheme) != "vless" {
-		return nil, fmt.Errorf("unsupported scheme %q", u.Scheme)
+		return nil, fmt.Errorf("%w %q", errUnsupportedScheme, u.Scheme)
 	}
 	var uuid string
 	if u.User != nil {

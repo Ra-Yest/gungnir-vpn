@@ -76,6 +76,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   OnboardingStep _step = OnboardingStep.importSubscription;
   String? _detectedClipboardUrl;
   String? _inputValidationError;
+  String? _importErrorMessage;
   bool _isOfflineError = false;
 
   @override
@@ -160,13 +161,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
 
-    final bool wasAttention = ref.read(connectionProvider).status.state ==
-        pb.ConnectionState.CONNECTION_STATE_ATTENTION;
+    final pb.ConnectionState initialConnState =
+        ref.read(connectionProvider).status.state;
     setState(() {
       _inputValidationError = null;
+      _importErrorMessage = null;
       _isOfflineError = false;
       _step = OnboardingStep.profileCheck;
     });
+    ref.read(subscriptionProvider.notifier).dismissInlineNotice();
+
+    if (initialConnState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        initialConnState == pb.ConnectionState.CONNECTION_STATE_FAULT) {
+      try {
+        await ref.read(connectionProvider.notifier).resetError();
+      } catch (_) {
+        // Best-effort terminal reset before starting a fresh import.
+      }
+      if (!mounted) {
+        return;
+      }
+    }
 
     try {
       final pb.AddSubscriptionResponse resp = await ref
@@ -193,11 +208,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       sub.hwid.hwidMaxDevicesReached ||
                       isSubscriptionExpired(sub) ||
                       isSubscriptionQuotaExceeded(sub)));
-      final bool isCurrentAttention = ref.read(connectionProvider).status.state ==
-          pb.ConnectionState.CONNECTION_STATE_ATTENTION;
-      if (sub != null &&
-          !isAttentionImport &&
-          (wasAttention || isCurrentAttention)) {
+      final pb.ConnectionState currentConnState =
+          ref.read(connectionProvider).status.state;
+      final bool isCurrentAttention =
+          currentConnState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+              currentConnState == pb.ConnectionState.CONNECTION_STATE_FAULT;
+      if (sub != null && !isAttentionImport && isCurrentAttention) {
         try {
           await ref.read(connectionProvider.notifier).resetError();
         } catch (_) {
@@ -216,14 +232,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (!mounted) {
         return;
       }
-      if (err.reasonCode == pb.ReasonCode.REASON_CODE_NET_DOWN ||
-          err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE) {
-        setState(() {
-          _isOfflineError = true;
-        });
+      final bool isOffline = err.reasonCode == pb.ReasonCode.REASON_CODE_NET_DOWN ||
+          err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE;
+      setState(() {
+        _isOfflineError = isOffline;
+        _importErrorMessage =
+            err.message.trim().isNotEmpty ? err.message.trim() : err.toString();
+      });
+      if (!isOffline) {
+        try {
+          await ref.read(connectionProvider.notifier).refreshSnapshot();
+        } catch (_) {
+          // Snapshot sync is best-effort after failed import.
+        }
       }
-    } catch (_) {
-      // SubscriptionState captures errorMessage for inline surfacing.
+    } catch (err) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _importErrorMessage = err.toString();
+      });
+      try {
+        await ref.read(connectionProvider.notifier).refreshSnapshot();
+      } catch (_) {
+        // Snapshot sync is best-effort after failed import.
+      }
     }
   }
 
@@ -642,6 +676,44 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  Widget _buildFetchErrorNotice({
+    required AppLocalizations l10n,
+    String? errorMessage,
+  }) {
+    final ReasonEntry fetchFailEntry = ref.watch(
+      reasonEntryProvider(pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL),
+    );
+    final String hint = (errorMessage != null && errorMessage.isNotEmpty)
+        ? errorMessage
+        : fetchFailEntry.hint;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        InlineNotice(
+          title: fetchFailEntry.title,
+          hint: hint,
+          actionLabel: fetchFailEntry.action.isNotEmpty
+              ? fetchFailEntry.action
+              : l10n.actionRetry,
+          onAction: () => unawaited(_submitImport()),
+        ),
+        const SizedBox(height: AppTokens.space16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: () {
+              setState(() {
+                _importErrorMessage = null;
+                _step = OnboardingStep.importSubscription;
+              });
+            },
+            child: Text(l10n.onboardingBack),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildProfileCheckStep(
     BuildContext context,
     AppLocalizations l10n,
@@ -667,6 +739,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       );
     }
 
+    final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
+    final String? effectiveErrorMessage =
+        (_importErrorMessage != null && _importErrorMessage!.isNotEmpty)
+            ? _importErrorMessage
+            : (subState.errorMessage != null &&
+                    subState.errorMessage!.isNotEmpty)
+                ? subState.errorMessage
+                : null;
+    if (effectiveErrorMessage != null ||
+        subReason == pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL) {
+      return _buildFetchErrorNotice(
+        l10n: l10n,
+        errorMessage: effectiveErrorMessage,
+      );
+    }
+
     final pb.ReasonCode? attentionReason =
         _resolveAttentionReason(connState, subState);
     if (attentionReason != null) {
@@ -686,6 +774,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               OutlinedButton(
                 onPressed: () {
                   setState(() {
+                    _importErrorMessage = null;
                     _step = OnboardingStep.importSubscription;
                   });
                 },
@@ -702,43 +791,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       );
     }
 
-    final pb.ReasonCode subReason = safeReasonCode(subState.lastReasonCode);
-    final bool hasErrorMessage =
-        subState.errorMessage != null && subState.errorMessage!.isNotEmpty;
     final pb.SubscriptionInfo? sub = subState.subscription;
-    if (hasErrorMessage ||
-        subReason == pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL ||
-        sub == null) {
-      final ReasonEntry fetchFailEntry = ref.watch(
-        reasonEntryProvider(pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL),
-      );
-      final String hint =
-          hasErrorMessage ? subState.errorMessage! : fetchFailEntry.hint;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          InlineNotice(
-            title: fetchFailEntry.title,
-            hint: hint,
-            actionLabel: fetchFailEntry.action.isNotEmpty
-                ? fetchFailEntry.action
-                : l10n.actionRetry,
-            onAction: () => unawaited(_submitImport()),
-          ),
-          const SizedBox(height: AppTokens.space16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: () {
-                setState(() {
-                  _step = OnboardingStep.importSubscription;
-                });
-              },
-              child: Text(l10n.onboardingBack),
-            ),
-          ),
-        ],
-      );
+    if (sub == null) {
+      return _buildFetchErrorNotice(l10n: l10n);
     }
     return DecoratedBox(
       decoration: BoxDecoration(
