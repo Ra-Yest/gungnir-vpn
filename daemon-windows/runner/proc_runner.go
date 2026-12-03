@@ -58,8 +58,61 @@ type ProcRunner struct {
 	errorPath   string
 	exitCh      chan orchestrator.CoreExitInfo
 	waitDone    chan struct{}
-	lastPID     int
-	lastArgs    []string
+	lastPID        int
+	lastArgs       []string
+	cachedCapsPath string
+	cachedCaps     XrayRunCapabilities
+	hasCachedCaps  bool
+}
+
+// XrayRunCapabilities describes optional extended CLI flags supported by an
+// xray.exe binary's `run` subcommand. Standard upstream XTLS/Xray-core binaries
+// only support `-config`/`-c`, `-confdir`, `-format`, `-test`, and `-dump`,
+// whereas custom libXray CLI wrappers may additionally expose `-set-dns`,
+// `-dns`, `-interface`, and `-error-file`.
+type XrayRunCapabilities struct {
+	SetDNS    bool
+	DNS       bool
+	Interface bool
+	ErrorFile bool
+}
+
+// ParseXrayRunCapabilities inspects the output of `xray help run` and detects
+// which optional extended flags are supported by the target executable.
+func ParseXrayRunCapabilities(helpOutput string) XrayRunCapabilities {
+	return XrayRunCapabilities{
+		SetDNS:    hasHelpFlagToken(helpOutput, "-set-dns"),
+		DNS:       hasHelpFlagToken(helpOutput, "-dns"),
+		Interface: hasHelpFlagToken(helpOutput, "-interface"),
+		ErrorFile: hasHelpFlagToken(helpOutput, "-error-file"),
+	}
+}
+
+func hasHelpFlagToken(text, flag string) bool {
+	if flag == "" || len(text) < len(flag) {
+		return false
+	}
+	isIdent := func(b byte) bool {
+		return (b >= 'a' && b <= 'z') ||
+			(b >= 'A' && b <= 'Z') ||
+			(b >= '0' && b <= '9') ||
+			b == '_' || b == '-'
+	}
+	for offset := 0; offset < len(text); {
+		idx := strings.Index(text[offset:], flag)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(flag)
+		beforeOK := start == 0 || !isIdent(text[start-1])
+		afterOK := end == len(text) || !isIdent(text[end])
+		if beforeOK && afterOK {
+			return true
+		}
+		offset = start + 1
+	}
+	return false
 }
 
 var _ orchestrator.CoreRunner = (*ProcRunner)(nil)
@@ -75,25 +128,74 @@ func NewProcRunner(cfg ProcRunnerConfig) *ProcRunner {
 // BuildXrayArgs builds the canonical xray.exe command-line arguments per TDD v3.5 ADR-001.
 // The -set-dns flag MUST always use '=' (-set-dns=false / -set-dns=true, PR #171).
 func BuildXrayArgs(cfg orchestrator.CoreStartConfig, configPath, errorFilePath string) []string {
-	setDNS := "-set-dns=false"
-	if cfg.RequireSystemDNSFallback {
-		setDNS = "-set-dns=true"
-	}
+	return BuildXrayArgsWithCapabilities(cfg, configPath, errorFilePath, XrayRunCapabilities{
+		SetDNS:    true,
+		DNS:       true,
+		Interface: true,
+		ErrorFile: true,
+	})
+}
+
+// BuildXrayArgsWithCapabilities builds xray.exe `run` arguments filtered by the
+// flags actually supported by the target executable.
+func BuildXrayArgsWithCapabilities(
+	cfg orchestrator.CoreStartConfig,
+	configPath string,
+	errorFilePath string,
+	caps XrayRunCapabilities,
+) []string {
 	args := []string{
 		"run",
 		"-config", configPath,
-		setDNS,
 	}
-	if dnsAddr := strings.TrimSpace(cfg.DNSListenAddr); dnsAddr != "" {
-		args = append(args, "-dns", dnsAddr)
+	if caps.SetDNS {
+		setDNS := "-set-dns=false"
+		if cfg.RequireSystemDNSFallback {
+			setDNS = "-set-dns=true"
+		}
+		args = append(args, setDNS)
 	}
-	if iface := strings.TrimSpace(cfg.InterfaceName); iface != "" {
-		args = append(args, "-interface", iface)
+	if caps.DNS {
+		if dnsAddr := strings.TrimSpace(cfg.DNSListenAddr); dnsAddr != "" {
+			args = append(args, "-dns", dnsAddr)
+		}
 	}
-	if errPath := strings.TrimSpace(errorFilePath); errPath != "" {
-		args = append(args, "-error-file", errPath)
+	if caps.Interface {
+		if iface := strings.TrimSpace(cfg.InterfaceName); iface != "" {
+			args = append(args, "-interface", iface)
+		}
+	}
+	if caps.ErrorFile {
+		if errPath := strings.TrimSpace(errorFilePath); errPath != "" {
+			args = append(args, "-error-file", errPath)
+		}
 	}
 	return args
+}
+
+func (r *ProcRunner) resolveXrayCapabilities(ctx context.Context, exePath string) XrayRunCapabilities {
+	r.mu.Lock()
+	if r.hasCachedCaps && r.cachedCapsPath == exePath {
+		caps := r.cachedCaps
+		r.mu.Unlock()
+		return caps
+	}
+	r.mu.Unlock()
+
+	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(probeCtx, exePath, "help", "run")
+	cmd.Dir = filepath.Dir(exePath)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out, _ := cmd.CombinedOutput()
+	caps := ParseXrayRunCapabilities(string(out))
+
+	r.mu.Lock()
+	r.cachedCapsPath = exePath
+	r.cachedCaps = caps
+	r.hasCachedCaps = true
+	r.mu.Unlock()
+	return caps
 }
 
 // Start writes the Xray config, pre-creates -error-file from the daemon account,
@@ -152,11 +254,13 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 		return err
 	}
 
-	argsBuilder := r.cfg.ArgsBuilder
-	if argsBuilder == nil {
-		argsBuilder = BuildXrayArgs
+	var args []string
+	if r.cfg.ArgsBuilder != nil {
+		args = r.cfg.ArgsBuilder(cfg, configPath, errorPath)
+	} else {
+		caps := r.resolveXrayCapabilities(ctx, exePath)
+		args = BuildXrayArgsWithCapabilities(cfg, configPath, errorPath, caps)
 	}
-	args := argsBuilder(cfg, configPath, errorPath)
 
 	job := r.cfg.Job
 	var ownedJob *JobObject

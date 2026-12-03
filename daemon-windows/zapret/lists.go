@@ -210,8 +210,23 @@ func ExtractTunGatewayCIDR(cfg map[string]any) string {
 		proto, _ := inb["protocol"].(string)
 		if strings.EqualFold(tag, patcher.DefaultTunTag) || strings.EqualFold(proto, "tun") {
 			if settings, ok := inb["settings"].(map[string]any); ok {
-				if gw, ok := settings["gateway"].(string); ok && strings.TrimSpace(gw) != "" {
-					return strings.TrimSpace(gw)
+				switch v := settings["gateway"].(type) {
+				case string:
+					if s := strings.TrimSpace(v); s != "" {
+						return s
+					}
+				case []string:
+					for _, item := range v {
+						if s := strings.TrimSpace(item); s != "" {
+							return s
+						}
+					}
+				case []any:
+					for _, item := range v {
+						if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+							return strings.TrimSpace(s)
+						}
+					}
 				}
 			}
 		}

@@ -258,7 +258,9 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 	if tunSettings["name"] != "utun10" {
 		t.Fatalf("tun.settings.name = %v, want utun10", tunSettings["name"])
 	}
-	if tunSettings["gateway"] != DefaultTunGateway || tunSettings["dns"] != DefaultTunDNS {
+	gateways := extractStringOrSlice(tunSettings["gateway"])
+	dnsList := extractStringOrSlice(tunSettings["dns"])
+	if !reflect.DeepEqual(gateways, []string{DefaultTunGateway}) || !reflect.DeepEqual(dnsList, []string{DefaultTunDNS}) {
 		t.Fatalf("unexpected sibling gateway/dns: %v / %v", tunSettings["gateway"], tunSettings["dns"])
 	}
 	wfp := extractStringOrSlice(tunSettings["autoSystemWfpBlockLeak"])
