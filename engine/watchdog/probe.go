@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -34,8 +35,8 @@ const (
 
 var DefaultPhase2URLs = []string{
 	"https://speed.cloudflare.com/__down?bytes=65536",
-	"https://cachefly.cachefly.net/100kb.test",
-	"https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png",
+	"https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+	"https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js",
 }
 
 const (
@@ -263,6 +264,11 @@ func (c *ProbeClient) VerifyPhase2(ctx context.Context, target Phase2Target) Pha
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	if c.DialProxy == nil {
+		waitCap := min(1500*time.Millisecond, timeout/3)
+		waitEndpointReady(probeCtx, target.Endpoint.Address(), waitCap)
+	}
+
 	client, cleanup := c.newProxyHTTPClient(target.Endpoint)
 	defer cleanup()
 
@@ -323,7 +329,37 @@ func (c *ProbeClient) VerifyPhase2(ctx context.Context, target Phase2Target) Pha
 		out.ReasonCode = enginev1.ReasonCode_REASON_CODE_DEAD_PIPE
 		out.Detail = fmt.Sprintf("phase 2 failed (%d/%d passed)", passedCount, len(urls))
 	}
+	if !out.Passed {
+		for _, r := range results {
+			if !r.Passed {
+				log.Printf("watchdog/phase2: entry=%s url=%s bytes=%d err=%v", target.EntryID, r.URL, r.BytesRead, r.Err)
+			}
+		}
+	}
 	return out
+}
+
+func waitEndpointReady(ctx context.Context, addr string, maxWait time.Duration) {
+	if maxWait <= 0 || addr == "" {
+		return
+	}
+	deadline := time.Now().Add(maxWait)
+	for {
+		dialer := net.Dialer{Timeout: 80 * time.Millisecond}
+		conn, err := dialer.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 }
 
 func (c *ProbeClient) downloadOne(ctx context.Context, client *http.Client, targetURL string, targetBytes int64) URLProbeResult {

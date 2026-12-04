@@ -27,6 +27,7 @@ type CoreStartConfig struct {
 	DNSListenAddr            string
 	InterfaceName            string
 	ErrorFilePath            string
+	ProbePort                int
 	Timeout                  time.Duration
 }
 

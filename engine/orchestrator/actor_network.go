@@ -209,6 +209,7 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 						ConfigJSON:               string(updatedPatch.ConfigJSON),
 						TrimmedTestJSON:          string(updatedPatch.TrimmedTestJSON),
 						RequireSystemDNSFallback: updatedPatch.RequireSystemDNSFallback,
+						ProbePort:                updatedPatch.Ports.ProbePort,
 					}); rErr != nil {
 						startErr = rErr
 					} else {
@@ -232,6 +233,7 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 					ConfigJSON:               string(patchRes.ConfigJSON),
 					TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
 					RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+					ProbePort:                patchRes.Ports.ProbePort,
 				}); rErr != nil {
 					startErr = rErr
 				} else {

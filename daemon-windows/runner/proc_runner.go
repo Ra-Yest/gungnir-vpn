@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +24,8 @@ import (
 const (
 	defaultStopTimeout        = 5 * time.Second
 	defaultStartupGracePeriod = 200 * time.Millisecond
+	defaultProbeReadyWait     = 2 * time.Second
+	probeReadyPollStep        = 20 * time.Millisecond
 	maxStderrBytes            = 16 * 1024
 )
 
@@ -358,7 +362,65 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 		case <-timer.C:
 		}
 	}
+	if cfg.ProbePort > 0 && cfg.ProbePort <= 65535 {
+		waitMax := defaultProbeReadyWait
+		if cfg.Timeout > 0 && cfg.Timeout < waitMax {
+			waitMax = cfg.Timeout
+		}
+		if err := r.waitProbePortReady(ctx, cfg.ProbePort, exitCh, waitMax); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (r *ProcRunner) waitProbePortReady(
+	ctx context.Context,
+	probePort int,
+	exitCh <-chan orchestrator.CoreExitInfo,
+	maxWait time.Duration,
+) error {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(probePort))
+	deadline := time.Now().Add(maxWait)
+	for {
+		select {
+		case info := <-exitCh:
+			return &orchestrator.CoreStartError{
+				Err:          info.Err,
+				ExitCode:     info.ExitCode,
+				ErrorFileRaw: info.ErrorFileRaw,
+				ReasonCode:   info.ReasonCode,
+				Detail:       info.Detail,
+			}
+		case <-ctx.Done():
+			_ = r.Stop(context.Background())
+			return ctx.Err()
+		default:
+		}
+
+		conn, err := net.DialTimeout("tcp", addr, 80*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return nil
+		}
+		select {
+		case info := <-exitCh:
+			return &orchestrator.CoreStartError{
+				Err:          info.Err,
+				ExitCode:     info.ExitCode,
+				ErrorFileRaw: info.ErrorFileRaw,
+				ReasonCode:   info.ReasonCode,
+				Detail:       info.Detail,
+			}
+		case <-ctx.Done():
+			_ = r.Stop(context.Background())
+			return ctx.Err()
+		case <-time.After(probeReadyPollStep):
+		}
+	}
 }
 
 func (r *ProcRunner) watchProcess(

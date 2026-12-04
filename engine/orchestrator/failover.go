@@ -835,6 +835,7 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 			ConfigJSON:               string(patchRes.ConfigJSON),
 			TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
 			RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+			ProbePort:                patchRes.Ports.ProbePort,
 		}); err != nil {
 			a.post(func(cur *actorState) {
 				if cur.generation == gen && cur.state == StateSwitching {
@@ -972,24 +973,7 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 		return
 	}
 
-	sort.SliceStable(live, func(i, j int) bool {
-		pi := serverTransportPriority(live[i], st.network.Transport)
-		pj := serverTransportPriority(live[j], st.network.Transport)
-		if pi != pj {
-			return pi < pj
-		}
-		if live[i].IsFavorite != live[j].IsFavorite {
-			return live[i].IsFavorite
-		}
-		li, lj := live[i].LatencyMs, live[j].LatencyMs
-		if (li > 0) != (lj > 0) {
-			return li > 0
-		}
-		if li > 0 && lj > 0 && li != lj {
-			return li < lj
-		}
-		return live[i].SortOrder < live[j].SortOrder
-	})
+	sortCandidateServers(live, st.network.Transport)
 
 	chosen := live[0]
 	st.generation++
@@ -1048,6 +1032,38 @@ func (a *Actor) escalateFailoverExhaustedToFault(st *actorState) {
 	st.consecutiveStartFailures = threshold
 	_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: threshold}, failReason, failDetail)
 	a.resolvePendingConnect(st, errors.New(failDetail))
+}
+
+func candidatePriorityTier(srv store.StoredServer) int {
+	switch {
+	case srv.IsFavorite && srv.LatencyMs > 0:
+		return 0
+	case srv.IsFavorite:
+		return 1
+	case srv.LatencyMs > 0:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func sortCandidateServers(candidates []store.StoredServer, transport enginev1.NetworkTransportType) {
+	sort.SliceStable(candidates, func(i, j int) bool {
+		ti := candidatePriorityTier(candidates[i])
+		tj := candidatePriorityTier(candidates[j])
+		if ti != tj {
+			return ti < tj
+		}
+		if candidates[i].LatencyMs > 0 && candidates[j].LatencyMs > 0 && candidates[i].LatencyMs != candidates[j].LatencyMs {
+			return candidates[i].LatencyMs < candidates[j].LatencyMs
+		}
+		pi := serverTransportPriority(candidates[i], transport)
+		pj := serverTransportPriority(candidates[j], transport)
+		if pi != pj {
+			return pi < pj
+		}
+		return candidates[i].SortOrder < candidates[j].SortOrder
+	})
 }
 
 func serverTransportPriority(srv store.StoredServer, transport enginev1.NetworkTransportType) int {

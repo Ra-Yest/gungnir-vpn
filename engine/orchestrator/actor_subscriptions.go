@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/netip"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -902,12 +901,7 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 			out = append(out, r)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].IsFavorite != out[j].IsFavorite {
-			return out[i].IsFavorite
-		}
-		return out[i].SortOrder < out[j].SortOrder
-	})
+	sortCandidateServers(out, enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_UNSPECIFIED)
 	return out, nil
 }
 

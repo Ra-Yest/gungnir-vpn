@@ -93,6 +93,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 
 	a.refreshFingerprintIfEmpty(st)
+	sortCandidateServers(candidates, st.network.Transport)
 	lastGoodEntryID, lastGoodLat, hasLastGood := findLastGoodForFingerprint(a.ctx, a.cfg.store, req.GetEntryId(), st.network.FingerprintID)
 
 	if hasLastGood {
@@ -177,8 +178,10 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 			probes = append(probes, candidateProbe{srv: srv, probeCfg: pc})
 		}
 
-		bestIdx := -1
-		bestDelay := int64(1<<62 - 1)
+		bestFavIdx := -1
+		bestFavDelay := int64(1<<62 - 1)
+		bestAnyIdx := -1
+		bestAnyDelay := int64(1<<62 - 1)
 		completed := uint32(0)
 		total := uint32(len(probes))
 		probeOpID := fmt.Sprintf("connect-probe-%d", gen)
@@ -230,9 +233,13 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 					if r.Success && r.Code != 10000 && r.Code != 11000 && r.DelayMs >= 0 {
 						success = true
 						delay = r.DelayMs
-						if delay < bestDelay {
-							bestDelay = delay
-							bestIdx = idx
+						if delay < bestAnyDelay {
+							bestAnyDelay = delay
+							bestAnyIdx = idx
+						}
+						if probes[idx].srv.IsFavorite && delay < bestFavDelay {
+							bestFavDelay = delay
+							bestFavIdx = idx
 						}
 					} else if r.Error != "" {
 						log.Printf("orchestrator: connect probe %s failed: %s", probes[idx].srv.EntryID, r.Error)
@@ -265,10 +272,14 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 
 		var chosen store.StoredServer
 		var chosenDelay int32 = -1
-		if bestIdx >= 0 {
-			chosen = probes[bestIdx].srv
-			chosenDelay = int32(bestDelay)
-		} else {
+		switch {
+		case bestFavIdx >= 0:
+			chosen = probes[bestFavIdx].srv
+			chosenDelay = int32(bestFavDelay)
+		case bestAnyIdx >= 0:
+			chosen = probes[bestAnyIdx].srv
+			chosenDelay = int32(bestAnyDelay)
+		default:
 			chosen = candidates[0]
 		}
 
@@ -360,6 +371,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 						ConfigJSON:               string(patchRes.ConfigJSON),
 						TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
 						RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+						ProbePort:                patchRes.Ports.ProbePort,
 					}
 					if err := a.cfg.runner.Start(opCtx, startCfg); err != nil {
 						lastErr = err
@@ -772,6 +784,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 							ConfigJSON:               string(patchRes.ConfigJSON),
 							TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
 							RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+							ProbePort:                patchRes.Ports.ProbePort,
 						}); rErr == nil {
 							st.activePatch = patchRes
 							st.coreExited = a.cfg.runner.Exited()
