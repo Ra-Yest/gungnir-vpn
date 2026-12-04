@@ -359,22 +359,31 @@ func extractZapretArchive(archivePath, stagingDir string) error {
 		return err
 	}
 
-	// Verify winws.exe exists in staging (supporting either bin/winws.exe or root winws.exe).
-	binWinws := filepath.Join(cleanStage, filepath.FromSlash(WinwsRelPath))
-	if _, err := os.Stat(binWinws); err != nil {
-		rootWinws := filepath.Join(cleanStage, "winws.exe")
-		if _, rErr := os.Stat(rootWinws); rErr == nil {
-			if mkErr := os.MkdirAll(filepath.Dir(binWinws), 0o755); mkErr != nil {
-				return mkErr
-			}
-			if mvErr := os.Rename(rootWinws, binWinws); mvErr != nil {
-				return mvErr
-			}
-		} else {
-			return fmt.Errorf("%w: archive missing %s", ErrInvalidArchive, WinwsRelPath)
-		}
+	if err := ensureExtractedWinwsBinary(cleanStage); err != nil {
+		return err
 	}
 	return nil
+}
+
+func ensureExtractedWinwsBinary(cleanStage string) error {
+	candidates := []string{WinwsRelPath, Winws2RelPath}
+	for _, relPath := range candidates {
+		binPath := filepath.Join(cleanStage, filepath.FromSlash(relPath))
+		if info, err := os.Stat(binPath); err == nil && !info.IsDir() {
+			return nil
+		}
+		rootPath := filepath.Join(cleanStage, filepath.Base(relPath))
+		if info, err := os.Stat(rootPath); err == nil && !info.IsDir() {
+			if mkErr := os.MkdirAll(filepath.Dir(binPath), 0o755); mkErr != nil {
+				return mkErr
+			}
+			if mvErr := os.Rename(rootPath, binPath); mvErr != nil {
+				return mvErr
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: archive missing %s or %s", ErrInvalidArchive, WinwsRelPath, Winws2RelPath)
 }
 
 func detectSingleTopPrefix(files []*zip.File) string {
@@ -384,6 +393,9 @@ func detectSingleTopPrefix(files []*zip.File) string {
 		rel = strings.TrimPrefix(rel, "./")
 		if rel == "" {
 			continue
+		}
+		if f.FileInfo().IsDir() && !strings.Contains(rel, "/") {
+			rel += "/"
 		}
 		parts := strings.SplitN(rel, "/", 2)
 		if len(parts) < 2 {
@@ -396,7 +408,7 @@ func detectSingleTopPrefix(files []*zip.File) string {
 			return ""
 		}
 	}
-	if top == "bin/" || top == "lists/" {
+	if top == "bin/" || top == "lists/" || top == "lua/" {
 		return ""
 	}
 	return top

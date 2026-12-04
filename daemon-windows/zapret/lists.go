@@ -290,6 +290,32 @@ func preserveUserLists(srcRoot, dstRoot string) error {
 	return nil
 }
 
+// ensureWritableUserListsExist creates empty lists/*-user.txt files if missing
+// without altering any existing user or base Flowseal list files.
+func ensureWritableUserListsExist(zapretDir string) error {
+	if strings.TrimSpace(zapretDir) == "" {
+		return nil
+	}
+	for _, rel := range writableUserListRelPaths {
+		target, err := resolveWritableListPath(zapretDir, rel)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(target); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("zapret: stat user list %s: %w", rel, err)
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fmt.Errorf("zapret: create lists dir: %w", err)
+		}
+		if err := atomicWriteBytes(target, nil, 0o644); err != nil {
+			return fmt.Errorf("zapret: create empty user list %s: %w", rel, err)
+		}
+	}
+	return nil
+}
+
 func resolveWritableListPath(zapretDir, relPath string) (string, error) {
 	if patcher.IsBaseFlowsealList(relPath) || !patcher.IsWritableFlowsealList(relPath) {
 		return "", fmt.Errorf("%w: %s", ErrBaseListReadOnly, relPath)

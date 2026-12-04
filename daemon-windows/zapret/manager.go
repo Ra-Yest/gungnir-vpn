@@ -636,6 +636,12 @@ func (m *Manager) startWinws(ctx context.Context) error {
 	catalog := m.catalog
 	m.mu.Unlock()
 
+	// Ensure writable *-user.txt files exist so winws/winws2 never fails on a missing list file.
+	if err := ensureWritableUserListsExist(m.cfg.ZapretDir); err != nil {
+		m.recordLastError(err.Error())
+		return err
+	}
+
 	argsBuilder := m.cfg.ArgsBuilder
 	if argsBuilder == nil {
 		argsBuilder = func(dir, strat string, gf enginev1.ZapretGameFilterMode, im enginev1.ZapretIpsetMode) ([]string, error) {
@@ -740,7 +746,15 @@ func (m *Manager) winwsExecutablePath() string {
 	if strings.TrimSpace(m.cfg.ExecutablePath) != "" {
 		return m.cfg.ExecutablePath
 	}
-	return filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(WinwsRelPath))
+	v1 := filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(WinwsRelPath))
+	if pathExists(v1) {
+		return v1
+	}
+	v2 := filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(Winws2RelPath))
+	if pathExists(v2) {
+		return v2
+	}
+	return v1
 }
 
 func (m *Manager) backupDirPath() string {

@@ -31,8 +31,10 @@ const (
 	DefaultStrategyID = "general-alt"
 	// ManifestFileName is the optional JSON strategy manifest stored inside the Zapret directory.
 	ManifestFileName = "manifest.json"
-	// WinwsRelPath is the canonical relative path to winws.exe inside an installed Flowseal bundle.
+	// WinwsRelPath is the canonical relative path to winws.exe inside an installed Flowseal v1 bundle.
 	WinwsRelPath = "bin/winws.exe"
+	// Winws2RelPath is the canonical relative path to winws2.exe inside an installed Flowseal v2 bundle.
+	Winws2RelPath = "bin/winws2.exe"
 
 	// GameFilterRTMPSafeRange excludes RTMP port 1935 to prevent OBS/streaming breakage.
 	GameFilterRTMPSafeRange = "1024-1934,1936-65535"
@@ -48,14 +50,15 @@ var (
 
 // StrategySpec describes one manifest-defined Flowseal strategy and its safe daemon-side CLI template.
 type StrategySpec struct {
-	ID          string   `json:"id"`
-	DisplayName string   `json:"display_name"`
-	Description string   `json:"description"`
-	Recommended bool     `json:"recommended"`
-	DesyncArgs  []string `json:"desync_args,omitempty"`
+	ID            string   `json:"id"`
+	DisplayName   string   `json:"display_name"`
+	Description   string   `json:"description"`
+	Recommended   bool     `json:"recommended"`
+	DesyncArgs    []string `json:"desync_args,omitempty"`
+	LuaDesyncArgs []string `json:"lua_desync_args,omitempty"`
 }
 
-// CanonicalStrategies returns the built-in Flowseal v1.10.4+ manifest catalog
+// CanonicalStrategies returns the built-in Flowseal v1.10.4+ / v2.0.0+ manifest catalog
 // (general, ALT..ALT13, FAKE TLS AUTO, MGTS, Simple Fake).
 func CanonicalStrategies() []StrategySpec {
 	return []StrategySpec{
@@ -64,6 +67,10 @@ func CanonicalStrategies() []StrategySpec {
 			DisplayName: "General",
 			Description: "Базовая стратегия Flowseal для обхода DPI",
 			DesyncArgs:  []string{"--dpi-desync=fake,multisplit", "--dpi-desync-repeats=6", "--dpi-desync-fooling=ts"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda",
+			},
 		},
 		{
 			ID:          "general-alt",
@@ -71,96 +78,205 @@ func CanonicalStrategies() []StrategySpec {
 			Description: "Сбалансированная стратегия для большинства провайдеров",
 			Recommended: true,
 			DesyncArgs:  []string{"--dpi-desync=fake,fakedsplit", "--dpi-desync-repeats=6", "--dpi-desync-fooling=ts"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=6",
+				"--lua-desync=fake:blob=tls_google2:tcp_ts=-600000:repeats=6",
+				"--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
+				"--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6",
+			},
 		},
 		{
 			ID:          "general-alt2",
 			DisplayName: "ALT2",
 			Description: "Альтернативный профиль с multidisorder для HTTP/TLS",
 			DesyncArgs:  []string{"--dpi-desync=multisplit", "--dpi-desync-split-seqovl=652", "--dpi-desync-split-pos=2"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google",
+			},
 		},
 		{
 			ID:          "general-alt3",
 			DisplayName: "ALT3",
 			Description: "Профиль с hostfakesplit для строгой фильтрации SNI",
 			DesyncArgs:  []string{"--dpi-desync=hostfakesplit", "--dpi-desync-repeats=4", "--dpi-desync-fooling=ts,md5sig"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=ya.ru:tcp_ts=-600000",
+				"--lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000",
+				"--lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000",
+			},
 		},
 		{
 			ID:          "general-alt4",
 			DisplayName: "ALT4",
 			Description: "Комбинированный fake + multisplit для TLS/QUIC",
 			DesyncArgs:  []string{"--dpi-desync=fake,multisplit", "--dpi-desync-split-pos=1,midsld", "--dpi-desync-fooling=badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=stun:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:repeats=6",
+				"--lua-desync=fake:blob=tls_google:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:repeats=6",
+				"--lua-desync=multisplit",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:repeats=6",
+				"--lua-desync=multisplit",
+			},
 		},
 		{
 			ID:          "general-alt5",
 			DisplayName: "ALT5",
 			Description: "Профиль с syndata и fake-пакетами",
 			DesyncArgs:  []string{"--dpi-desync=syndata,multidisorder", "--dpi-desync-repeats=6", "--dpi-desync-fooling=badseq"},
+			LuaDesyncArgs: []string{
+				"--lua-desync=syndata",
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=fake:blob=tls_google3:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=7",
+				"--lua-desync=fake:blob=stun2:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=3",
+				"--lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+			},
 		},
 		{
 			ID:          "general-alt6",
 			DisplayName: "ALT6",
 			Description: "Облегчённый профиль с коротким TTL/split",
 			DesyncArgs:  []string{"--dpi-desync=multisplit", "--dpi-desync-split-seqovl=681", "--dpi-desync-split-pos=1"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			},
 		},
 		{
 			ID:          "general-alt7",
 			DisplayName: "ALT7",
 			Description: "Профиль ALT7 с расширенным TLS fake-шаблоном",
 			DesyncArgs:  []string{"--dpi-desync=fake", "--dpi-desync-repeats=8", "--dpi-desync-fooling=badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=2,sld+2,midsld+2,endhost-3:seqovl=600:seqovl_pattern=tls_google3",
+			},
 		},
 		{
 			ID:          "general-alt8",
 			DisplayName: "ALT8",
 			Description: "Профиль ALT8 для ТСПУ с фрагментацией ClientHello",
 			DesyncArgs:  []string{"--dpi-desync=fake,multidisorder", "--dpi-desync-split-pos=1,sniext+1", "--dpi-desync-fooling=ts"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:tcp_ack=-66000:tcp_ts_up:repeats=6",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_seq=2:tcp_ack=-66000:tcp_ts_up:repeats=6",
+			},
 		},
 		{
 			ID:          "general-alt9",
 			DisplayName: "ALT9",
 			Description: "Профиль ALT9 с hostfakesplit и badseq",
 			DesyncArgs:  []string{"--dpi-desync=hostfakesplit", "--dpi-desync-repeats=6", "--dpi-desync-fooling=badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4",
+			},
 		},
 		{
 			ID:          "general-alt10",
 			DisplayName: "ALT10",
 			Description: "Профиль ALT10 с двойным split по midsld",
 			DesyncArgs:  []string{"--dpi-desync=multisplit", "--dpi-desync-split-pos=2,midsld", "--dpi-desync-split-seqovl=308"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=6",
+				"--lua-desync=fake:blob=tls_4pda:tcp_ts=-600000:repeats=6",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
+			},
 		},
 		{
 			ID:          "general-alt11",
 			DisplayName: "ALT11",
 			Description: "Профиль ALT11 для нестабильных мобильных и проводных сетей",
 			DesyncArgs:  []string{"--dpi-desync=fake,multisplit", "--dpi-desync-repeats=8", "--dpi-desync-fooling=md5sig,ts"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=8",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
+			},
 		},
 		{
 			ID:          "general-alt12",
 			DisplayName: "ALT12",
 			Description: "Профиль ALT12 с агрессивной десинхронизацией QUIC/TLS",
 			DesyncArgs:  []string{"--dpi-desync=fake,fakedsplit", "--dpi-desync-repeats=10", "--dpi-desync-fooling=ts,badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
+			},
 		},
 		{
 			ID:          "general-alt13",
 			DisplayName: "ALT13",
 			Description: "Профиль ALT13 (Flowseal v1.10.4+) для усиленного DPI",
 			DesyncArgs:  []string{"--dpi-desync=fake,hostfakesplit", "--dpi-desync-repeats=8", "--dpi-desync-fooling=ts,badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_sochi_park:tcp_ts=-600000:repeats=5",
+				"--lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=5",
+				"--lua-desync=hostfakesplit:host=mail.ru:tcp_ts=-600000:repeats=5",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sochi_park:tcp_ts=-600000:repeats=5",
+				"--lua-desync=hostfakesplit:host=mail.ru:tcp_ts=-600000:repeats=5",
+			},
 		},
 		{
 			ID:          "general-fake-tls-auto",
 			DisplayName: "FAKE TLS AUTO",
 			Description: "Автоматический fake TLS ClientHello для обхода DPI",
 			DesyncArgs:  []string{"--dpi-desync=fake", "--dpi-desync-repeats=6", "--dpi-desync-fooling=ts", "--dpi-desync-autottl=2"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
+				"--lua-desync=multidisorder:pos=1,midsld",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
+				"--lua-desync=multidisorder:pos=1,midsld",
+			},
 		},
 		{
 			ID:          "general-mgts",
 			DisplayName: "MGTS",
 			Description: "Специализированный профиль для сетей МГТС/МТС",
 			DesyncArgs:  []string{"--dpi-desync=fake,multisplit", "--dpi-desync-repeats=8", "--dpi-desync-fooling=badseq"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello,http_req",
+				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:repeats=8",
+				"--lua-desync=multisplit:pos=1",
+			},
 		},
 		{
 			ID:          "general-simple-fake",
 			DisplayName: "Simple Fake",
 			Description: "Минималистичный профиль fake-пакетов",
 			DesyncArgs:  []string{"--dpi-desync=fake", "--dpi-desync-repeats=4", "--dpi-desync-fooling=ts"},
+			LuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6",
+				"--payload=http_req",
+				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
+			},
 		},
 	}
 }
@@ -201,6 +317,7 @@ func NewStrategyCatalog(specs []StrategySpec) *StrategyCatalog {
 		cp := s
 		cp.ID = id
 		cp.DesyncArgs = append([]string(nil), s.DesyncArgs...)
+		cp.LuaDesyncArgs = append([]string(nil), s.LuaDesyncArgs...)
 		byID[id] = cp
 		ordered = append(ordered, cp)
 	}
@@ -235,11 +352,15 @@ func LoadManifestFromDir(zapretDir string) *StrategyCatalog {
 			continue
 		}
 		// Never trust arbitrary CLI args from disk unless they match canonical templates
-		// or safe --dpi-desync-* flag prefixes without shell metacharacters.
+		// or safe --dpi-desync-* / --lua-desync-* flag prefixes without shell metacharacters.
 		s.DesyncArgs = filterSafeDesyncArgs(s.DesyncArgs)
+		s.LuaDesyncArgs = filterSafeLuaDesyncArgs(s.LuaDesyncArgs)
 		if base, ok := canonical.Lookup(id); ok {
 			if len(s.DesyncArgs) == 0 {
 				s.DesyncArgs = base.DesyncArgs
+			}
+			if len(s.LuaDesyncArgs) == 0 {
+				s.LuaDesyncArgs = base.LuaDesyncArgs
 			}
 			if s.DisplayName == "" {
 				s.DisplayName = base.DisplayName
@@ -294,8 +415,8 @@ func (c *StrategyCatalog) ProtoStrategies() []*enginev1.ZapretStrategy {
 	return out
 }
 
-// BuildWinwsArgs constructs deterministic winws.exe command-line arguments strictly
-// from a validated manifest strategy ID, GameFilter mode, and ipset mode.
+// BuildWinwsArgs constructs deterministic winws.exe or winws2.exe command-line arguments
+// strictly from a validated manifest strategy ID, GameFilter mode, and ipset mode.
 func BuildWinwsArgs(
 	catalog *StrategyCatalog,
 	zapretDir string,
@@ -303,16 +424,72 @@ func BuildWinwsArgs(
 	gameFilter enginev1.ZapretGameFilterMode,
 	ipsetMode enginev1.ZapretIpsetMode,
 ) ([]string, error) {
+	if isZapret2Dir(zapretDir) {
+		return BuildWinws2Args(catalog, zapretDir, strategyID, gameFilter, ipsetMode)
+	}
+	return buildWinws1Args(catalog, zapretDir, strategyID, gameFilter, ipsetMode)
+}
+
+func resolveStrategySpec(catalog *StrategyCatalog, strategyID string) (StrategySpec, error) {
 	if catalog == nil {
 		catalog = NewStrategyCatalog(nil)
 	}
 	id := strings.TrimSpace(strategyID)
 	if !isSafeStrategyID(id) {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, strategyID)
+		return StrategySpec{}, fmt.Errorf("%w: %q", ErrInvalidStrategy, strategyID)
 	}
 	spec, ok := catalog.Lookup(id)
 	if !ok {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, id)
+		return StrategySpec{}, fmt.Errorf("%w: %q", ErrInvalidStrategy, id)
+	}
+	return spec, nil
+}
+
+func isZapret2Dir(zapretDir string) bool {
+	if strings.TrimSpace(zapretDir) == "" {
+		return false
+	}
+	v1Path := filepath.Join(zapretDir, filepath.FromSlash(WinwsRelPath))
+	if _, err := os.Stat(v1Path); err == nil {
+		return false
+	}
+	v2Path := filepath.Join(zapretDir, filepath.FromSlash(Winws2RelPath))
+	_, err := os.Stat(v2Path)
+	return err == nil
+}
+
+type zapretListPaths struct {
+	listGeneral      string
+	listGeneralUser  string
+	listExclude      string
+	listExcludeUser  string
+	ipsetAll         string
+	ipsetExclude     string
+	ipsetExcludeUser string
+}
+
+func resolveZapretListPaths(zapretDir string) zapretListPaths {
+	return zapretListPaths{
+		listGeneral:      filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralRelPath)),
+		listGeneralUser:  filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralUserRelPath)),
+		listExclude:      filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeRelPath)),
+		listExcludeUser:  filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeUserRelPath)),
+		ipsetAll:         filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetAllRelPath)),
+		ipsetExclude:     filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetExcludeRelPath)),
+		ipsetExcludeUser: filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetExcludeUserRelPath)),
+	}
+}
+
+func buildWinws1Args(
+	catalog *StrategyCatalog,
+	zapretDir string,
+	strategyID string,
+	gameFilter enginev1.ZapretGameFilterMode,
+	ipsetMode enginev1.ZapretIpsetMode,
+) ([]string, error) {
+	spec, err := resolveStrategySpec(catalog, strategyID)
+	if err != nil {
+		return nil, err
 	}
 
 	wfTCP := "80,443"
@@ -322,24 +499,18 @@ func BuildWinwsArgs(
 		wfUDP += "," + gfRange
 	}
 
-	listGeneral := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralRelPath))
-	listGeneralUser := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralUserRelPath))
-	listExclude := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeRelPath))
-	listExcludeUser := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeUserRelPath))
-	ipsetAll := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetAllRelPath))
-	ipsetExclude := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetExcludeRelPath))
-	ipsetExcludeUser := filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealIPSetExcludeUserRelPath))
+	lp := resolveZapretListPaths(zapretDir)
 
 	args := []string{
 		"--wf-tcp=" + wfTCP,
 		"--wf-udp=" + wfUDP,
 		"--filter-tcp=80,443",
-		"--hostlist=" + listGeneral,
-		"--hostlist=" + listGeneralUser,
-		"--hostlist-exclude=" + listExclude,
-		"--hostlist-exclude=" + listExcludeUser,
-		"--ipset-exclude=" + ipsetExclude,
-		"--ipset-exclude=" + ipsetExcludeUser,
+		"--hostlist=" + lp.listGeneral,
+		"--hostlist=" + lp.listGeneralUser,
+		"--hostlist-exclude=" + lp.listExclude,
+		"--hostlist-exclude=" + lp.listExcludeUser,
+		"--ipset-exclude=" + lp.ipsetExclude,
+		"--ipset-exclude=" + lp.ipsetExcludeUser,
 	}
 	args = append(args, spec.DesyncArgs...)
 
@@ -348,17 +519,17 @@ func BuildWinwsArgs(
 		args = append(args,
 			"--new",
 			"--filter-tcp=443",
-			"--ipset="+ipsetAll,
-			"--ipset-exclude="+ipsetExclude,
-			"--ipset-exclude="+ipsetExcludeUser,
+			"--ipset="+lp.ipsetAll,
+			"--ipset-exclude="+lp.ipsetExclude,
+			"--ipset-exclude="+lp.ipsetExcludeUser,
 		)
 		args = append(args, spec.DesyncArgs...)
 	case enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_ALL:
 		args = append(args,
 			"--new",
 			"--filter-tcp=443",
-			"--ipset-exclude="+ipsetExclude,
-			"--ipset-exclude="+ipsetExcludeUser,
+			"--ipset-exclude="+lp.ipsetExclude,
+			"--ipset-exclude="+lp.ipsetExcludeUser,
 		)
 		args = append(args, spec.DesyncArgs...)
 	}
@@ -367,12 +538,111 @@ func BuildWinwsArgs(
 		args = append(args,
 			"--new",
 			"--filter-udp="+gfRange,
-			"--ipset-exclude="+ipsetExclude,
-			"--ipset-exclude="+ipsetExcludeUser,
+			"--ipset-exclude="+lp.ipsetExclude,
+			"--ipset-exclude="+lp.ipsetExcludeUser,
 			"--dpi-desync=fake",
 			"--dpi-desync-autottl=2",
 			"--dpi-desync-repeats=12",
 			"--dpi-desync-any-protocol=1",
+		)
+	}
+
+	return args, nil
+}
+
+// BuildWinws2Args constructs deterministic Flowseal v2.0.0+ (winws2.exe) command-line
+// arguments using Lua anti-DPI profiles strictly from a validated manifest strategy ID.
+func BuildWinws2Args(
+	catalog *StrategyCatalog,
+	zapretDir string,
+	strategyID string,
+	gameFilter enginev1.ZapretGameFilterMode,
+	ipsetMode enginev1.ZapretIpsetMode,
+) ([]string, error) {
+	spec, err := resolveStrategySpec(catalog, strategyID)
+	if err != nil {
+		return nil, err
+	}
+
+	wfTCP := "80,443,2053,2083,2087,2096,8443"
+	wfUDP := "443,19294-19344,50000-50100"
+	if gfRange := GameFilterPortRange(gameFilter); gfRange != "" {
+		wfTCP += "," + gfRange
+		wfUDP += "," + gfRange
+	}
+
+	lp := resolveZapretListPaths(zapretDir)
+	luaDir := filepath.Join(zapretDir, "lua")
+
+	luaArgs := spec.LuaDesyncArgs
+	if len(luaArgs) == 0 {
+		luaArgs = []string{
+			"--payload=tls_client_hello,http_req",
+			"--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda",
+		}
+	}
+
+	args := []string{
+		"--wf-tcp-out=" + wfTCP,
+		"--wf-udp-out=" + wfUDP,
+		"--blob=zero4:0x00000000",
+		"--lua-init=@" + filepath.Join(luaDir, "blobs.lua"),
+		"--lua-init=@" + filepath.Join(luaDir, "zapret-lib.lua"),
+		"--lua-init=@" + filepath.Join(luaDir, "zapret-antidpi.lua"),
+		"--template=i",
+		"--ipset-exclude=" + lp.ipsetExclude,
+		"--ipset-exclude=" + lp.ipsetExcludeUser,
+		"--new",
+		"--template=h",
+		"--hostlist-exclude=" + lp.listExclude,
+		"--hostlist-exclude=" + lp.listExcludeUser,
+		"--import=i",
+		"--new",
+		"--filter-udp=443",
+		"--hostlist=" + lp.listGeneral,
+		"--hostlist=" + lp.listGeneralUser,
+		"--import=h",
+		"--payload=quic_initial",
+		"--lua-desync=fake:blob=quic_google:repeats=6",
+		"--new",
+		"--filter-udp=19294-19344,50000-50100",
+		"--filter-l7=discord,stun",
+		"--payload=discord_ip_discovery,stun",
+		"--lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6",
+		"--new",
+		"--filter-tcp=80,443",
+		"--hostlist=" + lp.listGeneral,
+		"--hostlist=" + lp.listGeneralUser,
+		"--import=h",
+	}
+	args = append(args, luaArgs...)
+
+	switch ipsetMode {
+	case enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST:
+		args = append(args,
+			"--new",
+			"--filter-tcp=80,443,8443",
+			"--ipset="+lp.ipsetAll,
+			"--import=h",
+		)
+		args = append(args, luaArgs...)
+	case enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_ALL:
+		args = append(args,
+			"--new",
+			"--filter-tcp=80,443,8443",
+			"--import=h",
+		)
+		args = append(args, luaArgs...)
+	}
+
+	if gfRange := GameFilterPortRange(gameFilter); gfRange != "" {
+		args = append(args,
+			"--new",
+			"--filter-udp="+gfRange,
+			"--import=i",
+			"--out-range=-n3",
+			"--payload=all",
+			"--lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all",
 		)
 	}
 
@@ -391,6 +661,18 @@ func filterSafeDesyncArgs(args []string) []string {
 	for _, a := range args {
 		t := strings.TrimSpace(a)
 		if strings.HasPrefix(t, "--dpi-desync") && !strings.ContainsAny(t, " \t\r\n\x00|&;<>`$\"'") {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func filterSafeLuaDesyncArgs(args []string) []string {
+	var out []string
+	for _, a := range args {
+		t := strings.TrimSpace(a)
+		if (strings.HasPrefix(t, "--lua-desync=") || strings.HasPrefix(t, "--payload=")) &&
+			!strings.ContainsAny(t, " \t\r\n\x00|&;<>`$\"'") {
 			out = append(out, t)
 		}
 	}
