@@ -2488,6 +2488,18 @@ abstract class AppLocalizations {
   /// **'Секреты замаскированы'**
   String get checkExportSecretsMasked;
 
+  /// Path to persistent masked daemon log file
+  ///
+  /// In ru, this message translates to:
+  /// **'Логи службы: {path}'**
+  String checkDaemonLogPathLabel(String path);
+
+  /// Default directory where diagnostics bundles are saved
+  ///
+  /// In ru, this message translates to:
+  /// **'Папка экспорта: {path}'**
+  String checkExportDirLabel(String path);
+
   /// Heading for masked log viewer panel
   ///
   /// In ru, this message translates to:

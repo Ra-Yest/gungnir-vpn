@@ -3,7 +3,9 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"slices"
 	"sort"
@@ -951,25 +953,26 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	if err != nil {
 		return
 	}
+	if st.attemptedEntries == nil {
+		st.attemptedEntries = make(map[string]bool)
+	}
+	if st.activeEntryID != "" {
+		st.attemptedEntries[st.activeEntryID] = true
+	}
+
 	var live []store.StoredServer
 	for _, srv := range candidates {
+		if st.attemptedEntries[srv.EntryID] {
+			continue
+		}
 		if st.quarantine.IsQuarantined(entryQuarantineKey(srv.EntryID), now) {
 			continue
 		}
 		live = append(live, srv)
 	}
 
-	if len(live) == 0 {
-		wait := st.backoff.NextDelay()
-		if exp, ok := st.quarantine.NextExpiry(now); ok {
-			if rem := exp.Sub(now); rem > 0 && rem < wait {
-				wait = rem
-			}
-		}
-		if wait <= 0 {
-			wait = time.Millisecond
-		}
-		resetTimer(&st.failoverTimer, &st.failoverC, wait)
+	if len(live) == 0 || len(st.attemptedEntries) >= maxFailoverEntriesPerAttempt {
+		a.escalateFailoverExhaustedToFault(st)
 		return
 	}
 
@@ -1013,6 +1016,7 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	_ = a.cfg.runner.Stop(context.Background())
 
 	targetTag := pickServerTargetTag(chosen, "")
+	st.attemptedEntries[chosen.EntryID] = true
 	st.activeEntryID = chosen.EntryID
 	st.activeTag = targetTag
 	st.activeLatencyMs = chosen.LatencyMs
@@ -1021,6 +1025,44 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 		return
 	}
 	a.launchStartWorker(st, gen, chosen, st.mode, targetTag, false)
+}
+
+func (a *Actor) escalateFailoverExhaustedToFault(st *actorState) {
+	failReason := st.reason
+	if failReason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		failReason = enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT
+	}
+	prevDetail := strings.TrimSpace(st.detail)
+	attemptedCount := len(st.attemptedEntries)
+	failDetail := fmt.Sprintf("all %d candidate server(s) failed verification", attemptedCount)
+	if prevDetail != "" {
+		failDetail = fmt.Sprintf("%s (%s)", failDetail, prevDetail)
+	}
+	log.Printf("orchestrator: failover exhausted after %d server(s): reason=%s", attemptedCount, failReason)
+
+	st.generation++
+	stopTransientTimersAndWorkers(st)
+	st.coreExited = nil
+	st.activePatch = nil
+	st.watchdogActive = false
+	if a.cfg.watchdog != nil {
+		a.cfg.watchdog.OnTunnelStopped()
+	}
+	_ = a.cfg.runner.Stop(context.Background())
+	if a.cfg.zapret != nil {
+		_ = a.cfg.zapret.Stop(context.Background())
+	}
+
+	if _, err := a.transition(st, EventCandidateSelected, GuardContext{}, failReason, "failover candidates exhausted"); err != nil {
+		return
+	}
+	threshold := a.cfg.timers.ConsecutiveStartFailuresForFault
+	if threshold <= 0 {
+		threshold = 3
+	}
+	st.consecutiveStartFailures = threshold
+	_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: threshold}, failReason, failDetail)
+	a.resolvePendingConnect(st, errors.New(failDetail))
 }
 
 func serverTransportPriority(srv store.StoredServer, transport enginev1.NetworkTransportType) int {

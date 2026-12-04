@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -49,6 +50,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 		st.flapGuard.Reset()
 	}
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
+	st.attemptedEntries = make(map[string]bool)
 	st.generation++
 	gen := st.generation
 
@@ -105,6 +107,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 			st.activeEntryID = targetSrv.EntryID
 			st.activeTag = pickServerTargetTag(*targetSrv, req.GetTargetTag())
 			st.activeLatencyMs = lastGoodLat
+			st.attemptedEntries[targetSrv.EntryID] = true
 			st.pendingConnectResp = reply
 			a.launchStartWorker(st, gen, *targetSrv, mode, st.activeTag, false)
 			return
@@ -252,9 +255,14 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 			if cur.generation != gen || cur.state != StateProbing {
 				return
 			}
+			log.Printf("orchestrator: probing finished total=%d chosen=%s delay=%dms", total, chosen.EntryID, chosenDelay)
 			if _, err := a.transition(cur, EventCandidateSelected, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "selected server "+chosen.EntryID); err != nil {
 				return
 			}
+			if cur.attemptedEntries == nil {
+				cur.attemptedEntries = make(map[string]bool)
+			}
+			cur.attemptedEntries[chosen.EntryID] = true
 			cur.activeEntryID = chosen.EntryID
 			cur.activeTag = pickServerTargetTag(chosen, requestedTag)
 			cur.activeLatencyMs = chosenDelay
@@ -571,6 +579,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		st.consecutiveStartFailures = 0
 		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 		st.lastCoreCrashDetail = ""
+		st.attemptedEntries = nil
 		if st.backoff != nil {
 			st.backoff.Reset()
 		}
@@ -851,6 +860,7 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 	st.consecutiveStartFailures = 0
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	st.lastCoreCrashDetail = ""
+	st.attemptedEntries = nil
 	a.resolvePendingConnect(st, context.Canceled)
 	reply <- connectOutcome{status: a.buildStatus(st)}
 }

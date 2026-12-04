@@ -44,6 +44,8 @@ type ConnServeConfig struct {
 	FlushTimeout     time.Duration
 }
 
+const maxConcurrentStreamRequests = 16
+
 // ServeStream serves length-prefixed binary Protobuf RPC requests and optional
 // subscribed EventBus streams on rw until EOF, framing error, or ctx cancellation.
 func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig) error {
@@ -104,11 +106,15 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 		}
 	}
 
+	var reqWG sync.WaitGroup
+	reqSem := make(chan struct{}, maxConcurrentStreamRequests)
+
 	var flushBeforeClose bool
 	defer func() {
 		stopCtxWatch()
 		cancel()
 		stopSub()
+		reqWG.Wait()
 		close(writeCh)
 		<-writeDone
 		if flushBeforeClose && cfg.FlushTimeout > 0 {
@@ -205,8 +211,8 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 			}
 		}
 
-		var env enginev1.EngineEnvelope
-		if uErr := proto.Unmarshal(frame, &env); uErr != nil {
+		env := new(enginev1.EngineEnvelope)
+		if uErr := proto.Unmarshal(frame, env); uErr != nil {
 			if !sendEnv(ErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "malformed protobuf envelope: "+uErr.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)) {
 				return connCtx.Err()
 			}
@@ -214,7 +220,7 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 		}
 
 		if cfg.ValidateEnvelope != nil {
-			if errEnv := cfg.ValidateEnvelope(&env); errEnv != nil {
+			if errEnv := cfg.ValidateEnvelope(env); errEnv != nil {
 				if !sendEnv(errEnv) {
 					return connCtx.Err()
 				}
@@ -229,9 +235,17 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 			continue
 		}
 
-		respEnv := cfg.HandleEnvelope(connCtx, &env)
-		if !sendEnv(respEnv) {
+		select {
+		case reqSem <- struct{}{}:
+		case <-connCtx.Done():
 			return connCtx.Err()
 		}
+		reqWG.Add(1)
+		go func(e *enginev1.EngineEnvelope) {
+			defer reqWG.Done()
+			defer func() { <-reqSem }()
+			respEnv := cfg.HandleEnvelope(connCtx, e)
+			sendEnv(respEnv)
+		}(env)
 	}
 }

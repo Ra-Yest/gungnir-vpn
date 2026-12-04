@@ -194,6 +194,13 @@ func NewNativeAdapter() *NativeAdapter {
 	}
 }
 
+// SetPingHandler registers the backend probe handler used by PingBatch.
+func (a *NativeAdapter) SetPingHandler(fn func(ctx context.Context, req PingBatchRequest) ([]PingResult, error)) {
+	a.mu.Lock()
+	a.pingHandler = fn
+	a.mu.Unlock()
+}
+
 func buildExcludedSet(excludePorts []int) map[int]struct{} {
 	excluded := make(map[int]struct{}, len(excludePorts)+2)
 	excluded[ReservedPortSOCKS] = struct{}{}

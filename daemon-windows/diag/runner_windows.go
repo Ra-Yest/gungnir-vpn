@@ -135,6 +135,7 @@ type RunnerConfig struct {
 	WintunPath   string
 	WorkDir      string
 	ExportDir    string
+	LogFilePath  string
 	LogBuffer    *LogRing
 	Probes       StepProbes
 	Now          func() time.Time

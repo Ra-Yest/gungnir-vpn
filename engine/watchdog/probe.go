@@ -562,6 +562,11 @@ func (c *ProbeClient) userAgent() string {
 	return defaultProbeUserAgent
 }
 
+// DialSOCKS5 connects to targetAddr through a SOCKS5 proxy (RFC 1928 + RFC 1929).
+func DialSOCKS5(ctx context.Context, proxyAddr, username, password, network, targetAddr string, dialProxy func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
+	return dialSOCKS5(ctx, proxyAddr, username, password, network, targetAddr, dialProxy)
+}
+
 func dialSOCKS5(ctx context.Context, proxyAddr, username, password, network, targetAddr string, dialProxy func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
 	if !strings.HasPrefix(strings.ToLower(network), "tcp") {
 		return nil, fmt.Errorf("watchdog/socks5: unsupported network %q", network)

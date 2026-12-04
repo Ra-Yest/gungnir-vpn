@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,12 +137,14 @@ func (r *Runner) ExportDiagnostics(ctx context.Context, req *enginev1.ExportDiag
 func (r *Runner) HandleExportDiagnostics(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
 	res, err := r.ExportDiagnostics(ctx, req.GetExportDiagnostics())
 	if err != nil {
+		log.Printf("diag: export failed: %v", err)
 		code := enginev1.ErrorCode_ERROR_CODE_INTERNAL
 		if errors.Is(err, context.Canceled) {
 			code = enginev1.ErrorCode_ERROR_CODE_CANCELLED
 		}
 		return rpc.ErrorResponse(code, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
+	log.Printf("diag: export written path=%s size=%dB", res.GetOutputPath(), res.GetSizeBytes())
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_ExportDiagnostics{
 			ExportDiagnostics: res,
@@ -154,20 +157,31 @@ func (r *Runner) collectRedactionSecrets(ctx context.Context) []string {
 	if r.cfg.Store == nil {
 		return secrets
 	}
+
+	// Collect secret_ref and x_hwid values first and close rows BEFORE calling
+	// Vault.GetSecret, because Store opens SQLite with SetMaxOpenConns(1).
+	// Querying Vault while rows is still open deadlocks database/sql.
+	var refs []string
 	rows, err := r.cfg.Store.DB().QueryContext(ctx, `SELECT url_secret_ref, x_hwid FROM subscriptions`)
 	if err == nil {
-		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var ref, hwid string
 			if scanErr := rows.Scan(&ref, &hwid); scanErr == nil {
 				if strings.TrimSpace(hwid) != "" {
 					secrets = append(secrets, hwid)
 				}
-				if r.cfg.Vault != nil && strings.TrimSpace(ref) != "" {
-					if rawURL, vErr := r.cfg.Vault.GetSecret(ctx, ref); vErr == nil && len(rawURL) > 0 {
-						secrets = append(secrets, string(rawURL))
-					}
+				if strings.TrimSpace(ref) != "" {
+					refs = append(refs, ref)
 				}
+			}
+		}
+		_ = rows.Close()
+	}
+
+	if r.cfg.Vault != nil {
+		for _, ref := range refs {
+			if rawURL, vErr := r.cfg.Vault.GetSecret(ctx, ref); vErr == nil && len(rawURL) > 0 {
+				secrets = append(secrets, string(rawURL))
 			}
 		}
 	}
@@ -178,6 +192,19 @@ func (r *Runner) gatherRawLogs() []string {
 	var lines []string
 	if r.cfg.LogBuffer != nil {
 		lines = append(lines, r.cfg.LogBuffer.Lines()...)
+	}
+	if logPath := strings.TrimSpace(r.cfg.LogFilePath); logPath != "" && len(lines) == 0 {
+		if data, err := os.ReadFile(logPath); err == nil {
+			rawLines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			if len(rawLines) > defaultLogRingCap {
+				rawLines = rawLines[len(rawLines)-defaultLogRingCap:]
+			}
+			for _, ln := range rawLines {
+				if trimmed := strings.TrimSpace(ln); trimmed != "" {
+					lines = append(lines, trimmed)
+				}
+			}
+		}
 	}
 	workDir := strings.TrimSpace(r.cfg.WorkDir)
 	if workDir == "" {

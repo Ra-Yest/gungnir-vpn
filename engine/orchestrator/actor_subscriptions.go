@@ -769,16 +769,26 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 		resp.Zapret = a.cfg.zapret.Status(ctx)
 	}
 	if a.cfg.subStore != nil {
-		if subID, err := a.resolveActiveSubscriptionID(ctx); err == nil && subID != "" {
-			if sub, err := a.cfg.subStore.GetSubscription(ctx, subID); err == nil {
+		subID, err := a.resolveActiveSubscriptionID(ctx)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		if subID != "" {
+			sub, sErr := a.cfg.subStore.GetSubscription(ctx, subID)
+			if sErr != nil && !errors.Is(sErr, store.ErrNotFound) {
+				return nil, sErr
+			}
+			if sub != nil {
 				resp.Subscription = a.subscriptionToProto(sub)
 			}
 			if req == nil || req.GetIncludeServers() {
-				if rows, err := a.cfg.subStore.ListServers(ctx, subID, false, ""); err == nil {
-					resp.Servers = make([]*enginev1.ServerSummary, 0, len(rows))
-					for _, r := range rows {
-						resp.Servers = append(resp.Servers, r.ToProto())
-					}
+				rows, lErr := a.cfg.subStore.ListServers(ctx, subID, false, "")
+				if lErr != nil {
+					return nil, lErr
+				}
+				resp.Servers = make([]*enginev1.ServerSummary, 0, len(rows))
+				for _, r := range rows {
+					resp.Servers = append(resp.Servers, r.ToProto())
 				}
 			}
 		}

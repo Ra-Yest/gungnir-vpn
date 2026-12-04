@@ -160,6 +160,7 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 		if st.backoff != nil {
 			st.backoff.Reset()
 		}
+		st.attemptedEntries = nil
 
 		if st.state == StateIdle || st.state == StateStopping || st.state == StateAttention || st.state == StateFault {
 			return netSwapAction{}

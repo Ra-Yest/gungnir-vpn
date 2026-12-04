@@ -1444,6 +1444,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get checkExportSecretsMasked => 'Секреты замаскированы';
 
   @override
+  String checkDaemonLogPathLabel(String path) {
+    return 'Логи службы: $path';
+  }
+
+  @override
+  String checkExportDirLabel(String path) {
+    return 'Папка экспорта: $path';
+  }
+
+  @override
   String get checkLogViewerTitle => 'Маскированный журнал диагностики';
 
   @override

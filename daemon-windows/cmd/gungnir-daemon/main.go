@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -26,6 +25,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/service"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/zapret"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/libxray"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/netwatch"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
@@ -82,6 +82,7 @@ type Daemon struct {
 	zapretMgr      *zapret.Manager
 	updateChecker  rpc.UpdateChecker
 	logRing        *diag.LogRing
+	logWriter      *diag.MaskedLogWriter
 
 	mu         sync.Mutex
 	pipeCancel context.CancelFunc
@@ -176,10 +177,21 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: init zapret manager: %w", err)
 	}
 
+	adapter := libxray.NewNativeAdapter()
+	pingRunner := runner.NewPingRunner(runner.PingRunnerConfig{
+		ExecutablePath: cfg.XrayBinPath,
+		WorkDir:        workDir,
+		Job:            job,
+		Adapter:        adapter,
+		IsCoreRunning:  procRunner.IsRunning,
+	})
+	adapter.SetPingHandler(pingRunner.PingBatch)
+
 	actor, err := orchestrator.NewActor(
 		orchestrator.WithStore(st),
 		orchestrator.WithSubscriptionStore(subStore),
 		orchestrator.WithVault(vault),
+		orchestrator.WithLibXray(adapter),
 		orchestrator.WithCoreRunner(procRunner),
 		orchestrator.WithWatchdog(wd),
 		orchestrator.WithNetwatch(nw),
@@ -214,7 +226,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		}
 	}
 
-	rpcSrv := rpc.NewServer(actor, rpc.WithEventBus(bus), rpc.WithUpdateChecker(updChecker))
+	rpcSrv := rpc.NewServer(actor, rpc.WithLibXray(adapter), rpc.WithEventBus(bus), rpc.WithUpdateChecker(updChecker))
 	pipeSrv, err := ipc.NewPipeServer(ipc.PipeServerConfig{
 		PipeName:  cfg.PipeName,
 		SDDL:      ipc.DefaultPipeSDDL,
@@ -236,6 +248,8 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 	zapretMgr.SetOnManifestUpdate(pipeSrv.Validator().SetAllowedStrategies)
 
 	logRing := diag.NewLogRing(256)
+	logPath := filepath.Join(cfg.DataDir, "logs", "gungnir-daemon.log")
+	logWriter := diag.NewMaskedLogWriter(logPath, logRing, os.Stderr, 0)
 	recoveryMgr := recovery.NewManager(recovery.Config{
 		StateDir:        cfg.DataDir,
 		AdapterName:     patcher.DefaultTunName,
@@ -251,10 +265,12 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		SubStore:     subStore,
 		Vault:        vault,
 		DirectProber: directProber,
+		Adapter:      adapter,
 		Bus:          rpcSrv.Bus(),
 		XrayBinPath:  cfg.XrayBinPath,
 		WorkDir:      workDir,
 		ExportDir:    cfg.ExportDir,
+		LogFilePath:  logPath,
 		LogBuffer:    logRing,
 		Probes:       cfg.DiagProbes,
 	})
@@ -275,6 +291,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		zapretMgr:      zapretMgr,
 		updateChecker:  updChecker,
 		logRing:        logRing,
+		logWriter:      logWriter,
 	}
 
 	d.registerOperationalHandlers()
@@ -390,7 +407,16 @@ func (d *Daemon) LogRing() *diag.LogRing {
 	return d.logRing
 }
 
+// LogFilePath returns the path to the persistent masked daemon log file.
+func (d *Daemon) LogFilePath() string {
+	if d.logWriter == nil {
+		return ""
+	}
+	return d.logWriter.Path()
+}
+
 func (d *Daemon) startSubsystems(ctx context.Context) error {
+	log.Printf("daemon: starting subsystems (pipe=%s dataDir=%s exportDir=%s)", d.cfg.PipeName, d.cfg.DataDir, d.cfg.ExportDir)
 	if err := d.nw.Start(ctx); err != nil && !errors.Is(err, netwatch.ErrObserverAlreadyRunning) {
 		log.Printf("daemon: netwatch start warning: %v", err)
 	}
@@ -409,6 +435,7 @@ func (d *Daemon) startSubsystems(ctx context.Context) error {
 }
 
 func (d *Daemon) shutdownSubsystems(ctx context.Context) error {
+	log.Printf("daemon: shutting down subsystems")
 	d.mu.Lock()
 	cancel := d.pipeCancel
 	done := d.pipeDone
@@ -436,7 +463,11 @@ func (d *Daemon) shutdownSubsystems(ctx context.Context) error {
 	_ = d.nw.Stop()
 	_ = d.job.Close()
 	_ = d.recoveryMgr.MarkCleanShutdown()
-	return d.store.Close()
+	err := d.store.Close()
+	if d.logWriter != nil {
+		_ = d.logWriter.Close()
+	}
+	return err
 }
 
 func (d *Daemon) handlePowerEvent(suspend bool) {
@@ -515,7 +546,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("daemon init failed: %v", err)
 	}
-	log.SetOutput(io.MultiWriter(os.Stderr, d.logRing))
+	log.SetOutput(d.logWriter)
+	log.Printf("daemon: initialized version=%s logFile=%s", daemonVersion, d.LogFilePath())
 
 	if err := d.svcHandler.Run(ctx, *forceConsole); err != nil {
 		log.Fatalf("daemon exited with error: %v", err)

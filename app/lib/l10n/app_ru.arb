@@ -1927,6 +1927,24 @@
   "@checkExportSecretsMasked": {
     "description": "Badge confirming secrets are masked in diagnostics export"
   },
+  "checkDaemonLogPathLabel": "Логи службы: {path}",
+  "@checkDaemonLogPathLabel": {
+    "description": "Path to persistent masked daemon log file",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "checkExportDirLabel": "Папка экспорта: {path}",
+  "@checkExportDirLabel": {
+    "description": "Default directory where diagnostics bundles are saved",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "checkLogViewerTitle": "Маскированный журнал диагностики",
   "@checkLogViewerTitle": {
     "description": "Heading for masked log viewer panel"

@@ -284,11 +284,15 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         includeTimeline: includeTimeline,
       );
       applySnapshot(snap);
-      ref.read(serversProvider.notifier).applySnapshot(snap);
+      if (includeServers) {
+        ref.read(serversProvider.notifier).applySnapshot(snap);
+      }
       ref.read(subscriptionProvider.notifier).applySnapshot(snap);
       ref.read(settingsProvider.notifier).applySnapshot(snap);
       ref.read(zapretProvider.notifier).applySnapshot(snap);
-      ref.read(timelineProvider.notifier).applySnapshot(snap);
+      if (includeTimeline) {
+        ref.read(timelineProvider.notifier).applySnapshot(snap);
+      }
       return snap;
     } catch (err) {
       state = state.copyWith(

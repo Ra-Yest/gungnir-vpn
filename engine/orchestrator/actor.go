@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"sync"
 	"time"
@@ -16,7 +17,10 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
 )
 
-const defaultPingURL = "https://www.gstatic.com/generate_204"
+const (
+	defaultPingURL               = "https://www.gstatic.com/generate_204"
+	maxFailoverEntriesPerAttempt = 8
+)
 
 var (
 	ErrActorClosed        = errors.New("orchestrator: actor is closed")
@@ -195,6 +199,7 @@ type actorState struct {
 	quarantine               *QuarantineTracker
 	flapGuard                *FlapGuard
 	backoff                  *ExponentialBackoff
+	attemptedEntries         map[string]bool
 
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
@@ -543,6 +548,7 @@ func (a *Actor) transition(
 	st.state = res.To
 	st.reason = reason
 	st.detail = detail
+	log.Printf("orchestrator: %s %s -> %s reason=%s", res.TransitionID, prev, res.To, reason)
 
 	summary := res.Action
 	if detail != "" {
@@ -770,6 +776,7 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 		st.lastCoreCrashDetail = ""
 		st.fromApplying = false
 		st.fromNetSwap = false
+		st.attemptedEntries = nil
 		reply <- connectOutcome{status: a.buildStatus(st)}
 	}); err != nil {
 		return nil, err

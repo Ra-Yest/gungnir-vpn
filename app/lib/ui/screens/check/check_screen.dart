@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +45,8 @@ class CheckScreen extends ConsumerStatefulWidget {
       ValueKey<String>('check-export-include-logs-switch');
   static const Key exportDiagnosticsButtonKey =
       ValueKey<String>('check-export-diagnostics-btn');
+  static const Key exportPathsInfoKey =
+      ValueKey<String>('check-export-paths-info');
   static const Key exportResultKey = ValueKey<String>('check-export-result');
   static const Key maskedLogViewerKey =
       ValueKey<String>('check-masked-log-viewer');
@@ -363,6 +366,22 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     );
   }
 
+  String _defaultDaemonDataDir() {
+    if (Platform.isWindows) {
+      final String pd = (Platform.environment['ProgramData'] ?? '').trim();
+      if (pd.isNotEmpty) {
+        return '$pd\\Gungnir VPN';
+      }
+    }
+    return r'%ProgramData%\Gungnir VPN';
+  }
+
+  String _defaultDaemonLogPath() =>
+      '${_defaultDaemonDataDir()}\\logs\\gungnir-daemon.log';
+
+  String _defaultDaemonExportDir() =>
+      '${_defaultDaemonDataDir()}\\diagnostics';
+
   String _buildMaskedLogText({
     required AppLocalizations l10n,
     required pb.EngineStatus status,
@@ -379,6 +398,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
       'mode=${_formatConnectionMode(l10n, status.mode)} '
       'exit_ip=$exitIpDisplay',
     );
+    buf.writeln('daemon_log=${_defaultDaemonLogPath()}');
     if (diagState.lastExport != null) {
       final pb.ExportDiagnosticsResponse exp = diagState.lastExport!;
       buf.writeln(
@@ -846,6 +866,12 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
                       },
               ),
               const SizedBox(height: AppTokens.space8),
+              _StoragePathsBox(
+                key: CheckScreen.exportPathsInfoKey,
+                logPath: _defaultDaemonLogPath(),
+                exportDir: _defaultDaemonExportDir(),
+              ),
+              const SizedBox(height: AppTokens.space12),
               FilledButton.icon(
                 key: CheckScreen.exportDiagnosticsButtonKey,
                 onPressed: _isBusyAction ? null : _exportDiagnostics,
@@ -984,6 +1010,58 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
           ),
         ],
       ],
+    );
+  }
+}
+
+class _StoragePathsBox extends StatelessWidget {
+  const _StoragePathsBox({
+    super.key,
+    required this.logPath,
+    required this.exportDir,
+  });
+
+  final String logPath;
+  final String exportDir;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppPalette palette = AppPalette.of(context);
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final TextStyle pathStyle = AppTokens.tabularFigures(
+      (textTheme.bodySmall ?? const TextStyle()).copyWith(
+        color: palette.textDim,
+        fontFamily: 'Consolas',
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.bg,
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        border: Border.all(
+          color: palette.outline,
+          width: AppTokens.outlineWidth,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.space12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SelectableText(
+              l10n.checkDaemonLogPathLabel(logPath),
+              style: pathStyle,
+            ),
+            const SizedBox(height: AppTokens.space4),
+            SelectableText(
+              l10n.checkExportDirLabel(exportDir),
+              style: pathStyle,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
