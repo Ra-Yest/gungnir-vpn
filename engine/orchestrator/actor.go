@@ -764,6 +764,9 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 	reply := make(chan connectOutcome, 1)
 	if err := a.do(ctx, func(st *actorState) {
 		if st.state == StateIdle {
+			if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+				a.stopActiveCoreAndZapret(st)
+			}
 			reply <- connectOutcome{status: a.buildStatus(st)}
 			return
 		}
@@ -771,6 +774,8 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 			reply <- connectOutcome{status: a.buildStatus(st), err: err}
 			return
 		}
+		// Ensure any leaked core/zapret processes from Fault/Attention are stopped before returning to Idle.
+		a.stopActiveCoreAndZapret(st)
 		st.consecutiveStartFailures = 0
 		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 		st.lastCoreCrashDetail = ""

@@ -124,12 +124,23 @@ class ServersState {
 class ServersNotifier extends Notifier<ServersState> {
   StreamSubscription<pb.EngineEvent>? _eventsSub;
   StreamSubscription<pb.GetSnapshotResponse>? _resyncSub;
+  final Set<String> _ignoredPingOpIds = <String>{};
+  final Set<String> _completedPingOpIds = <String>{};
+  final Map<String, pb.PingProgressEvent> _earlyPingByOpId =
+      <String, pb.PingProgressEvent>{};
+  int _pingEpoch = 0;
+  bool _startingPing = false;
 
   @override
   ServersState build() {
     final EngineClient client = ref.watch(engineClientProvider);
     _eventsSub?.cancel();
     _resyncSub?.cancel();
+    _ignoredPingOpIds.clear();
+    _completedPingOpIds.clear();
+    _earlyPingByOpId.clear();
+    _pingEpoch = 0;
+    _startingPing = false;
 
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
@@ -156,14 +167,49 @@ class ServersNotifier extends Notifier<ServersState> {
         })
         .toList(growable: false);
 
+    // Connect-time probing (`connect-probe-*`) updates cached latencies above,
+    // but must not hijack the Servers screen's manual batch-ping state.
+    if (ping.operationId.startsWith('connect-probe-')) {
+      state = state.copyWith(servers: updatedServers);
+      return;
+    }
+
+    if (ping.operationId.isNotEmpty &&
+        _ignoredPingOpIds.contains(ping.operationId)) {
+      state = state.copyWith(servers: updatedServers);
+      return;
+    }
+
+    final String? activeOpId = state.activePingOperationId;
+    if (!_startingPing &&
+        activeOpId != null &&
+        activeOpId.isNotEmpty &&
+        ping.operationId.isNotEmpty &&
+        ping.operationId != activeOpId) {
+      state = state.copyWith(servers: updatedServers);
+      return;
+    }
+
+    final bool isTerminal = ping.finished || ping.cancelled;
+    if (ping.operationId.isNotEmpty) {
+      _earlyPingByOpId[ping.operationId] = ping.deepCopy();
+      if (isTerminal) {
+        _completedPingOpIds.add(ping.operationId);
+      }
+    }
+
+    if (_startingPing) {
+      state = state.copyWith(servers: updatedServers);
+      return;
+    }
+
     state = state.copyWith(
       servers: updatedServers,
-      isPinging: !ping.finished && !ping.cancelled,
-      activePingOperationId:
-          ping.finished || ping.cancelled ? null : ping.operationId,
-      clearActivePingOperationId: ping.finished || ping.cancelled,
+      isPinging: !isTerminal,
+      activePingOperationId: isTerminal ? null : ping.operationId,
+      clearActivePingOperationId: isTerminal,
       pingCompleted: ping.completed,
-      pingTotal: ping.total,
+      pingTotal: ping.total > 0 ? ping.total : state.pingTotal,
     );
   }
 
@@ -282,16 +328,65 @@ class ServersNotifier extends Notifier<ServersState> {
     bool allServers = true,
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
-    final pb.PingServersResponse resp = await client.pingServers(
-      pb.PingServersRequest(entryIds: entryIds, allServers: allServers),
-    );
+    final int epoch = ++_pingEpoch;
+    final String? prevOpId = state.activePingOperationId;
+    if (prevOpId != null && prevOpId.isNotEmpty) {
+      _ignoredPingOpIds.add(prevOpId);
+    }
+    _completedPingOpIds.clear();
+    _earlyPingByOpId.clear();
+    _startingPing = true;
     state = state.copyWith(
-      isPinging: resp.total > 0,
-      activePingOperationId: resp.operationId,
+      isPinging: true,
+      clearActivePingOperationId: true,
       pingCompleted: 0,
-      pingTotal: resp.total,
+      pingTotal: 0,
+      clearErrorMessage: true,
     );
-    return resp;
+
+    try {
+      final pb.PingServersResponse resp = await client.pingServers(
+        pb.PingServersRequest(entryIds: entryIds, allServers: allServers),
+      );
+      if (_pingEpoch != epoch) {
+        return resp;
+      }
+      _startingPing = false;
+      if (resp.operationId.isNotEmpty) {
+        _ignoredPingOpIds.remove(resp.operationId);
+      }
+      final pb.PingProgressEvent? early = resp.operationId.isNotEmpty
+          ? _earlyPingByOpId.remove(resp.operationId)
+          : null;
+      final bool alreadyCompleted = resp.total <= 0 ||
+          (resp.operationId.isNotEmpty &&
+              _completedPingOpIds.contains(resp.operationId)) ||
+          (early != null && (early.finished || early.cancelled));
+      state = state.copyWith(
+        isPinging: !alreadyCompleted,
+        activePingOperationId: alreadyCompleted ? null : resp.operationId,
+        clearActivePingOperationId: alreadyCompleted,
+        pingCompleted: early?.completed ?? 0,
+        pingTotal: (early != null && early.total > 0)
+            ? early.total
+            : resp.total,
+        clearErrorMessage: true,
+      );
+      return resp;
+    } catch (err) {
+      if (_pingEpoch == epoch) {
+        _startingPing = false;
+        final String msg = err is EngineRpcException && err.message.isNotEmpty
+            ? err.message
+            : err.toString();
+        state = state.copyWith(
+          isPinging: false,
+          clearActivePingOperationId: true,
+          errorMessage: msg,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<bool> cancelPing() async {
@@ -302,6 +397,8 @@ class ServersNotifier extends Notifier<ServersState> {
     final EngineClient client = ref.read(engineClientProvider);
     final pb.CancelPingResponse resp = await client.cancelPing(opId);
     if (resp.cancelled) {
+      _ignoredPingOpIds.add(opId);
+      _completedPingOpIds.add(opId);
       state = state.copyWith(
         isPinging: false,
         clearActivePingOperationId: true,

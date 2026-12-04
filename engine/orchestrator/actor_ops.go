@@ -181,9 +181,24 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 		bestDelay := int64(1<<62 - 1)
 		completed := uint32(0)
 		total := uint32(len(probes))
+		probeOpID := fmt.Sprintf("connect-probe-%d", gen)
+		emitProbeCancelled := func() {
+			a.emitEvent(&enginev1.EngineEvent{
+				Payload: &enginev1.EngineEvent_PingProgress{
+					PingProgress: &enginev1.PingProgressEvent{
+						OperationId: probeOpID,
+						Completed:   completed,
+						Total:       total,
+						Finished:    true,
+						Cancelled:   true,
+					},
+				},
+			})
+		}
 
 		for start := 0; start < len(probes); start += libxray.MaxPingBatchConfigs {
 			if opCtx.Err() != nil {
+				emitProbeCancelled()
 				return
 			}
 			end := min(start+libxray.MaxPingBatchConfigs, len(probes))
@@ -198,7 +213,11 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 				Timeout: 4 * time.Second,
 			})
 			if err != nil && opCtx.Err() != nil {
+				emitProbeCancelled()
 				return
+			}
+			if err != nil {
+				log.Printf("orchestrator: connect probe batch (%d..%d) failed: %v", start, end, err)
 			}
 
 			for offset := 0; offset < end-start; offset++ {
@@ -215,6 +234,8 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 							bestDelay = delay
 							bestIdx = idx
 						}
+					} else if r.Error != "" {
+						log.Printf("orchestrator: connect probe %s failed: %s", probes[idx].srv.EntryID, r.Error)
 					}
 				}
 				srv := probes[idx].srv
@@ -222,7 +243,7 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 				a.emitEvent(&enginev1.EngineEvent{
 					Payload: &enginev1.EngineEvent_PingProgress{
 						PingProgress: &enginev1.PingProgressEvent{
-							OperationId: fmt.Sprintf("connect-probe-%d", gen),
+							OperationId: probeOpID,
 							EntryId:     srv.EntryID,
 							LatencyMs:   int32(delay),
 							Success:     success,
@@ -395,6 +416,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 					return
 				}
 				if cur.consecutiveStartFailures >= threshold {
+					a.stopActiveCoreAndZapret(cur)
 					_, _ = a.transition(cur, EventCoreStartFailed, GuardContext{ConsecutiveFailures: cur.consecutiveStartFailures}, lastReason, lastErr.Error())
 					a.resolvePendingConnect(cur, lastErr)
 					doneCh <- true
@@ -653,6 +675,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 		st.consecutiveStartFailures++
 		if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
 			st.fromNetSwap = false
+			a.stopActiveCoreAndZapret(st)
 			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, detail)
 			return
 		}
@@ -806,6 +829,7 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 	if st.state == StateStarting || st.state == StateVerifying {
 		st.consecutiveStartFailures++
 		if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
+			a.stopActiveCoreAndZapret(st)
 			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, detail)
 			a.resolvePendingConnect(st, info.Err)
 			return
@@ -817,13 +841,38 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 	}
 }
 
+func (a *Actor) stopActiveCoreAndZapret(st *actorState) {
+	st.generation++
+	stopTransientTimersAndWorkers(st)
+	st.coreExited = nil
+	st.activePatch = nil
+	st.watchdogActive = false
+	if a.cfg.watchdog != nil {
+		a.cfg.watchdog.OnTunnelStopped()
+	}
+	if a.cfg.runner != nil {
+		_ = a.cfg.runner.Stop(context.Background())
+	}
+	if a.cfg.zapret != nil {
+		_ = a.cfg.zapret.Stop(context.Background())
+	}
+}
+
 func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 	if st.state == StateIdle {
+		if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+			a.stopActiveCoreAndZapret(st)
+		}
 		reply <- connectOutcome{status: a.buildStatus(st)}
 		return
 	}
 	if st.state == StateAttention || st.state == StateFault {
+		a.stopActiveCoreAndZapret(st)
 		_, _ = a.transition(st, EventUserResetOrReconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "disconnect cleared terminal state")
+		st.consecutiveStartFailures = 0
+		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+		st.lastCoreCrashDetail = ""
+		st.attemptedEntries = nil
 		reply <- connectOutcome{status: a.buildStatus(st)}
 		return
 	}

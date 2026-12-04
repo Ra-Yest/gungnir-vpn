@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/netip"
 	"slices"
 	"sort"
@@ -487,9 +488,23 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 		}
 	}
 
+	type probeItem struct {
+		entryID  string
+		probeCfg *patcher.ProbeConfig
+	}
+	list := make([]probeItem, 0, len(targets))
+	for _, s := range targets {
+		pc, pErr := patcher.BuildProbeConfig(s.RawJSON, pickProbeTargetTag(s, ""))
+		if pErr != nil {
+			log.Printf("orchestrator: ping build probe config %s failed: %v", s.EntryID, pErr)
+			continue
+		}
+		list = append(list, probeItem{entryID: s.EntryID, probeCfg: pc})
+	}
+
 	opID := fmt.Sprintf("ping-%d", a.cfg.now().UnixNano())
-	total := uint32(len(targets))
-	if total == 0 {
+	actualTotal := uint32(len(list))
+	if actualTotal == 0 {
 		return &enginev1.PingServersResponse{OperationId: opID, Total: 0}, nil
 	}
 
@@ -503,19 +518,7 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 	pingURL := a.cfg.pingURL
 	go func() {
 		defer cancel()
-		type item struct {
-			entryID  string
-			probeCfg *patcher.ProbeConfig
-		}
-		var list []item
-		for _, s := range targets {
-			if pc, err := patcher.BuildProbeConfig(s.RawJSON, pickProbeTargetTag(s, "")); err == nil {
-				list = append(list, item{entryID: s.EntryID, probeCfg: pc})
-			}
-		}
-
 		var completed uint32
-		actualTotal := uint32(len(list))
 		emitCancelled := func() {
 			a.emitEvent(&enginev1.EngineEvent{
 				Payload: &enginev1.EngineEvent_PingProgress{
@@ -546,19 +549,24 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 				Timeout: 4 * time.Second,
 			})
 			if err != nil {
-				emitCancelled()
-				return
+				if errors.Is(err, libxray.ErrXrayRunning) || pingCtx.Err() != nil || a.isCoreActiveForPing(pingCtx) {
+					emitCancelled()
+					return
+				}
+				log.Printf("orchestrator: ping batch (%d..%d) failed: %v", start, end, err)
 			}
 			for offset := 0; offset < end-start; offset++ {
 				completed++
 				eid := list[start+offset].entryID
 				var lat int32 = -1
 				var ok bool
-				if offset < len(results) {
+				if err == nil && offset < len(results) {
 					r := results[offset]
 					if r.Success && r.Code != 10000 && r.Code != 11000 && r.DelayMs >= 0 {
 						ok = true
 						lat = int32(r.DelayMs)
+					} else if r.Error != "" {
+						log.Printf("orchestrator: ping %s failed: %s", eid, r.Error)
 					}
 				}
 				_ = updateServerLatency(a.ctx, a.cfg.store, eid, lat, a.cfg.now().Unix())
@@ -581,7 +589,7 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 
 	return &enginev1.PingServersResponse{
 		OperationId: opID,
-		Total:       total,
+		Total:       actualTotal,
 	}, nil
 }
 

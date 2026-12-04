@@ -320,16 +320,10 @@ func (a *Actor) finishNetChanged(st *actorState, gen uint64, startErr error) err
 // ReportAttention moves the FSM into Attention (TR-20) and stops any active core.
 func (a *Actor) ReportAttention(ctx context.Context, reason enginev1.ReasonCode, detail string) error {
 	err, callErr := callActor(a, ctx, func(st *actorState) error {
-		stopTransientTimersAndWorkers(st)
-		st.coreExited = nil
 		if _, err := a.transition(st, EventAttentionRequired, GuardContext{AttentionReason: reason}, reason, detail); err != nil {
 			return err
 		}
-		st.watchdogActive = false
-		if a.cfg.watchdog != nil {
-			a.cfg.watchdog.OnTunnelStopped()
-		}
-		_ = a.cfg.runner.Stop(context.Background())
+		a.stopActiveCoreAndZapret(st)
 		return nil
 	})
 	if callErr != nil {

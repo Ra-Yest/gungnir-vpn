@@ -938,12 +938,8 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	if a.cfg.subStore != nil && st.activeSubID != "" {
 		if sub, err := a.cfg.subStore.GetSubscription(a.ctx, st.activeSubID); err == nil {
 			if attnReason, isAttn := subscriptionAttentionReason(sub); isAttn {
+				a.stopActiveCoreAndZapret(st)
 				_, _ = a.transition(st, EventAttentionRequired, GuardContext{AttentionReason: attnReason}, attnReason, "subscription requires attention during failover")
-				st.watchdogActive = false
-				if a.cfg.watchdog != nil {
-					a.cfg.watchdog.OnTunnelStopped()
-				}
-				_ = a.cfg.runner.Stop(context.Background())
 				return
 			}
 		}
@@ -1040,18 +1036,7 @@ func (a *Actor) escalateFailoverExhaustedToFault(st *actorState) {
 	}
 	log.Printf("orchestrator: failover exhausted after %d server(s): reason=%s", attemptedCount, failReason)
 
-	st.generation++
-	stopTransientTimersAndWorkers(st)
-	st.coreExited = nil
-	st.activePatch = nil
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
-	}
-	_ = a.cfg.runner.Stop(context.Background())
-	if a.cfg.zapret != nil {
-		_ = a.cfg.zapret.Stop(context.Background())
-	}
+	a.stopActiveCoreAndZapret(st)
 
 	if _, err := a.transition(st, EventCandidateSelected, GuardContext{}, failReason, "failover candidates exhausted"); err != nil {
 		return
