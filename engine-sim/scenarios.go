@@ -99,7 +99,6 @@ type ScenarioServer struct {
 	Description         string   `yaml:"description"`
 	CountryCode         string   `yaml:"country_code"`
 	ServerClass         string   `yaml:"server_class"`
-	NetworkTags         []string `yaml:"network_tags"`
 	IsFavorite          bool     `yaml:"is_favorite"`
 	IsLastUsed          bool     `yaml:"is_last_used"`
 	LatencyMs           int32    `yaml:"latency_ms"`

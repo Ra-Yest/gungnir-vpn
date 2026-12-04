@@ -158,24 +158,6 @@ ServersViewSections buildServersViewSections({
   );
 }
 
-/// Formats a network tag (`wifi`, `lte`, `ethernet`) into a compact label.
-String formatNetworkTagLabel(String rawTag) {
-  final String lower = rawTag.trim().toLowerCase();
-  switch (lower) {
-    case 'wifi':
-    case 'wi-fi':
-      return 'Wi-Fi';
-    case 'lte':
-    case 'cellular':
-      return 'LTE';
-    case 'ethernet':
-    case 'lan':
-      return 'Ethernet';
-    default:
-      return rawTag.trim().toUpperCase();
-  }
-}
-
 /// Formats active [pb.NetworkFingerprint] without leaking sensitive details.
 String formatNetworkFingerprintSummary(pb.NetworkFingerprint network) {
   final String transportLabel;

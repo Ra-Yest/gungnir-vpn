@@ -2873,7 +2873,6 @@ type ServerSummary struct {
 	Description         string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	CountryCode         string                 `protobuf:"bytes,5,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
 	ServerClass         ServerClass            `protobuf:"varint,6,opt,name=server_class,json=serverClass,proto3,enum=gungnir.engine.v1.ServerClass" json:"server_class,omitempty"`
-	NetworkTags         []string               `protobuf:"bytes,7,rep,name=network_tags,json=networkTags,proto3" json:"network_tags,omitempty"`
 	IsFavorite          bool                   `protobuf:"varint,8,opt,name=is_favorite,json=isFavorite,proto3" json:"is_favorite,omitempty"`
 	IsLastUsed          bool                   `protobuf:"varint,9,opt,name=is_last_used,json=isLastUsed,proto3" json:"is_last_used,omitempty"`
 	LatencyMs           int32                  `protobuf:"varint,10,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
@@ -2957,13 +2956,6 @@ func (x *ServerSummary) GetServerClass() ServerClass {
 		return x.ServerClass
 	}
 	return ServerClass_SERVER_CLASS_UNSPECIFIED
-}
-
-func (x *ServerSummary) GetNetworkTags() []string {
-	if x != nil {
-		return x.NetworkTags
-	}
-	return nil
 }
 
 func (x *ServerSummary) GetIsFavorite() bool {
@@ -7849,15 +7841,14 @@ const file_engine_proto_rawDesc = "" +
 	"\x0eno_limit_xhttp\x18\x1c \x01(\bR\fnoLimitXhttp\x12/\n" +
 	"\x04hwid\x18\x1d \x01(\v2\x1b.gungnir.engine.v1.HwidInfoR\x04hwid\x12*\n" +
 	"\x11last_updated_unix\x18\x1e \x01(\x03R\x0flastUpdatedUnix\x12\x17\n" +
-	"\ais_stub\x18\x1f \x01(\bR\x06isStub\"\xef\x04\n" +
+	"\ais_stub\x18\x1f \x01(\bR\x06isStub\"\xe0\x04\n" +
 	"\rServerSummary\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12'\n" +
 	"\x0fsubscription_id\x18\x02 \x01(\tR\x0esubscriptionId\x12\x18\n" +
 	"\aremarks\x18\x03 \x01(\tR\aremarks\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12!\n" +
 	"\fcountry_code\x18\x05 \x01(\tR\vcountryCode\x12A\n" +
-	"\fserver_class\x18\x06 \x01(\x0e2\x1e.gungnir.engine.v1.ServerClassR\vserverClass\x12!\n" +
-	"\fnetwork_tags\x18\a \x03(\tR\vnetworkTags\x12\x1f\n" +
+	"\fserver_class\x18\x06 \x01(\x0e2\x1e.gungnir.engine.v1.ServerClassR\vserverClass\x12\x1f\n" +
 	"\vis_favorite\x18\b \x01(\bR\n" +
 	"isFavorite\x12 \n" +
 	"\fis_last_used\x18\t \x01(\bR\n" +
@@ -7871,7 +7862,7 @@ const file_engine_proto_rawDesc = "" +
 	"\x15quarantine_until_unix\x18\x0e \x01(\x03R\x13quarantineUntilUnix\x12\x1d\n" +
 	"\n" +
 	"node_count\x18\x0f \x01(\rR\tnodeCount\x12.\n" +
-	"\x13active_outbound_tag\x18\x10 \x01(\tR\x11activeOutboundTag\"c\n" +
+	"\x13active_outbound_tag\x18\x10 \x01(\tR\x11activeOutboundTagJ\x04\b\a\x10\bR\fnetwork_tags\"c\n" +
 	"\n" +
 	"DomainRule\x12\x18\n" +
 	"\apattern\x18\x01 \x01(\tR\apattern\x12;\n" +

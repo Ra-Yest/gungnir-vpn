@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
@@ -131,28 +132,62 @@ func (p *Parser) parseJSONEntries(raw string, subID string, parsed *ParsedSubscr
 		if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
 			return fmt.Errorf("%w: invalid json object: %v", ErrInvalidSubscription, err)
 		}
+		if hint := detectUnsupportedJSONObject(obj); hint != "" {
+			return fmt.Errorf("%w: %s", ErrInvalidSubscription, hint)
+		}
 		rawObjects = []json.RawMessage{json.RawMessage(trimmed)}
 	}
 
 	seen := make(map[string]int, len(rawObjects))
+	skipped := 0
+	var lastErr error
 	for i, item := range rawObjects {
 		var cfg map[string]any
 		if err := json.Unmarshal(item, &cfg); err != nil || cfg == nil {
-			return fmt.Errorf("%w: element %d is not a JSON object", ErrInvalidSubscription, i)
+			skipped++
+			if err != nil {
+				lastErr = fmt.Errorf("element %d is not a JSON object: %v", i, err)
+			} else {
+				lastErr = fmt.Errorf("element %d is not a JSON object", i)
+			}
+			log.Printf("subscription: skipping malformed json entry[%d]: %v", i, lastErr)
+			continue
+		}
+		if hint := detectUnsupportedJSONObject(cfg); hint != "" {
+			if len(rawObjects) == 1 {
+				return fmt.Errorf("%w: %s", ErrInvalidSubscription, hint)
+			}
+			skipped++
+			lastErr = fmt.Errorf("element %d: %s", i, hint)
+			log.Printf("subscription: skipping unsupported json entry[%d]: %s", i, hint)
+			continue
 		}
 		entry, ruleSet, err := buildEntryFromConfig(cfg, item, "xray_json", subID, seen)
 		if err != nil {
-			return fmt.Errorf("%w: element %d: %v", ErrInvalidSubscription, i, err)
+			skipped++
+			lastErr = fmt.Errorf("element %d: %v", i, err)
+			log.Printf("subscription: skipping invalid json entry[%d]: %v", i, err)
+			continue
 		}
 		if ruleSet != nil {
 			parsed.DeduplicatedRules[ruleSet.Hash] = *ruleSet
 		}
 		parsed.Entries = append(parsed.Entries, entry)
 	}
+	parsed.SkippedEntries += skipped
+	if len(parsed.Entries) == 0 {
+		if lastErr != nil {
+			return fmt.Errorf("%w: all %d json entries failed (%v)", ErrInvalidSubscription, skipped, lastErr)
+		}
+		return ErrNoEntries
+	}
 	return nil
 }
 
 func (p *Parser) parseShareLinks(raw string, headers http.Header, subID string, fallbackServerNow int64, parsed *ParsedSubscription) error {
+	if hint := detectUnsupportedTextFormat(raw); hint != "" {
+		return fmt.Errorf("%w: %s", ErrInvalidSubscription, hint)
+	}
 	decoded, err := p.adapter.DecodeSubscriptionText(raw, "")
 	if err != nil {
 		return fmt.Errorf("%w: decode subscription: %v", ErrInvalidSubscription, err)
@@ -172,23 +207,22 @@ func (p *Parser) parseShareLinks(raw string, headers http.Header, subID string, 
 	if trimmedDecoded == "" {
 		return ErrNoEntries
 	}
+	if hint := detectUnsupportedTextFormat(trimmedDecoded); hint != "" {
+		return fmt.Errorf("%w: %s", ErrInvalidSubscription, hint)
+	}
 	if strings.HasPrefix(trimmedDecoded, "[") || strings.HasPrefix(trimmedDecoded, "{") {
 		return p.parseJSONEntries(trimmedDecoded, subID, parsed)
 	}
 
-	xrayJSON, err := p.adapter.ConvertShareLinksToXrayJson(trimmedDecoded)
-	if err != nil {
-		return fmt.Errorf("%w: convert share links: %v", ErrInvalidSubscription, err)
-	}
-	var doc struct {
-		Outbounds []map[string]any `json:"outbounds"`
-	}
-	if err := json.Unmarshal([]byte(xrayJSON), &doc); err != nil {
-		return fmt.Errorf("%w: parse converted xray json: %v", ErrInvalidSubscription, err)
+	outbounds, skippedLines, convErr := p.convertShareLinksResilient(trimmedDecoded)
+	if convErr != nil && len(outbounds) == 0 {
+		return fmt.Errorf("%w: convert share links: %v", ErrInvalidSubscription, convErr)
 	}
 
-	seen := make(map[string]int, len(doc.Outbounds))
-	for _, ob := range doc.Outbounds {
+	seen := make(map[string]int, len(outbounds))
+	skippedEntries := skippedLines
+	var lastErr error
+	for i, ob := range outbounds {
 		remarks := strings.TrimSpace(strField(ob, "remarks"))
 		cleanOb := make(map[string]any, len(ob))
 		for k, v := range ob {
@@ -202,15 +236,116 @@ func (p *Parser) parseShareLinks(raw string, headers http.Header, subID string, 
 		}
 		rawBytes, err := json.Marshal(singleCfg)
 		if err != nil {
-			return fmt.Errorf("%w: marshal single entry json: %v", ErrInvalidSubscription, err)
+			skippedEntries++
+			lastErr = fmt.Errorf("marshal single entry json[%d]: %v", i, err)
+			log.Printf("subscription: skipping invalid share link entry[%d]: %v", i, lastErr)
+			continue
 		}
 		entry, _, err := buildEntryFromConfig(singleCfg, rawBytes, "vless_uri", subID, seen)
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidSubscription, err)
+			skippedEntries++
+			lastErr = err
+			log.Printf("subscription: skipping invalid share link entry[%d]: %v", i, err)
+			continue
 		}
 		parsed.Entries = append(parsed.Entries, entry)
 	}
+	parsed.SkippedEntries += skippedEntries
+	if len(parsed.Entries) == 0 {
+		if lastErr != nil {
+			return fmt.Errorf("%w: %v", ErrInvalidSubscription, lastErr)
+		}
+		return ErrNoEntries
+	}
 	return nil
+}
+
+func (p *Parser) convertShareLinksResilient(trimmedDecoded string) ([]map[string]any, int, error) {
+	xrayJSON, err := p.adapter.ConvertShareLinksToXrayJson(trimmedDecoded)
+	if err == nil {
+		var doc struct {
+			Outbounds []map[string]any `json:"outbounds"`
+		}
+		if uErr := json.Unmarshal([]byte(xrayJSON), &doc); uErr != nil {
+			return nil, 0, fmt.Errorf("parse converted xray json: %w", uErr)
+		}
+		return doc.Outbounds, 0, nil
+	}
+
+	lines := strings.Split(strings.ReplaceAll(trimmedDecoded, "\r\n", "\n"), "\n")
+	var outbounds []map[string]any
+	skipped := 0
+	var lastErr error = err
+	for idx, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		singleJSON, lineErr := p.adapter.ConvertShareLinksToXrayJson(line)
+		if lineErr != nil {
+			skipped++
+			lastErr = lineErr
+			log.Printf("subscription: skipping invalid share link line %d: %v", idx+1, lineErr)
+			continue
+		}
+		var doc struct {
+			Outbounds []map[string]any `json:"outbounds"`
+		}
+		if uErr := json.Unmarshal([]byte(singleJSON), &doc); uErr != nil || len(doc.Outbounds) == 0 {
+			skipped++
+			if uErr != nil {
+				lastErr = uErr
+			}
+			log.Printf("subscription: skipping empty/malformed share link line %d", idx+1)
+			continue
+		}
+		outbounds = append(outbounds, doc.Outbounds...)
+	}
+	if len(outbounds) == 0 {
+		return nil, skipped, lastErr
+	}
+	return outbounds, skipped, nil
+}
+
+func detectUnsupportedTextFormat(raw string) string {
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "\r\n", "\n")
+	if normalized == "" {
+		return ""
+	}
+	lower := strings.ToLower(normalized)
+	if strings.HasPrefix(lower, "proxies:") ||
+		strings.Contains(lower, "\nproxies:") ||
+		strings.Contains(lower, "\nproxy-groups:") ||
+		(strings.Contains(lower, "mixed-port:") && strings.Contains(lower, "rules:")) {
+		return "unsupported Clash YAML format (expected Xray JSON or share links)"
+	}
+	return ""
+}
+
+func detectUnsupportedJSONObject(obj map[string]any) string {
+	if obj == nil {
+		return ""
+	}
+	if _, hasRoute := obj["route"]; hasRoute {
+		if _, hasRouting := obj["routing"]; !hasRouting {
+			return "unsupported Sing-box JSON format (expected Xray JSON)"
+		}
+	}
+	if obs, ok := obj["outbounds"].([]any); ok {
+		for _, item := range obs {
+			ob, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			_, hasProto := ob["protocol"]
+			_, hasType := ob["type"]
+			_, hasServer := ob["server"]
+			if !hasProto && hasType && hasServer {
+				return "unsupported Sing-box JSON format (expected Xray JSON)"
+			}
+		}
+	}
+	return ""
 }
 
 func mergeDecodedHappMetadata(dst *HappMetadata, src HappMetadata) {
@@ -262,16 +397,12 @@ func buildEntryFromConfig(cfg map[string]any, rawItem json.RawMessage, sourceKin
 
 	rawOutbounds := make([]map[string]any, 0, len(rawOutboundsAny))
 	nodes := make([]NodeInfo, 0, len(rawOutboundsAny))
-	outboundTags := make([]string, 0, len(rawOutboundsAny))
 	for _, item := range rawOutboundsAny {
 		ob, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
 		rawOutbounds = append(rawOutbounds, ob)
-		if tag := strField(ob, "tag"); tag != "" {
-			outboundTags = append(outboundTags, tag)
-		}
 		lowerProto := strings.ToLower(strings.TrimSpace(strField(ob, "protocol")))
 		if lowerProto == "" || lowerProto == "freedom" || lowerProto == "blackhole" || lowerProto == "dns" {
 			continue
@@ -307,10 +438,6 @@ func buildEntryFromConfig(cfg map[string]any, rawItem json.RawMessage, sourceKin
 	}
 
 	class := ClassifyEntry(trimmedRemarks, nodes, len(balancerTags) > 0, rawOutbounds)
-	var netTags []string
-	if class != ClassStub {
-		netTags = ExtractNetworkTags(trimmedRemarks, outboundTags)
-	}
 
 	return ServerEntry{
 		EntryID:         ComputeEntryID(sourceKind, class, nodes, trimmedRemarks, seen),
@@ -319,7 +446,6 @@ func buildEntryFromConfig(cfg map[string]any, rawItem json.RawMessage, sourceKin
 		Description:     description,
 		CountryCode:     ExtractCountryCode(trimmedRemarks),
 		Class:           class,
-		NetworkTags:     netTags,
 		Nodes:           nodes,
 		BalancerTags:    balancerTags,
 		RoutingRuleHash: routingRuleHash,

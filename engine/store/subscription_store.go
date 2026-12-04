@@ -106,7 +106,6 @@ type StoredServer struct {
 	Description         string
 	CountryCode         string
 	Class               subscription.ServerClass
-	NetworkTags         []string
 	NodeCount           uint32
 	Nodes               []subscription.NodeInfo
 	BalancerTags        []string
@@ -138,8 +137,8 @@ func (s StoredServer) ToProto() *enginev1.ServerSummary {
 	return &enginev1.ServerSummary{
 		EntryId: s.EntryID, SubscriptionId: s.SubscriptionID,
 		Remarks: s.Remarks, Description: s.Description, CountryCode: s.CountryCode,
-		ServerClass: s.Class.ToProto(), NetworkTags: append([]string(nil), s.NetworkTags...),
-		IsFavorite: s.IsFavorite, IsLastUsed: s.IsLastUsed,
+		ServerClass: s.Class.ToProto(),
+		IsFavorite:  s.IsFavorite, IsLastUsed: s.IsLastUsed,
 		LatencyMs: s.LatencyMs, PingCachedAtUnix: s.PingCachedAtUnix,
 		ExitIp: s.ExitIP, GeoCountryCode: s.GeoCountryCode,
 		QuarantineUntilUnix: s.QuarantineUntilUnix, NodeCount: s.NodeCount,
@@ -306,10 +305,6 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 }
 
 func upsertServerRow(ctx context.Context, tx *sql.Tx, subID string, sortOrder int, entry subscription.ServerEntry) error {
-	netTagsJSON, err := json.Marshal(nonNilSlice(entry.NetworkTags))
-	if err != nil {
-		return fmt.Errorf("store: marshal network_tags: %w", err)
-	}
 	nodesJSON, err := json.Marshal(nonNilSlice(entry.Nodes))
 	if err != nil {
 		return fmt.Errorf("store: marshal nodes: %w", err)
@@ -326,17 +321,17 @@ func upsertServerRow(ctx context.Context, tx *sql.Tx, subID string, sortOrder in
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO servers (
 			entry_id, subscription_id, sort_order, remarks, description, country_code, server_class,
-			network_tags_json, node_count, nodes_json, balancer_tags_json, routing_rule_hash, dns_raw, raw_json
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			node_count, nodes_json, balancer_tags_json, routing_rule_hash, dns_raw, raw_json
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(entry_id) DO UPDATE SET
 			subscription_id = excluded.subscription_id, sort_order = excluded.sort_order, remarks = excluded.remarks,
 			description = excluded.description, country_code = excluded.country_code, server_class = excluded.server_class,
-			network_tags_json = excluded.network_tags_json, node_count = excluded.node_count, nodes_json = excluded.nodes_json,
+			node_count = excluded.node_count, nodes_json = excluded.nodes_json,
 			balancer_tags_json = excluded.balancer_tags_json, routing_rule_hash = excluded.routing_rule_hash,
 			dns_raw = excluded.dns_raw, raw_json = excluded.raw_json
 	`,
 		entry.EntryID, subID, sortOrder, entry.Remarks, entry.Description, entry.CountryCode, int32(entry.Class.ToProto()),
-		string(netTagsJSON), nodeCount, string(nodesJSON), string(balancerTagsJSON), entry.RoutingRuleHash, string(entry.DNSRaw), string(entry.RawJSON),
+		nodeCount, string(nodesJSON), string(balancerTagsJSON), entry.RoutingRuleHash, string(entry.DNSRaw), string(entry.RawJSON),
 	)
 	if err != nil {
 		return fmt.Errorf("store: upsert server %q: %w", entry.EntryID, err)
@@ -527,7 +522,7 @@ func (ss *SubscriptionStore) GetRoutingRuleSet(ctx context.Context, ruleHash str
 func (ss *SubscriptionStore) queryServers(ctx context.Context, suffix string, args []any) ([]StoredServer, error) {
 	rows, err := ss.store.db.QueryContext(ctx, `
 		SELECT entry_id, subscription_id, sort_order, remarks, description, country_code, server_class,
-			network_tags_json, node_count, nodes_json, balancer_tags_json, routing_rule_hash, dns_raw, raw_json,
+			node_count, nodes_json, balancer_tags_json, routing_rule_hash, dns_raw, raw_json,
 			is_favorite, is_last_used, latency_ms, ping_cached_at_unix, exit_ip, geo_country_code,
 			quarantine_until_unix, active_outbound_tag
 		FROM servers `+suffix, args...)
@@ -539,14 +534,14 @@ func (ss *SubscriptionStore) queryServers(ctx context.Context, suffix string, ar
 	var out []StoredServer
 	for rows.Next() {
 		var (
-			s                                                      StoredServer
-			classEnum                                              int32
-			netTagsJSON, nodesJSON, balancerTagsJSON, dnsRaw, rawJ string
-			isFav, isLastUsed                                      int
+			s                                         StoredServer
+			classEnum                                 int32
+			nodesJSON, balancerTagsJSON, dnsRaw, rawJ string
+			isFav, isLastUsed                         int
 		)
 		if err := rows.Scan(
 			&s.EntryID, &s.SubscriptionID, &s.SortOrder, &s.Remarks, &s.Description, &s.CountryCode, &classEnum,
-			&netTagsJSON, &s.NodeCount, &nodesJSON, &balancerTagsJSON, &s.RoutingRuleHash, &dnsRaw, &rawJ,
+			&s.NodeCount, &nodesJSON, &balancerTagsJSON, &s.RoutingRuleHash, &dnsRaw, &rawJ,
 			&isFav, &isLastUsed, &s.LatencyMs, &s.PingCachedAtUnix, &s.ExitIP, &s.GeoCountryCode,
 			&s.QuarantineUntilUnix, &s.ActiveOutboundTag,
 		); err != nil {
@@ -555,7 +550,6 @@ func (ss *SubscriptionStore) queryServers(ctx context.Context, suffix string, ar
 		s.Class = serverClassFromProto(enginev1.ServerClass(classEnum))
 		s.IsFavorite, s.IsLastUsed = isFav != 0, isLastUsed != 0
 		s.DNSRaw, s.RawJSON = json.RawMessage(dnsRaw), json.RawMessage(rawJ)
-		_ = json.Unmarshal([]byte(netTagsJSON), &s.NetworkTags)
 		_ = json.Unmarshal([]byte(nodesJSON), &s.Nodes)
 		_ = json.Unmarshal([]byte(balancerTagsJSON), &s.BalancerTags)
 		s.LastGoodCache = make(map[string]LastGoodEntry)

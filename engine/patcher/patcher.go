@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/netip"
 	"strings"
 
@@ -553,6 +554,9 @@ func patchRouting(
 		addManaged(r)
 	}
 
+	outboundTags := collectOutboundTagSet(cfg)
+	balancerTags := sanitizeProviderBalancers(routing, outboundTags)
+
 	// 4. Provider rules (skipped when RulesMode == RULES_MODE_ONLY_USER).
 	onlyUser := opts.Rules != nil && opts.Rules.GetMode() == enginev1.RulesMode_RULES_MODE_ONLY_USER
 	if !onlyUser {
@@ -565,6 +569,18 @@ func patchRouting(
 				if isAPIGuardRule(r) || isTunDNSRule(r, dnsOutTag) {
 					continue
 				}
+				if obTag := strings.TrimSpace(strVal(r, "outboundTag")); obTag != "" {
+					if _, exists := outboundTags[obTag]; !exists {
+						log.Printf("patcher: dropping provider routing rule with missing outboundTag %q", obTag)
+						continue
+					}
+				}
+				if bTag := strings.TrimSpace(strVal(r, "balancerTag")); bTag != "" {
+					if _, exists := balancerTags[bTag]; !exists {
+						log.Printf("patcher: dropping provider routing rule with missing balancerTag %q", bTag)
+						continue
+					}
+				}
 				key := canonicalJSONKey(r)
 				if _, dup := managedKeys[key]; dup {
 					continue
@@ -576,6 +592,67 @@ func patchRouting(
 
 	routing["rules"] = finalRules
 	return nil
+}
+
+func collectOutboundTagSet(cfg map[string]any) map[string]struct{} {
+	tags := map[string]struct{}{
+		DefaultAPITag: {},
+	}
+	if apiMap, ok := cfg["api"].(map[string]any); ok {
+		if apiTag := strings.TrimSpace(strVal(apiMap, "tag")); apiTag != "" {
+			tags[apiTag] = struct{}{}
+		}
+	}
+	if rawObs, ok := cfg["outbounds"].([]any); ok {
+		for _, item := range rawObs {
+			ob, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if tag := strings.TrimSpace(strVal(ob, "tag")); tag != "" {
+				tags[tag] = struct{}{}
+			}
+		}
+	}
+	return tags
+}
+
+func sanitizeProviderBalancers(routing map[string]any, outboundTags map[string]struct{}) map[string]struct{} {
+	balancerTags := make(map[string]struct{})
+	balancers, ok := routing["balancers"].([]any)
+	if !ok {
+		return balancerTags
+	}
+	for _, item := range balancers {
+		b, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		bTag := strings.TrimSpace(strVal(b, "tag"))
+		if bTag != "" {
+			balancerTags[bTag] = struct{}{}
+		}
+		selectors := extractStringOrSlice(b["selector"])
+		alive := false
+		for _, sel := range selectors {
+			for obTag := range outboundTags {
+				if strings.HasPrefix(obTag, sel) {
+					alive = true
+					break
+				}
+			}
+			if alive {
+				break
+			}
+		}
+		if fb := strings.TrimSpace(strVal(b, "fallbackTag")); fb != "" {
+			if _, exists := outboundTags[fb]; !exists && alive {
+				log.Printf("patcher: clearing dangling fallbackTag %q on live balancer %q", fb, bTag)
+				delete(b, "fallbackTag")
+			}
+		}
+	}
+	return balancerTags
 }
 
 func buildUserRules(

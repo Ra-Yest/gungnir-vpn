@@ -69,7 +69,6 @@ type ServerEntry struct {
 	Description     string          `json:"description,omitempty"`
 	CountryCode     string          `json:"country_code,omitempty"`
 	Class           ServerClass     `json:"class"`
-	NetworkTags     []string        `json:"network_tags,omitempty"`
 	Nodes           []NodeInfo      `json:"nodes,omitempty"`
 	BalancerTags    []string        `json:"balancer_tags,omitempty"`
 	RoutingRuleHash string          `json:"routing_rule_hash,omitempty"`
@@ -93,8 +92,8 @@ func (e ServerEntry) ToProto() *enginev1.ServerSummary {
 	return &enginev1.ServerSummary{
 		EntryId: e.EntryID, SubscriptionId: e.SubscriptionID,
 		Remarks: e.Remarks, Description: e.Description, CountryCode: e.CountryCode,
-		ServerClass: e.Class.ToProto(), NetworkTags: append([]string(nil), e.NetworkTags...),
-		LatencyMs: -1, NodeCount: nodeCount, ActiveOutboundTag: activeTag,
+		ServerClass: e.Class.ToProto(),
+		LatencyMs:   -1, NodeCount: nodeCount, ActiveOutboundTag: activeTag,
 	}
 }
 
@@ -163,6 +162,7 @@ type ParsedSubscription struct {
 	Metadata          HappMetadata              `json:"metadata"`
 	Expiry            ExpiryStatus              `json:"expiry"`
 	Entries           []ServerEntry             `json:"entries"`
+	SkippedEntries    int                       `json:"skipped_entries,omitempty"`
 	DeduplicatedRules map[string]RoutingRuleSet `json:"deduplicated_rules"`
 	HasOnlyStubs      bool                      `json:"has_only_stubs"`
 	HTTPAssessment    HwidHeaderAssessment      `json:"http_assessment"`

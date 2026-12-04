@@ -2645,7 +2645,6 @@ class ServerSummary extends $pb.GeneratedMessage {
     $core.String? description,
     $core.String? countryCode,
     ServerClass? serverClass,
-    $core.Iterable<$core.String>? networkTags,
     $core.bool? isFavorite,
     $core.bool? isLastUsed,
     $core.int? latencyMs,
@@ -2663,7 +2662,6 @@ class ServerSummary extends $pb.GeneratedMessage {
     if (description != null) result.description = description;
     if (countryCode != null) result.countryCode = countryCode;
     if (serverClass != null) result.serverClass = serverClass;
-    if (networkTags != null) result.networkTags.addAll(networkTags);
     if (isFavorite != null) result.isFavorite = isFavorite;
     if (isLastUsed != null) result.isLastUsed = isLastUsed;
     if (latencyMs != null) result.latencyMs = latencyMs;
@@ -2698,7 +2696,6 @@ class ServerSummary extends $pb.GeneratedMessage {
     ..aOS(5, _omitFieldNames ? '' : 'countryCode')
     ..aE<ServerClass>(6, _omitFieldNames ? '' : 'serverClass',
         enumValues: ServerClass.values)
-    ..pPS(7, _omitFieldNames ? '' : 'networkTags')
     ..aOB(8, _omitFieldNames ? '' : 'isFavorite')
     ..aOB(9, _omitFieldNames ? '' : 'isLastUsed')
     ..aI(10, _omitFieldNames ? '' : 'latencyMs')
@@ -2786,87 +2783,84 @@ class ServerSummary extends $pb.GeneratedMessage {
   @$pb.TagNumber(6)
   void clearServerClass() => $_clearField(6);
 
-  @$pb.TagNumber(7)
-  $pb.PbList<$core.String> get networkTags => $_getList(6);
-
   @$pb.TagNumber(8)
-  $core.bool get isFavorite => $_getBF(7);
+  $core.bool get isFavorite => $_getBF(6);
   @$pb.TagNumber(8)
-  set isFavorite($core.bool value) => $_setBool(7, value);
+  set isFavorite($core.bool value) => $_setBool(6, value);
   @$pb.TagNumber(8)
-  $core.bool hasIsFavorite() => $_has(7);
+  $core.bool hasIsFavorite() => $_has(6);
   @$pb.TagNumber(8)
   void clearIsFavorite() => $_clearField(8);
 
   @$pb.TagNumber(9)
-  $core.bool get isLastUsed => $_getBF(8);
+  $core.bool get isLastUsed => $_getBF(7);
   @$pb.TagNumber(9)
-  set isLastUsed($core.bool value) => $_setBool(8, value);
+  set isLastUsed($core.bool value) => $_setBool(7, value);
   @$pb.TagNumber(9)
-  $core.bool hasIsLastUsed() => $_has(8);
+  $core.bool hasIsLastUsed() => $_has(7);
   @$pb.TagNumber(9)
   void clearIsLastUsed() => $_clearField(9);
 
   @$pb.TagNumber(10)
-  $core.int get latencyMs => $_getIZ(9);
+  $core.int get latencyMs => $_getIZ(8);
   @$pb.TagNumber(10)
-  set latencyMs($core.int value) => $_setSignedInt32(9, value);
+  set latencyMs($core.int value) => $_setSignedInt32(8, value);
   @$pb.TagNumber(10)
-  $core.bool hasLatencyMs() => $_has(9);
+  $core.bool hasLatencyMs() => $_has(8);
   @$pb.TagNumber(10)
   void clearLatencyMs() => $_clearField(10);
 
   @$pb.TagNumber(11)
-  $fixnum.Int64 get pingCachedAtUnix => $_getI64(10);
+  $fixnum.Int64 get pingCachedAtUnix => $_getI64(9);
   @$pb.TagNumber(11)
-  set pingCachedAtUnix($fixnum.Int64 value) => $_setInt64(10, value);
+  set pingCachedAtUnix($fixnum.Int64 value) => $_setInt64(9, value);
   @$pb.TagNumber(11)
-  $core.bool hasPingCachedAtUnix() => $_has(10);
+  $core.bool hasPingCachedAtUnix() => $_has(9);
   @$pb.TagNumber(11)
   void clearPingCachedAtUnix() => $_clearField(11);
 
   @$pb.TagNumber(12)
-  $core.String get exitIp => $_getSZ(11);
+  $core.String get exitIp => $_getSZ(10);
   @$pb.TagNumber(12)
-  set exitIp($core.String value) => $_setString(11, value);
+  set exitIp($core.String value) => $_setString(10, value);
   @$pb.TagNumber(12)
-  $core.bool hasExitIp() => $_has(11);
+  $core.bool hasExitIp() => $_has(10);
   @$pb.TagNumber(12)
   void clearExitIp() => $_clearField(12);
 
   @$pb.TagNumber(13)
-  $core.String get geoCountryCode => $_getSZ(12);
+  $core.String get geoCountryCode => $_getSZ(11);
   @$pb.TagNumber(13)
-  set geoCountryCode($core.String value) => $_setString(12, value);
+  set geoCountryCode($core.String value) => $_setString(11, value);
   @$pb.TagNumber(13)
-  $core.bool hasGeoCountryCode() => $_has(12);
+  $core.bool hasGeoCountryCode() => $_has(11);
   @$pb.TagNumber(13)
   void clearGeoCountryCode() => $_clearField(13);
 
   @$pb.TagNumber(14)
-  $fixnum.Int64 get quarantineUntilUnix => $_getI64(13);
+  $fixnum.Int64 get quarantineUntilUnix => $_getI64(12);
   @$pb.TagNumber(14)
-  set quarantineUntilUnix($fixnum.Int64 value) => $_setInt64(13, value);
+  set quarantineUntilUnix($fixnum.Int64 value) => $_setInt64(12, value);
   @$pb.TagNumber(14)
-  $core.bool hasQuarantineUntilUnix() => $_has(13);
+  $core.bool hasQuarantineUntilUnix() => $_has(12);
   @$pb.TagNumber(14)
   void clearQuarantineUntilUnix() => $_clearField(14);
 
   @$pb.TagNumber(15)
-  $core.int get nodeCount => $_getIZ(14);
+  $core.int get nodeCount => $_getIZ(13);
   @$pb.TagNumber(15)
-  set nodeCount($core.int value) => $_setUnsignedInt32(14, value);
+  set nodeCount($core.int value) => $_setUnsignedInt32(13, value);
   @$pb.TagNumber(15)
-  $core.bool hasNodeCount() => $_has(14);
+  $core.bool hasNodeCount() => $_has(13);
   @$pb.TagNumber(15)
   void clearNodeCount() => $_clearField(15);
 
   @$pb.TagNumber(16)
-  $core.String get activeOutboundTag => $_getSZ(15);
+  $core.String get activeOutboundTag => $_getSZ(14);
   @$pb.TagNumber(16)
-  set activeOutboundTag($core.String value) => $_setString(15, value);
+  set activeOutboundTag($core.String value) => $_setString(14, value);
   @$pb.TagNumber(16)
-  $core.bool hasActiveOutboundTag() => $_has(15);
+  $core.bool hasActiveOutboundTag() => $_has(14);
   @$pb.TagNumber(16)
   void clearActiveOutboundTag() => $_clearField(16);
 }

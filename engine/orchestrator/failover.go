@@ -2,7 +2,6 @@ package orchestrator
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -480,7 +479,7 @@ func isServerBalancerTag(st *actorState, srv *store.StoredServer, tag string) bo
 	return false
 }
 
-func resolveActivePoolNode(srv *store.StoredServer, transport enginev1.NetworkTransportType, q *QuarantineTracker, now time.Time) string {
+func resolveActivePoolNode(srv *store.StoredServer, q *QuarantineTracker, now time.Time) string {
 	if srv == nil || len(srv.Nodes) == 0 {
 		return ""
 	}
@@ -503,9 +502,6 @@ func resolveActivePoolNode(srv *store.StoredServer, transport enginev1.NetworkTr
 	if len(candidates) == 0 {
 		return ""
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return transportTagPriority(candidates[i], transport) < transportTagPriority(candidates[j], transport)
-	})
 	return candidates[0]
 }
 
@@ -513,7 +509,6 @@ func resolvePoolNodeFromBalancerInfo(
 	srv *store.StoredServer,
 	info *BalancerInfo,
 	infoErr error,
-	transport enginev1.NetworkTransportType,
 	q *QuarantineTracker,
 	now time.Time,
 ) string {
@@ -537,7 +532,7 @@ func resolvePoolNodeFromBalancerInfo(
 			}
 		}
 	}
-	return resolveActivePoolNode(srv, transport, q, now)
+	return resolveActivePoolNode(srv, q, now)
 }
 
 func (a *Actor) onChannelDegraded(st *actorState, reason enginev1.ReasonCode, detail string) {
@@ -602,7 +597,7 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 						return
 					}
 					curNow := a.cfg.now()
-					resolved := resolvePoolNodeFromBalancerInfo(srvCopy, info, gErr, cur.network.Transport, cur.quarantine, curNow)
+					resolved := resolvePoolNodeFromBalancerInfo(srvCopy, info, gErr, cur.quarantine, curNow)
 					if cur.activeEntryID != "" && resolved != "" && cur.quarantine != nil {
 						cur.quarantine.Quarantine(nodeQuarantineKey(cur.activeEntryID, resolved), curNow)
 					}
@@ -611,7 +606,7 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 			}()
 			return
 		}
-		failedTag = resolveActivePoolNode(srv, st.network.Transport, st.quarantine, now)
+		failedTag = resolveActivePoolNode(srv, st.quarantine, now)
 	}
 
 	if failedTag == "" && !isPool {
@@ -690,31 +685,7 @@ func (a *Actor) pickLiveNodeCandidate(st *actorState, now time.Time) string {
 	if len(candidates) == 0 {
 		return ""
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return transportTagPriority(candidates[i], st.network.Transport) < transportTagPriority(candidates[j], st.network.Transport)
-	})
 	return candidates[0]
-}
-
-func transportTagPriority(tag string, transport enginev1.NetworkTransportType) int {
-	l := strings.ToLower(strings.TrimSpace(tag))
-	switch transport {
-	case enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR:
-		if strings.HasPrefix(l, "lte-") {
-			return 0
-		}
-		if strings.HasPrefix(l, "wifi-") {
-			return 2
-		}
-	case enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI, enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_ETHERNET:
-		if strings.HasPrefix(l, "wifi-") {
-			return 0
-		}
-		if strings.HasPrefix(l, "lte-") {
-			return 2
-		}
-	}
-	return 1
 }
 
 func (a *Actor) switchToNode(st *actorState, nextNode string) {
@@ -805,12 +776,11 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 	}
 	settings := cloneSettings(st.settings)
 	mode := st.mode
-	transport := st.network.Transport
 	zapretDir := a.cfg.zapretDir
 	prewarm := a.cfg.prewarm
 
 	go func() {
-		patchRes, err := a.preparePatchedConfigWithTransport(*srv, settings, mode, nextNode, transport, zapretDir, prewarm)
+		patchRes, err := a.preparePatchedConfig(*srv, settings, mode, nextNode, zapretDir, prewarm)
 		if err != nil {
 			a.post(func(cur *actorState) {
 				if cur.generation == gen && cur.state == StateSwitching {
@@ -973,7 +943,7 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 		return
 	}
 
-	sortCandidateServers(live, st.network.Transport)
+	sortCandidateServers(live)
 
 	chosen := live[0]
 	st.generation++
@@ -1047,7 +1017,7 @@ func candidatePriorityTier(srv store.StoredServer) int {
 	}
 }
 
-func sortCandidateServers(candidates []store.StoredServer, transport enginev1.NetworkTransportType) {
+func sortCandidateServers(candidates []store.StoredServer) {
 	sort.SliceStable(candidates, func(i, j int) bool {
 		ti := candidatePriorityTier(candidates[i])
 		tj := candidatePriorityTier(candidates[j])
@@ -1057,31 +1027,8 @@ func sortCandidateServers(candidates []store.StoredServer, transport enginev1.Ne
 		if candidates[i].LatencyMs > 0 && candidates[j].LatencyMs > 0 && candidates[i].LatencyMs != candidates[j].LatencyMs {
 			return candidates[i].LatencyMs < candidates[j].LatencyMs
 		}
-		pi := serverTransportPriority(candidates[i], transport)
-		pj := serverTransportPriority(candidates[j], transport)
-		if pi != pj {
-			return pi < pj
-		}
 		return candidates[i].SortOrder < candidates[j].SortOrder
 	})
-}
-
-func serverTransportPriority(srv store.StoredServer, transport enginev1.NetworkTransportType) int {
-	var want string
-	switch transport {
-	case enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR:
-		want = "lte"
-	case enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI, enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_ETHERNET:
-		want = "wifi"
-	default:
-		return 1
-	}
-	for _, t := range srv.NetworkTags {
-		if strings.EqualFold(strings.TrimSpace(t), want) {
-			return 0
-		}
-	}
-	return 1
 }
 
 func (a *Actor) armDriftTimer(st *actorState) {
@@ -1209,57 +1156,6 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 	return nil
 }
 
-func (a *Actor) preparePatchedConfigWithTransport(
-	srv store.StoredServer,
-	settings *enginev1.Settings,
-	mode enginev1.ConnectionMode,
-	targetTag string,
-	transport enginev1.NetworkTransportType,
-	zapretDir string,
-	cache *PrewarmCache,
-) (*patcher.PatchResult, error) {
-	patchRes, err := a.preparePatchedConfig(srv, settings, mode, targetTag, zapretDir, cache)
-	if err != nil {
-		return nil, err
-	}
-	return clonePatchResultWithTransportCosts(patchRes, transport)
-}
-
-func clonePatchResultWithTransportCosts(patchRes *patcher.PatchResult, transport enginev1.NetworkTransportType) (*patcher.PatchResult, error) {
-	if patchRes == nil || patchRes.Config == nil {
-		return patchRes, nil
-	}
-	rawCfg, err := json.Marshal(patchRes.Config)
-	if err != nil {
-		return patchRes, nil
-	}
-	var clonedCfg map[string]any
-	if err := json.Unmarshal(rawCfg, &clonedCfg); err != nil {
-		return patchRes, nil
-	}
-	if !ApplyNetworkBalancerCosts(clonedCfg, transport) {
-		return patchRes, nil
-	}
-	cfgJSON, err := json.Marshal(clonedCfg)
-	if err != nil {
-		return nil, err
-	}
-	trimmed, err := patcher.BuildTrimmedTestConfig(clonedCfg)
-	if err != nil {
-		return nil, err
-	}
-	trimmedJSON, err := json.Marshal(trimmed)
-	if err != nil {
-		return nil, err
-	}
-	cp := *patchRes
-	cp.Config = clonedCfg
-	cp.ConfigJSON = cfgJSON
-	cp.TrimmedTestConfig = trimmed
-	cp.TrimmedTestJSON = trimmedJSON
-	return &cp, nil
-}
-
 func hasBlockDomainRule(rules *enginev1.RulesConfig) bool {
 	if rules == nil {
 		return false
@@ -1339,7 +1235,6 @@ func (a *Actor) launchApplyRulesWorker(
 	settings *enginev1.Settings,
 	mode enginev1.ConnectionMode,
 	targetTag string,
-	transport enginev1.NetworkTransportType,
 ) {
 	cancelFn(&st.opCancel)
 	opCtx, cancel := context.WithCancel(a.ctx)
@@ -1357,9 +1252,6 @@ func (a *Actor) launchApplyRulesWorker(
 			FixedPorts:     &prevPatch.Ports,
 			ProbeAuth:      &prevPatch.ProbeAuth,
 		})
-		if err == nil {
-			patchRes, err = clonePatchResultWithTransportCosts(patchRes, transport)
-		}
 		var addErr error
 		if err == nil && !outboundTagSetsEqual(prevPatch.Config, patchRes.Config) {
 			addErr = fmt.Errorf("patched outbound tag set changed; hot AddRule rejected")

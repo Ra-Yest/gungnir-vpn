@@ -360,7 +360,8 @@ message ServerSummary {
   string description = 4;
   string country_code = 5;
   ServerClass server_class = 6;
-  repeated string network_tags = 7;
+  reserved 7;
+  reserved "network_tags";
   bool is_favorite = 8;
   bool is_last_used = 9;
   int32 latency_ms = 10;

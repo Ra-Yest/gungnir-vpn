@@ -225,7 +225,6 @@ func buildProtoServer(sc ScenarioServer) *enginev1.ServerSummary {
 		Description:         sc.Description,
 		CountryCode:         sc.CountryCode,
 		ServerClass:         parseServerClass(sc.ServerClass),
-		NetworkTags:         append([]string(nil), sc.NetworkTags...),
 		IsFavorite:          sc.IsFavorite,
 		IsLastUsed:          sc.IsLastUsed,
 		LatencyMs:           sc.LatencyMs,

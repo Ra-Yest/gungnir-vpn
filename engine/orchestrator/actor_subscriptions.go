@@ -156,6 +156,8 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 		}, nil
 	}
 	if parseErr != nil {
+		log.Printf("orchestrator: subscription %s parse failed: %v", subID, parseErr)
+		a.recordDiagnosticTimeline(ctx, enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID, fmt.Sprintf("subscription %s parse failed: %v", subID, parseErr))
 		return nil, parseErr
 	}
 
@@ -889,11 +891,11 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 			out = append(out, r)
 		}
 	}
-	sortCandidateServers(out, enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_UNSPECIFIED)
+	sortCandidateServers(out)
 	return out, nil
 }
 
-var stubFallbackUserAgents = []string{"Happ/3.0", "v2rayN/7.0"}
+var stubFallbackUserAgents = []string{"Happ/3.0", "v2rayN/7.0", "HiddifyNext/2.0", "v2rayNG/1.9"}
 
 func (a *Actor) fetchAndParseWithStubFallback(
 	ctx context.Context,

@@ -3,7 +3,6 @@ package orchestrator_test
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -377,7 +376,8 @@ func TestWatchdogSignalsWiredIntoActor_Stall16KB_OverrideHold_Drift_Expiry_And_N
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	// NetChanged to CELLULAR -> clears quarantine, updates lte-*=0.25 vs wifi-*=1e18 in config, resets override.
+	// NetChanged to CELLULAR -> clears quarantine and resets override without modifying provider balancer costs.
+	runCountBeforeNetChange := countCalls(fake.Calls(), "runXray")
 	cellFP := netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR})
 	if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{
 		IfName:      "Cellular",
@@ -387,23 +387,11 @@ func TestWatchdogSignalsWiredIntoActor_Stall16KB_OverrideHold_Drift_Expiry_And_N
 	}
 	waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
 
-	runCfg := fake.LastRunConfig()
-	var parsedCfg map[string]any
-	if err := json.Unmarshal([]byte(runCfg), &parsedCfg); err != nil {
-		t.Fatalf("unmarshal LastRunConfig: %v", err)
-	}
-	balancers := parsedCfg["routing"].(map[string]any)["balancers"].([]any)
-	costs := balancers[0].(map[string]any)["strategy"].(map[string]any)["settings"].(map[string]any)["costs"].([]any)
-	costMap := map[string]float64{}
-	for _, c := range costs {
-		cm := c.(map[string]any)
-		costMap[cm["match"].(string)] = cm["value"].(float64)
-	}
-	if costMap["lte-"] != 0.25 || costMap["wifi-"] != 1e18 {
-		t.Fatalf("expected CELLULAR costs lte-=0.25 wifi-=1e18, got %+v", costMap)
+	if countCalls(fake.Calls(), "runXray") != runCountBeforeNetChange {
+		t.Fatalf("expected NetChanged not to restart running core for balancer cost rewrite, got runXray %d -> %d", runCountBeforeNetChange, countCalls(fake.Calls(), "runXray"))
 	}
 
-	// Switch back to WIFI -> updates wifi-*=0.25 vs lte-*=1e18.
+	// Switch back to WIFI -> also keeps running core and preserves provider balancer config.
 	wifiFP := netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI})
 	if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{
 		IfName:      "Wi-Fi",
@@ -412,19 +400,6 @@ func TestWatchdogSignalsWiredIntoActor_Stall16KB_OverrideHold_Drift_Expiry_And_N
 		t.Fatalf("ReportNetChanged wifi: %v", err)
 	}
 	waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
-
-	if err := json.Unmarshal([]byte(fake.LastRunConfig()), &parsedCfg); err != nil {
-		t.Fatalf("unmarshal wifi LastRunConfig: %v", err)
-	}
-	balancers = parsedCfg["routing"].(map[string]any)["balancers"].([]any)
-	costs = balancers[0].(map[string]any)["strategy"].(map[string]any)["settings"].(map[string]any)["costs"].([]any)
-	for _, c := range costs {
-		cm := c.(map[string]any)
-		costMap[cm["match"].(string)] = cm["value"].(float64)
-	}
-	if costMap["wifi-"] != 0.25 || costMap["lte-"] != 1e18 {
-		t.Fatalf("expected WIFI costs wifi-=0.25 lte-=1e18, got %+v", costMap)
-	}
 }
 
 func TestWatchdogSignalNetDownTransitionsToOfflineAndResumesOnNetChanged(t *testing.T) {
@@ -1119,6 +1094,7 @@ func TestNetChangedWithoutRestartClearsOverrideBeforePhase2AndEnforcesTestXray(t
 	fourPoolID, lteWifiPoolID := ids[0], ids[1]
 
 	adapter := &switchFailAdapter{Adapter: baseFake}
+	runner := orchestrator.NewInProcRunner(adapter)
 	routing := &fakeRoutingClient{}
 	timers := orchestrator.DefaultTimers()
 	timers.BackoffInitial = 5 * time.Millisecond
@@ -1136,6 +1112,7 @@ func TestNetChangedWithoutRestartClearsOverrideBeforePhase2AndEnforcesTestXray(t
 		orchestrator.WithSubscriptionStore(ss),
 		orchestrator.WithVault(vault),
 		orchestrator.WithLibXray(adapter),
+		orchestrator.WithCoreRunner(runner),
 		orchestrator.WithRoutingClient(routing),
 		orchestrator.WithTimers(timers),
 		orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, p orchestrator.Phase2Params) orchestrator.Phase2Outcome {
@@ -1202,7 +1179,7 @@ func TestNetChangedWithoutRestartClearsOverrideBeforePhase2AndEnforcesTestXray(t
 		t.Fatalf("expected OverrideBalancerTarget(multi-pool, \"\") to complete BEFORE beginPhase2, got overrides=%+v", routing.snapshotOverrides())
 	}
 
-	// Verify TestXray IS enforced before runner.Start during cost-update restart in ReportNetChanged.
+	// Verify TestXray IS enforced before runner.Start when ReportNetChanged resumes from Offline (core stopped).
 	if _, err := actor.Disconnect(context.Background()); err != nil {
 		t.Fatalf("Disconnect: %v", err)
 	}
@@ -1210,6 +1187,16 @@ func TestNetChangedWithoutRestartClearsOverrideBeforePhase2AndEnforcesTestXray(t
 		t.Fatalf("Connect lteWifiPool: %v", err)
 	}
 	waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+	if err := actor.HandleWatchdogSignal(context.Background(), watchdog.Signal{
+		Kind:       watchdog.SignalNetDown,
+		ReasonCode: enginev1.ReasonCode_REASON_CODE_NET_DOWN,
+		Detail:     "offline 3s debounce",
+	}); err != nil {
+		t.Fatalf("HandleWatchdogSignal net down: %v", err)
+	}
+	waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_OFFLINE, 2*time.Second)
+	_ = runner.Stop(context.Background())
 
 	testCallsBefore := adapter.getTestCalls()
 	runCallsBefore := countCalls(baseFake.Calls(), "runXray")
@@ -1219,7 +1206,7 @@ func TestNetChangedWithoutRestartClearsOverrideBeforePhase2AndEnforcesTestXray(t
 		t.Fatalf("ReportNetChanged with TestXray error: %v", err)
 	}
 	if adapter.getTestCalls() <= testCallsBefore {
-		t.Fatal("expected ReportNetChanged to call TestXray before restarting core with updated costs")
+		t.Fatal("expected ReportNetChanged from Offline to call TestXray before starting core")
 	}
 	if countCalls(baseFake.Calls(), "runXray") != runCallsBefore {
 		t.Fatalf("expected runner.Start NOT to be called when TestXray fails during ReportNetChanged")

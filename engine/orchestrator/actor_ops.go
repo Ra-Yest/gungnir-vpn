@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -51,6 +52,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.attemptedEntries = make(map[string]bool)
+	st.explicitConnect = strings.TrimSpace(req.GetEntryId()) != ""
 	st.generation++
 	gen := st.generation
 
@@ -93,7 +95,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 
 	a.refreshFingerprintIfEmpty(st)
-	sortCandidateServers(candidates, st.network.Transport)
+	sortCandidateServers(candidates)
 	lastGoodEntryID, lastGoodLat, hasLastGood := findLastGoodForFingerprint(a.ctx, a.cfg.store, req.GetEntryId(), st.network.FingerprintID)
 
 	if hasLastGood {
@@ -343,7 +345,6 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 	st.opCancel = cancel
 
 	settings := cloneSettings(st.settings)
-	transport := st.network.Transport
 	prewarm := a.cfg.prewarm
 	zapretDir := a.cfg.zapretDir
 
@@ -357,7 +358,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 				return
 			}
 
-			patchRes, err := a.preparePatchedConfigWithTransport(srv, settings, mode, targetTag, transport, zapretDir, prewarm)
+			patchRes, err := a.preparePatchedConfig(srv, settings, mode, targetTag, zapretDir, prewarm)
 			if err != nil {
 				lastErr = err
 				lastReason = enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID
@@ -428,6 +429,12 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 					return
 				}
 				if cur.consecutiveStartFailures >= threshold {
+					if lastReason == enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID &&
+						!cur.explicitConnect &&
+						a.tryAutoFailoverOnConfigInvalid(cur, lastErr) {
+						doneCh <- true
+						return
+					}
 					a.stopActiveCoreAndZapret(cur)
 					_, _ = a.transition(cur, EventCoreStartFailed, GuardContext{ConsecutiveFailures: cur.consecutiveStartFailures}, lastReason, lastErr.Error())
 					a.resolvePendingConnect(cur, lastErr)
@@ -517,6 +524,68 @@ func (a *Actor) onCoreStarted(
 
 	a.resolvePendingConnect(st, nil)
 	a.beginPhase2(st, gen, isApply, false)
+}
+
+func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bool {
+	if st == nil || st.state != StateStarting || st.explicitConnect {
+		return false
+	}
+	now := a.cfg.now()
+	prevEntryID := st.activeEntryID
+	if st.attemptedEntries == nil {
+		st.attemptedEntries = make(map[string]bool)
+	}
+	if prevEntryID != "" {
+		st.attemptedEntries[prevEntryID] = true
+		if st.quarantine != nil {
+			_, until, _ := st.quarantine.Quarantine(entryQuarantineKey(prevEntryID), now)
+			_ = updateServerQuarantine(a.ctx, a.cfg.store, prevEntryID, until.Unix())
+		}
+	}
+
+	candidates, err := a.loadCandidateServers(st.activeSubID, "")
+	if err != nil {
+		return false
+	}
+	var live []store.StoredServer
+	for _, srv := range candidates {
+		if st.attemptedEntries[srv.EntryID] {
+			continue
+		}
+		if st.quarantine != nil && st.quarantine.IsQuarantined(entryQuarantineKey(srv.EntryID), now) {
+			continue
+		}
+		live = append(live, srv)
+	}
+	if len(live) == 0 || len(st.attemptedEntries) >= maxFailoverEntriesPerAttempt {
+		return false
+	}
+
+	sortCandidateServers(live)
+	chosen := live[0]
+	st.consecutiveStartFailures = 0
+	st.generation++
+	gen := st.generation
+	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	st.lastCoreCrashDetail = ""
+	st.overrideActive = false
+	st.pinnedNodeTag = ""
+	st.pinnedBalancerTag = ""
+	st.activeBalancerTag = ""
+	if len(chosen.BalancerTags) > 0 {
+		st.activeBalancerTag = chosen.BalancerTags[0]
+	}
+
+	targetTag := pickServerTargetTag(chosen, "")
+	st.attemptedEntries[chosen.EntryID] = true
+	st.activeEntryID = chosen.EntryID
+	st.activeTag = targetTag
+	st.activeLatencyMs = chosen.LatencyMs
+
+	log.Printf("orchestrator: server %s failed with CONFIG_INVALID (%v); quarantined and failing over to %s", prevEntryID, lastErr, chosen.EntryID)
+	a.appendDiagnosticTimelineLocked(st, enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID, fmt.Sprintf("quarantined %s (%v); failing over to %s", prevEntryID, lastErr, chosen.EntryID))
+	a.launchStartWorker(st, gen, chosen, st.mode, targetTag, false)
+	return true
 }
 
 func (a *Actor) resolvePendingConnect(st *actorState, err error) {
@@ -778,7 +847,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 		}
 		if a.cfg.subStore != nil && st.activeEntryID != "" {
 			if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
-				if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
+				if patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
 					if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr == nil {
 						if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
 							ConfigJSON:               string(patchRes.ConfigJSON),

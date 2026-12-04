@@ -32,14 +32,12 @@ type subRealExpectedFixture struct {
 		TransportCounts           map[string]int `json:"transport_counts"`
 		SecurityCounts            map[string]int `json:"security_counts"`
 		FinalmaskTCPFragmentCount int            `json:"finalmask_tcp_fragment_count"`
-		NetworkHintCounts         map[string]int `json:"network_hint_counts"`
 		RepresentativeEntries     []struct {
-			LineNumber               int      `json:"line_number"`
-			Classification           string   `json:"classification"`
-			RemarksTrimmed           string   `json:"remarks_trimmed"`
-			CountryCode              string   `json:"country_code"`
-			NetworkTags              []string `json:"network_tags"`
-			MustHaveDistinctFromLine int      `json:"must_have_distinct_entry_id_from_line"`
+			LineNumber               int    `json:"line_number"`
+			Classification           string `json:"classification"`
+			RemarksTrimmed           string `json:"remarks_trimmed"`
+			CountryCode              string `json:"country_code"`
+			MustHaveDistinctFromLine int    `json:"must_have_distinct_entry_id_from_line"`
 			Node                     struct {
 				Protocol              string   `json:"protocol"`
 				Address               string   `json:"address"`
@@ -152,7 +150,6 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 	transportCounts := map[string]int{}
 	securityCounts := map[string]int{}
 	finalmaskCount := 0
-	netHintCounts := map[string]int{}
 
 	for _, e := range parsed.Entries {
 		classCounts[string(e.Class)]++
@@ -165,25 +162,6 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 		securityCounts[n.Security]++
 		if n.HasFinalmaskFragment {
 			finalmaskCount++
-		}
-		hasWiFi, hasLTE := false, false
-		for _, tag := range e.NetworkTags {
-			if tag == "wifi" {
-				hasWiFi = true
-			}
-			if tag == "lte" {
-				hasLTE = true
-			}
-		}
-		switch {
-		case hasWiFi && hasLTE:
-			netHintCounts["wifi_and_lte"]++
-		case hasWiFi:
-			netHintCounts["wifi_only"]++
-		case hasLTE:
-			netHintCounts["lte_only"]++
-		default:
-			netHintCounts["unspecified"]++
 		}
 	}
 
@@ -210,11 +188,6 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 	if finalmaskCount != exp.FinalmaskTCPFragmentCount {
 		t.Errorf("finalmaskCount = %d, want %d", finalmaskCount, exp.FinalmaskTCPFragmentCount)
 	}
-	for k, want := range exp.NetworkHintCounts {
-		if netHintCounts[k] != want {
-			t.Errorf("network hint %q = %d, want %d", k, netHintCounts[k], want)
-		}
-	}
 
 	for _, rep := range exp.RepresentativeEntries {
 		entry := parsed.Entries[rep.LineNumber-1]
@@ -226,9 +199,6 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 		}
 		if entry.CountryCode != rep.CountryCode {
 			t.Errorf("line %d country_code = %q, want %q", rep.LineNumber, entry.CountryCode, rep.CountryCode)
-		}
-		if len(entry.NetworkTags) != len(rep.NetworkTags) {
-			t.Errorf("line %d network_tags = %v, want %v", rep.LineNumber, entry.NetworkTags, rep.NetworkTags)
 		}
 		n := entry.Nodes[0]
 		if n.Protocol != rep.Node.Protocol || n.Address != rep.Node.Address || n.Port != rep.Node.Port ||

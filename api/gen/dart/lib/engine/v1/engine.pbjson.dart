@@ -1416,7 +1416,6 @@ const ServerSummary$json = {
       '6': '.gungnir.engine.v1.ServerClass',
       '10': 'serverClass'
     },
-    {'1': 'network_tags', '3': 7, '4': 3, '5': 9, '10': 'networkTags'},
     {'1': 'is_favorite', '3': 8, '4': 1, '5': 8, '10': 'isFavorite'},
     {'1': 'is_last_used', '3': 9, '4': 1, '5': 8, '10': 'isLastUsed'},
     {'1': 'latency_ms', '3': 10, '4': 1, '5': 5, '10': 'latencyMs'},
@@ -1445,6 +1444,10 @@ const ServerSummary$json = {
       '10': 'activeOutboundTag'
     },
   ],
+  '9': [
+    {'1': 7, '2': 8},
+  ],
+  '10': ['network_tags'],
 };
 
 /// Descriptor for `ServerSummary`. Decode as a `google.protobuf.DescriptorProto`.
@@ -1453,14 +1456,13 @@ final $typed_data.Uint8List serverSummaryDescriptor = $convert.base64Decode(
     'lvbl9pZBgCIAEoCVIOc3Vic2NyaXB0aW9uSWQSGAoHcmVtYXJrcxgDIAEoCVIHcmVtYXJrcxIg'
     'CgtkZXNjcmlwdGlvbhgEIAEoCVILZGVzY3JpcHRpb24SIQoMY291bnRyeV9jb2RlGAUgASgJUg'
     'tjb3VudHJ5Q29kZRJBCgxzZXJ2ZXJfY2xhc3MYBiABKA4yHi5ndW5nbmlyLmVuZ2luZS52MS5T'
-    'ZXJ2ZXJDbGFzc1ILc2VydmVyQ2xhc3MSIQoMbmV0d29ya190YWdzGAcgAygJUgtuZXR3b3JrVG'
-    'FncxIfCgtpc19mYXZvcml0ZRgIIAEoCFIKaXNGYXZvcml0ZRIgCgxpc19sYXN0X3VzZWQYCSAB'
-    'KAhSCmlzTGFzdFVzZWQSHQoKbGF0ZW5jeV9tcxgKIAEoBVIJbGF0ZW5jeU1zEi0KE3BpbmdfY2'
-    'FjaGVkX2F0X3VuaXgYCyABKANSEHBpbmdDYWNoZWRBdFVuaXgSFwoHZXhpdF9pcBgMIAEoCVIG'
-    'ZXhpdElwEigKEGdlb19jb3VudHJ5X2NvZGUYDSABKAlSDmdlb0NvdW50cnlDb2RlEjIKFXF1YX'
-    'JhbnRpbmVfdW50aWxfdW5peBgOIAEoA1ITcXVhcmFudGluZVVudGlsVW5peBIdCgpub2RlX2Nv'
-    'dW50GA8gASgNUglub2RlQ291bnQSLgoTYWN0aXZlX291dGJvdW5kX3RhZxgQIAEoCVIRYWN0aX'
-    'ZlT3V0Ym91bmRUYWc=');
+    'ZXJ2ZXJDbGFzc1ILc2VydmVyQ2xhc3MSHwoLaXNfZmF2b3JpdGUYCCABKAhSCmlzRmF2b3JpdG'
+    'USIAoMaXNfbGFzdF91c2VkGAkgASgIUgppc0xhc3RVc2VkEh0KCmxhdGVuY3lfbXMYCiABKAVS'
+    'CWxhdGVuY3lNcxItChNwaW5nX2NhY2hlZF9hdF91bml4GAsgASgDUhBwaW5nQ2FjaGVkQXRVbm'
+    'l4EhcKB2V4aXRfaXAYDCABKAlSBmV4aXRJcBIoChBnZW9fY291bnRyeV9jb2RlGA0gASgJUg5n'
+    'ZW9Db3VudHJ5Q29kZRIyChVxdWFyYW50aW5lX3VudGlsX3VuaXgYDiABKANSE3F1YXJhbnRpbm'
+    'VVbnRpbFVuaXgSHQoKbm9kZV9jb3VudBgPIAEoDVIJbm9kZUNvdW50Ei4KE2FjdGl2ZV9vdXRi'
+    'b3VuZF90YWcYECABKAlSEWFjdGl2ZU91dGJvdW5kVGFnSgQIBxAIUgxuZXR3b3JrX3RhZ3M=');
 
 @$core.Deprecated('Use domainRuleDescriptor instead')
 const DomainRule$json = {

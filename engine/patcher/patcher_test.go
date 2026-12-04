@@ -453,9 +453,10 @@ func TestValidationNegativeCases(t *testing.T) {
 	p := New(libxray.NewFakeAdapter())
 
 	tests := []struct {
-		name string
-		cfg  map[string]any
-		opts PatchOptions
+		name         string
+		cfg          map[string]any
+		opts         PatchOptions
+		validateOnly bool
 	}{
 		{
 			name: "blackhole_first_outbound",
@@ -481,34 +482,60 @@ func TestValidationNegativeCases(t *testing.T) {
 			},
 		},
 		{
-			name: "dangling_outbound_tag_in_rule",
+			name:         "dangling_outbound_tag_in_rule",
+			validateOnly: true,
 			cfg: map[string]any{
+				"api": map[string]any{"tag": "api"},
+				"inbounds": []any{
+					map[string]any{
+						"tag": "tun", "protocol": "tun",
+						"settings": map[string]any{"name": DefaultTunName, "gateway": []any{DefaultTunGateway}, "dns": []any{DefaultTunDNS}},
+					},
+				},
 				"outbounds": []any{
 					map[string]any{"tag": "proxy", "protocol": "vless"},
 				},
 				"routing": map[string]any{
 					"rules": []any{
+						map[string]any{"type": "field", "inboundTag": []any{"api"}, "outboundTag": "api"},
 						map[string]any{"type": "field", "domain": []any{"domain:example.com"}, "outboundTag": "nonexistent"},
 					},
 				},
 			},
 		},
 		{
-			name: "dangling_balancer_tag_in_rule",
+			name:         "dangling_balancer_tag_in_rule",
+			validateOnly: true,
 			cfg: map[string]any{
+				"api": map[string]any{"tag": "api"},
+				"inbounds": []any{
+					map[string]any{
+						"tag": "tun", "protocol": "tun",
+						"settings": map[string]any{"name": DefaultTunName, "gateway": []any{DefaultTunGateway}, "dns": []any{DefaultTunDNS}},
+					},
+				},
 				"outbounds": []any{
 					map[string]any{"tag": "proxy", "protocol": "vless"},
 				},
 				"routing": map[string]any{
 					"rules": []any{
+						map[string]any{"type": "field", "inboundTag": []any{"api"}, "outboundTag": "api"},
 						map[string]any{"type": "field", "network": "tcp", "balancerTag": "missing-bal"},
 					},
 				},
 			},
 		},
 		{
-			name: "dangling_fallback_tag_in_balancer",
+			name:         "dangling_fallback_tag_in_balancer",
+			validateOnly: true,
 			cfg: map[string]any{
+				"api": map[string]any{"tag": "api"},
+				"inbounds": []any{
+					map[string]any{
+						"tag": "tun", "protocol": "tun",
+						"settings": map[string]any{"name": DefaultTunName, "gateway": []any{DefaultTunGateway}, "dns": []any{DefaultTunDNS}},
+					},
+				},
 				"outbounds": []any{
 					map[string]any{"tag": "proxy", "protocol": "vless"},
 				},
@@ -516,6 +543,30 @@ func TestValidationNegativeCases(t *testing.T) {
 					"balancers": []any{
 						map[string]any{"tag": "pool", "selector": []any{"proxy"}, "fallbackTag": "ghost"},
 					},
+					"rules": []any{
+						map[string]any{"type": "field", "inboundTag": []any{"api"}, "outboundTag": "api"},
+					},
+				},
+			},
+		},
+		{
+			name: "dead_balancer_with_dangling_fallback",
+			cfg: map[string]any{
+				"outbounds": []any{
+					map[string]any{"tag": "proxy", "protocol": "vless"},
+				},
+				"routing": map[string]any{
+					"balancers": []any{
+						map[string]any{"tag": "pool", "selector": []any{"missing-node"}, "fallbackTag": "ghost"},
+					},
+				},
+			},
+		},
+		{
+			name: "no_proxy_outbounds",
+			cfg: map[string]any{
+				"outbounds": []any{
+					map[string]any{"tag": "direct", "protocol": "freedom"},
 				},
 			},
 		},
@@ -567,8 +618,13 @@ func TestValidationNegativeCases(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, _ := json.Marshal(tc.cfg)
-			_, err := p.Patch(raw, tc.opts)
+			var err error
+			if tc.validateOnly {
+				err = ValidateFullConfig(tc.cfg)
+			} else {
+				raw, _ := json.Marshal(tc.cfg)
+				_, err = p.Patch(raw, tc.opts)
+			}
 			if err == nil {
 				t.Fatalf("expected CONFIG_INVALID error, got nil")
 			}

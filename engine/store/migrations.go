@@ -131,6 +131,12 @@ CREATE TABLE IF NOT EXISTS timeline (
 );
 `,
 	},
+	{
+		version: 2,
+		sql: `
+ALTER TABLE servers DROP COLUMN network_tags_json;
+`,
+	},
 }
 
 // Migrate applies all pending versioned SQLite migrations idempotently.

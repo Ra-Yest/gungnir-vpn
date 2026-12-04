@@ -8,7 +8,7 @@ import '../home/home.dart';
 import 'servers_grouping.dart';
 
 /// Server entry card displaying country flag, remarks, `meta.serverDescription`,
-/// `LatencyChip`, cached geo exit IP (respecting Streamer Mode), network tags,
+/// `LatencyChip`, cached geo exit IP (respecting Streamer Mode),
 /// and favorite toggle button (`TDD §6.5.2`).
 class ServerListCard extends StatelessWidget {
   const ServerListCard({
@@ -162,7 +162,6 @@ class ServerListCard extends StatelessWidget {
                   ],
                 ),
                 if (geoLine.isNotEmpty ||
-                    server.networkTags.isNotEmpty ||
                     (isPool && server.nodeCount > 0) ||
                     isStub) ...<Widget>[
                   const SizedBox(height: AppTokens.space8),
@@ -181,12 +180,6 @@ class ServerListCard extends StatelessWidget {
                           label: l10n.serversNodeCount(server.nodeCount),
                           fgColor: palette.accentText,
                         ),
-                      for (final String tag in server.networkTags)
-                        if (tag.trim().isNotEmpty)
-                          _MetaTagChip(
-                            label: formatNetworkTagLabel(tag),
-                            fgColor: palette.info,
-                          ),
                       if (geoLine.isNotEmpty)
                         Text(
                           '$geoLine · ${l10n.geoAttributionNote}',

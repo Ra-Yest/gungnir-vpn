@@ -35,41 +35,6 @@ func isRegionalIndicator(r rune) bool {
 	return r >= 0x1F1E6 && r <= 0x1F1FF
 }
 
-// ExtractNetworkTags extracts normalized network hints ("wifi", "lte") from
-// trimmed remarks and outbound tags in deterministic order.
-func ExtractNetworkTags(remarks string, outboundTags []string) []string {
-	var hasWiFi, hasLTE bool
-	tokens := strings.FieldsFunc(strings.TrimSpace(remarks), func(r rune) bool {
-		return !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-')
-	})
-	for _, tok := range tokens {
-		switch strings.ToLower(tok) {
-		case "wi-fi", "wifi":
-			hasWiFi = true
-		case "lte":
-			hasLTE = true
-		}
-	}
-	for _, tag := range outboundTags {
-		lower := strings.ToLower(strings.TrimSpace(tag))
-		if strings.HasPrefix(lower, "wifi-") || strings.HasPrefix(lower, "wi-fi-") {
-			hasWiFi = true
-		}
-		if strings.HasPrefix(lower, "lte-") {
-			hasLTE = true
-		}
-	}
-
-	var tags []string
-	if hasWiFi {
-		tags = append(tags, "wifi")
-	}
-	if hasLTE {
-		tags = append(tags, "lte")
-	}
-	return tags
-}
-
 // ClassifyEntry classifies a subscription config entry as stub, pool, or single.
 func ClassifyEntry(remarks string, nodes []NodeInfo, hasBalancers bool, rawOutbounds []map[string]any) ServerClass {
 	lower := strings.ToLower(strings.TrimSpace(remarks))

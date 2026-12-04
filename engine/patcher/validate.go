@@ -87,13 +87,23 @@ func ValidateFullConfig(cfg map[string]any) error {
 		}
 	}
 
-	// First outbound must not be blackhole or provider stub.
+	// First outbound must not be blackhole or provider stub, and at least one proxy outbound must exist.
 	first := outbounds[0]
 	if strings.EqualFold(strVal(first, "protocol"), "blackhole") {
 		return newConfigInvalid("first outbound cannot be blackhole")
 	}
 	if isStubOutbound(first) {
 		return newConfigInvalid("first outbound is a provider stub")
+	}
+	hasProxy := false
+	for _, ob := range outbounds {
+		if isProxyOutbound(ob) {
+			hasProxy = true
+			break
+		}
+	}
+	if !hasProxy {
+		return newConfigInvalid("outbounds must include at least one proxy outbound")
 	}
 
 	// Validate dialerProxy / proxySettings.tag references and downloadSettings guard (Rule 11).
@@ -289,17 +299,20 @@ func validateRouting(cfg map[string]any, outboundTags map[string]struct{}) error
 				}
 			}
 			if selectors := extractStringOrSlice(b["selector"]); len(selectors) > 0 {
+				matchedAny := false
 				for _, sel := range selectors {
-					matched := false
 					for obTag := range outboundTags {
 						if strings.HasPrefix(obTag, sel) {
-							matched = true
+							matchedAny = true
 							break
 						}
 					}
-					if !matched {
-						return newConfigInvalid("routing.balancers[%d] selector %q matches no outbound", i, sel)
+					if matchedAny {
+						break
 					}
+				}
+				if !matchedAny {
+					return newConfigInvalid("routing.balancers[%d] selectors %q match no outbound", i, selectors)
 				}
 			}
 		}

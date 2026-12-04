@@ -194,38 +194,10 @@ func (a *Actor) ReportNetChanged(ctx context.Context, ev netwatch.NetChangedEven
 		var startErr error
 		if st.activePatch != nil {
 			apiPort = st.activePatch.Ports.APIPort
-			if updatedPatch, uErr := clonePatchResultWithTransportCosts(st.activePatch, st.network.Transport); uErr == nil && updatedPatch != st.activePatch {
-				if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
-					if a.cfg.watchdog != nil && st.watchdogActive {
-						st.watchdogActive = false
-						a.cfg.watchdog.OnTunnelStopped()
-					}
-					_ = a.cfg.runner.Stop(context.Background())
-					st.coreExited = nil
-					st.activePatch = nil
-					if tErr := a.cfg.adapter.TestXray(a.ctx, string(updatedPatch.TrimmedTestJSON)); tErr != nil {
-						startErr = tErr
-					} else if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
-						ConfigJSON:               string(updatedPatch.ConfigJSON),
-						TrimmedTestJSON:          string(updatedPatch.TrimmedTestJSON),
-						RequireSystemDNSFallback: updatedPatch.RequireSystemDNSFallback,
-						ProbePort:                updatedPatch.Ports.ProbePort,
-					}); rErr != nil {
-						startErr = rErr
-					} else {
-						st.activePatch = updatedPatch
-						apiPort = updatedPatch.Ports.APIPort
-						st.coreExited = a.cfg.runner.Exited()
-						restarted = true
-					}
-				} else {
-					st.activePatch = updatedPatch
-				}
-			}
 		}
-		if startErr == nil && a.cfg.runner != nil && !a.cfg.runner.IsRunning() && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.subStore != nil && st.activeEntryID != "" {
+		if a.cfg.runner != nil && !a.cfg.runner.IsRunning() && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.subStore != nil && st.activeEntryID != "" {
 			if srv, sErr := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); sErr == nil {
-				if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr != nil {
+				if patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm); pErr != nil {
 					startErr = pErr
 				} else if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr != nil {
 					startErr = tErr
@@ -456,7 +428,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 			a.cfg.routing != nil &&
 			normalized.GetDefaultMode() != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
 			resetTimer(&st.rollbackTimer, &st.rollbackC, a.cfg.timers.ApplyingRollbackTimeout)
-			a.launchApplyRulesWorker(st, gen, *srv, prevPatch, normalized, normalized.GetDefaultMode(), st.activeTag, st.network.Transport)
+			a.launchApplyRulesWorker(st, gen, *srv, prevPatch, normalized, normalized.GetDefaultMode(), st.activeTag)
 			return settingsRes{saved: cloneSettings(st.settings), hotApplied: true}
 		}
 

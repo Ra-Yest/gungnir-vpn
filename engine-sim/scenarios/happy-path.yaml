@@ -35,7 +35,6 @@ servers:
     description: "Low-latency Wire/Reality"
     country_code: DE
     server_class: SERVER_CLASS_POOL
-    network_tags: ["wifi", "ethernet"]
     is_favorite: true
     is_last_used: true
     latency_ms: 42
@@ -49,7 +48,6 @@ servers:
     description: "Nordic fallback"
     country_code: FI
     server_class: SERVER_CLASS_SINGLE
-    network_tags: ["wifi"]
     latency_ms: 58
     exit_ip: 198.51.100.20
     geo_country_code: FI
@@ -61,7 +59,6 @@ servers:
     description: "High throughput"
     country_code: NL
     server_class: SERVER_CLASS_POOL
-    network_tags: ["ethernet"]
     latency_ms: 64
     exit_ip: 198.51.100.30
     geo_country_code: NL

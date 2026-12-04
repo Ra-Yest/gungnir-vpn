@@ -193,6 +193,7 @@ type actorState struct {
 	consecutiveStartFailures int
 	lastCoreCrashReason      enginev1.ReasonCode
 	lastCoreCrashDetail      string
+	explicitConnect          bool
 	generation               uint64
 	timing                   SessionTiming
 	ring                     *timelineRing
@@ -548,7 +549,11 @@ func (a *Actor) transition(
 	st.state = res.To
 	st.reason = reason
 	st.detail = detail
-	log.Printf("orchestrator: %s %s -> %s reason=%s", res.TransitionID, prev, res.To, reason)
+	if detail != "" && (reason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED || res.To == StateFault || res.To == StateAttention) {
+		log.Printf("orchestrator: %s %s -> %s reason=%s detail=%q", res.TransitionID, prev, res.To, reason, detail)
+	} else {
+		log.Printf("orchestrator: %s %s -> %s reason=%s", res.TransitionID, prev, res.To, reason)
+	}
 
 	summary := res.Action
 	if detail != "" {
@@ -585,6 +590,37 @@ func (a *Actor) transition(
 		},
 	})
 	return res, nil
+}
+
+func (a *Actor) recordDiagnosticTimeline(ctx context.Context, reason enginev1.ReasonCode, summary string) {
+	if summary == "" {
+		return
+	}
+	_ = a.do(ctx, func(st *actorState) {
+		a.appendDiagnosticTimelineLocked(st, reason, summary)
+	})
+}
+
+func (a *Actor) appendDiagnosticTimelineLocked(st *actorState, reason enginev1.ReasonCode, summary string) {
+	if st == nil || summary == "" {
+		return
+	}
+	tl := &enginev1.TimelineEntry{
+		TimestampUnixMs: a.cfg.now().UnixMilli(),
+		FromState:       st.state.ToProto(),
+		ToState:         st.state.ToProto(),
+		ReasonCode:      reason,
+		Summary:         summary,
+	}
+	if id, dbErr := appendTimelineDB(a.ctx, a.cfg.store, tl); dbErr == nil && id > 0 {
+		tl.Id = id
+	}
+	storedTL := st.ring.push(tl)
+	a.emitEvent(&enginev1.EngineEvent{
+		Payload: &enginev1.EngineEvent_TimelineEvent{
+			TimelineEvent: &enginev1.TimelineEvent{Entry: storedTL},
+		},
+	})
 }
 
 func (a *Actor) buildStatus(st *actorState) *enginev1.EngineStatus {
