@@ -48,6 +48,7 @@ type DaemonConfig struct {
 	ZapretHTTPClient            *http.Client
 	ZapretReleaseResolver       zapret.ReleaseResolver
 	ZapretStrategyProber        zapret.StrategyProber
+	ZapretTargetsProber         zapret.TargetsProber
 	ZapretArgsBuilder           zapret.ArgsBuilder
 	ZapretAllowInsecureTestURLs bool
 	ForceConsole                bool
@@ -149,6 +150,10 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: init vault: %w", err)
 	}
 
+	targetsProber := cfg.ZapretTargetsProber
+	if targetsProber == nil {
+		targetsProber = zapret.NewPhysicalTargetsProber(zapret.TargetsProberConfig{})
+	}
 	bus := rpc.NewEventBus(0, time.Now)
 	zapretMgr, err := zapret.NewManager(zapret.Config{
 		DataDir:               cfg.DataDir,
@@ -157,6 +162,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		Job:                   job,
 		Bus:                   bus,
 		DirectProber:          directProber,
+		TargetsProber:         targetsProber,
 		HTTPClient:            cfg.ZapretHTTPClient,
 		ReleaseResolver:       cfg.ZapretReleaseResolver,
 		StrategyProber:        cfg.ZapretStrategyProber,

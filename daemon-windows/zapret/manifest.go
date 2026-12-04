@@ -50,12 +50,16 @@ var (
 
 // StrategySpec describes one manifest-defined Flowseal strategy and its safe daemon-side CLI template.
 type StrategySpec struct {
-	ID            string   `json:"id"`
-	DisplayName   string   `json:"display_name"`
-	Description   string   `json:"description"`
-	Recommended   bool     `json:"recommended"`
-	DesyncArgs    []string `json:"desync_args,omitempty"`
-	LuaDesyncArgs []string `json:"lua_desync_args,omitempty"`
+	ID                       string   `json:"id"`
+	DisplayName              string   `json:"display_name"`
+	Description              string   `json:"description"`
+	Recommended              bool     `json:"recommended"`
+	DesyncArgs               []string `json:"desync_args,omitempty"`
+	LuaDesyncArgs            []string `json:"lua_desync_args,omitempty"`
+	YoutubeLuaDesyncArgs     []string `json:"youtube_lua_desync_args,omitempty"`
+	GooglevideoLuaDesyncArgs []string `json:"googlevideo_lua_desync_args,omitempty"`
+	DiscordMediaLuaDesyncArgs []string `json:"discord_media_lua_desync_args,omitempty"`
+	QuicLuaDesyncArgs        []string `json:"quic_lua_desync_args,omitempty"`
 }
 
 // CanonicalStrategies returns the built-in Flowseal v1.10.4+ / v2.0.0+ manifest catalog
@@ -70,6 +74,14 @@ func CanonicalStrategies() []StrategySpec {
 			LuaDesyncArgs: []string{
 				"--payload=tls_client_hello,http_req",
 				"--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
 			},
 		},
 		{
@@ -87,6 +99,22 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
 				"--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=6",
+				"--lua-desync=fakedsplit:pos=1,sld+1,midsld+1:tcp_ts=-600000:seqovl=620:nofake4:ip_id=zero:repeats=5",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=5",
+				"--lua-desync=fakedsplit:pos=1,sld+1,midsld+1:tcp_ts=-600000:nofake4:ip_id=zero:repeats=5",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=4",
+				"--lua-desync=fake:blob=quic_google3:repeats=1",
+				"--lua-desync=send:repeats=1:dir=out",
+			},
 		},
 		{
 			ID:          "general-alt2",
@@ -95,6 +123,14 @@ func CanonicalStrategies() []StrategySpec {
 			DesyncArgs:  []string{"--dpi-desync=multisplit", "--dpi-desync-split-seqovl=652", "--dpi-desync-split-pos=2"},
 			LuaDesyncArgs: []string{
 				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
 				"--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google",
 			},
 		},
@@ -111,6 +147,16 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000",
 				"--lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:ip_id=zero",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000",
+			},
 		},
 		{
 			ID:          "general-alt4",
@@ -126,6 +172,23 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sferum:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:repeats=6",
 				"--lua-desync=multisplit",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:ip_id=zero:repeats=11",
+				"--lua-desync=fake:blob=tls_google3:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:ip_id=zero:repeats=6",
+				"--lua-desync=multisplit:pos=1,sld,sld+3,endhost-1:seqovl=600:seqovl_pattern=tls_google3:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_seq=1000:tcp_ack=-66000:tcp_ts_up:repeats=6",
+				"--lua-desync=multisplit",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=2",
+				"--lua-desync=fake:blob=quic_google3:repeats=1",
+				"--lua-desync=udplen:increment=32:min=1200:max=1300",
+			},
 		},
 		{
 			ID:          "general-alt5",
@@ -139,6 +202,12 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=stun2:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=3",
 				"--lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
 			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=5",
+				"--lua-desync=fake:blob=quic_google3:repeats=1",
+				"--lua-desync=udplen:increment=32:min=1200:max=1300",
+			},
 		},
 		{
 			ID:          "general-alt6",
@@ -149,6 +218,14 @@ func CanonicalStrategies() []StrategySpec {
 				"--payload=tls_client_hello,http_req",
 				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			},
 		},
 		{
 			ID:          "general-alt7",
@@ -157,6 +234,14 @@ func CanonicalStrategies() []StrategySpec {
 			DesyncArgs:  []string{"--dpi-desync=fake", "--dpi-desync-repeats=8", "--dpi-desync-fooling=badseq"},
 			LuaDesyncArgs: []string{
 				"--payload=tls_client_hello,http_req",
+				"--lua-desync=multisplit:pos=2,sld+2,midsld+2,endhost-3:seqovl=600:seqovl_pattern=tls_google3",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=multisplit:pos=2,sld+2,midsld+2,endhost-3:seqovl=600:seqovl_pattern=tls_google3:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
 				"--lua-desync=multisplit:pos=2,sld+2,midsld+2,endhost-3:seqovl=600:seqovl_pattern=tls_google3",
 			},
 		},
@@ -171,6 +256,14 @@ func CanonicalStrategies() []StrategySpec {
 				"--payload=http_req",
 				"--lua-desync=fake:blob=tls_sferum:tcp_seq=2:tcp_ack=-66000:tcp_ts_up:repeats=6",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:tcp_ack=-66000:tcp_ts_up:ip_id=zero:repeats=6",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:tcp_ack=-66000:tcp_ts_up:repeats=6",
+			},
 		},
 		{
 			ID:          "general-alt9",
@@ -180,6 +273,25 @@ func CanonicalStrategies() []StrategySpec {
 			LuaDesyncArgs: []string{
 				"--payload=tls_client_hello,http_req",
 				"--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4",
+			},
+			GooglevideoLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_ts=-600000:ip_id=zero:repeats=11",
+				"--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=4",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=4:ip_id=zero",
+				"--lua-desync=fake:blob=quic_google3:repeats=1:ip_id=zero",
+				"--lua-desync=send:repeats=1:dir=out:ip_id=zero",
 			},
 		},
 		{
@@ -193,6 +305,14 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_4pda:tcp_ts=-600000:repeats=6",
 				"--payload=http_req",
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:ip_id=zero:repeats=6",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6",
 			},
 		},
 		{
@@ -209,6 +329,23 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
 				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=7",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=6",
+				"--lua-desync=multisplit:pos=sld,sld+3,endhost-1:seqovl=600:seqovl_pattern=tls_google3:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=4",
+				"--lua-desync=fake:blob=quic_google3:repeats=1",
+				"--lua-desync=udplen:increment=32:min=1200:max=1300",
+			},
 		},
 		{
 			ID:          "general-alt12",
@@ -223,6 +360,19 @@ func CanonicalStrategies() []StrategySpec {
 				"--payload=http_req",
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=8",
 				"--lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=8",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google:repeats=11",
 			},
 		},
 		{
@@ -239,6 +389,26 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sochi_park:tcp_ts=-600000:repeats=5",
 				"--lua-desync=hostfakesplit:host=mail.ru:tcp_ts=-600000:repeats=5",
 			},
+			GooglevideoLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_ts=-600000:ip_id=zero:repeats=11",
+				"--lua-desync=fake:blob=tls_sochi_park:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:repeats=4",
+				"--lua-desync=multisplit:pos=1,sld+2,midsld+2,endhost-3:seqovl=717:seqovl_pattern=tls_google2:ip_id=zero",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=hostfakesplit:host=www.google.com:midhost=midsld-1:tcp_ts=-600000:ip_id=zero:repeats=4",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=7",
+				"--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google:repeats=5",
+				"--lua-desync=quic_upgrade",
+			},
 		},
 		{
 			ID:          "general-fake-tls-auto",
@@ -254,6 +424,24 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_sferum:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
 				"--lua-desync=multidisorder:pos=1,midsld",
 			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=11",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=11",
+				"--lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
+				"--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11",
+				"--lua-desync=multidisorder:pos=1,midsld",
+			},
+			QuicLuaDesyncArgs: []string{
+				"--payload=quic_initial",
+				"--lua-desync=fake:blob=quic_google2:repeats=2",
+				"--lua-desync=fake:blob=quic_google3:repeats=1",
+				"--lua-desync=udplen:increment=32:pattern=zero4:min=1200:max=1300",
+			},
 		},
 		{
 			ID:          "general-mgts",
@@ -264,6 +452,11 @@ func CanonicalStrategies() []StrategySpec {
 				"--payload=tls_client_hello,http_req",
 				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:repeats=8",
 				"--lua-desync=multisplit:pos=1",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=8",
+				"--lua-desync=multisplit:pos=1:ip_id=zero",
 			},
 		},
 		{
@@ -276,6 +469,14 @@ func CanonicalStrategies() []StrategySpec {
 				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6",
 				"--payload=http_req",
 				"--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6",
+			},
+			YoutubeLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero",
+			},
+			DiscordMediaLuaDesyncArgs: []string{
+				"--payload=tls_client_hello",
+				"--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6",
 			},
 		},
 	}
@@ -318,6 +519,10 @@ func NewStrategyCatalog(specs []StrategySpec) *StrategyCatalog {
 		cp.ID = id
 		cp.DesyncArgs = append([]string(nil), s.DesyncArgs...)
 		cp.LuaDesyncArgs = append([]string(nil), s.LuaDesyncArgs...)
+		cp.YoutubeLuaDesyncArgs = append([]string(nil), s.YoutubeLuaDesyncArgs...)
+		cp.GooglevideoLuaDesyncArgs = append([]string(nil), s.GooglevideoLuaDesyncArgs...)
+		cp.DiscordMediaLuaDesyncArgs = append([]string(nil), s.DiscordMediaLuaDesyncArgs...)
+		cp.QuicLuaDesyncArgs = append([]string(nil), s.QuicLuaDesyncArgs...)
 		byID[id] = cp
 		ordered = append(ordered, cp)
 	}
@@ -355,12 +560,28 @@ func LoadManifestFromDir(zapretDir string) *StrategyCatalog {
 		// or safe --dpi-desync-* / --lua-desync-* flag prefixes without shell metacharacters.
 		s.DesyncArgs = filterSafeDesyncArgs(s.DesyncArgs)
 		s.LuaDesyncArgs = filterSafeLuaDesyncArgs(s.LuaDesyncArgs)
+		s.YoutubeLuaDesyncArgs = filterSafeLuaDesyncArgs(s.YoutubeLuaDesyncArgs)
+		s.GooglevideoLuaDesyncArgs = filterSafeLuaDesyncArgs(s.GooglevideoLuaDesyncArgs)
+		s.DiscordMediaLuaDesyncArgs = filterSafeLuaDesyncArgs(s.DiscordMediaLuaDesyncArgs)
+		s.QuicLuaDesyncArgs = filterSafeLuaDesyncArgs(s.QuicLuaDesyncArgs)
 		if base, ok := canonical.Lookup(id); ok {
 			if len(s.DesyncArgs) == 0 {
 				s.DesyncArgs = base.DesyncArgs
 			}
 			if len(s.LuaDesyncArgs) == 0 {
 				s.LuaDesyncArgs = base.LuaDesyncArgs
+			}
+			if len(s.YoutubeLuaDesyncArgs) == 0 {
+				s.YoutubeLuaDesyncArgs = base.YoutubeLuaDesyncArgs
+			}
+			if len(s.GooglevideoLuaDesyncArgs) == 0 {
+				s.GooglevideoLuaDesyncArgs = base.GooglevideoLuaDesyncArgs
+			}
+			if len(s.DiscordMediaLuaDesyncArgs) == 0 {
+				s.DiscordMediaLuaDesyncArgs = base.DiscordMediaLuaDesyncArgs
+			}
+			if len(s.QuicLuaDesyncArgs) == 0 {
+				s.QuicLuaDesyncArgs = base.QuicLuaDesyncArgs
 			}
 			if s.DisplayName == "" {
 				s.DisplayName = base.DisplayName
@@ -596,29 +817,112 @@ func BuildWinws2Args(
 			"--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda",
 		}
 	}
+	youtubeArgs := spec.YoutubeLuaDesyncArgs
+	if len(youtubeArgs) == 0 {
+		youtubeArgs = luaArgs
+	}
+	discordMediaArgs := spec.DiscordMediaLuaDesyncArgs
+	if len(discordMediaArgs) == 0 {
+		discordMediaArgs = luaArgs
+	}
+	quicArgs := spec.QuicLuaDesyncArgs
+	if len(quicArgs) == 0 {
+		quicArgs = []string{
+			"--payload=quic_initial",
+			"--lua-desync=fake:blob=quic_google:repeats=6",
+		}
+	}
+
+	wsCompensateLua := filepath.Join(luaDir, "wssize-compensate.lua")
+	wsRetryLua := filepath.Join(luaDir, "wssize-retry.lua")
+	hasYoutubeWS := pathExists(wsCompensateLua) && pathExists(wsRetryLua)
+
+	quicUpgradeLua := filepath.Join(luaDir, "quic-upgrade.lua")
+	hasQuicUpgrade := pathExists(quicUpgradeLua)
+	needQuicUpgrade := false
+	for _, a := range quicArgs {
+		if strings.Contains(a, "quic_upgrade") {
+			needQuicUpgrade = true
+			break
+		}
+	}
+	if needQuicUpgrade && !hasQuicUpgrade {
+		var filteredQuic []string
+		for _, a := range quicArgs {
+			if !strings.Contains(a, "quic_upgrade") {
+				filteredQuic = append(filteredQuic, a)
+			}
+		}
+		if len(filteredQuic) > 0 {
+			quicArgs = filteredQuic
+		}
+	}
 
 	args := []string{
 		"--wf-tcp-out=" + wfTCP,
 		"--wf-udp-out=" + wfUDP,
+	}
+	if hasYoutubeWS {
+		args = append(args,
+			"--wf-tcp-empty=1",
+			"--ipcache-hostname=1",
+		)
+	}
+	args = append(args,
 		"--blob=zero4:0x00000000",
-		"--lua-init=@" + filepath.Join(luaDir, "blobs.lua"),
-		"--lua-init=@" + filepath.Join(luaDir, "zapret-lib.lua"),
-		"--lua-init=@" + filepath.Join(luaDir, "zapret-antidpi.lua"),
+		"--lua-init=@"+filepath.Join(luaDir, "blobs.lua"),
+		"--lua-init=@"+filepath.Join(luaDir, "zapret-lib.lua"),
+		"--lua-init=@"+filepath.Join(luaDir, "zapret-antidpi.lua"),
+	)
+	if hasYoutubeWS {
+		args = append(args,
+			"--lua-init=@"+wsCompensateLua,
+			"--lua-init=@"+wsRetryLua,
+		)
+	}
+	if needQuicUpgrade && hasQuicUpgrade {
+		args = append(args, "--lua-init=@"+quicUpgradeLua)
+	}
+	args = append(args,
 		"--template=i",
-		"--ipset-exclude=" + lp.ipsetExclude,
-		"--ipset-exclude=" + lp.ipsetExcludeUser,
+		"--ipset-exclude="+lp.ipsetExclude,
+		"--ipset-exclude="+lp.ipsetExcludeUser,
 		"--new",
 		"--template=h",
-		"--hostlist-exclude=" + lp.listExclude,
-		"--hostlist-exclude=" + lp.listExcludeUser,
+		"--hostlist-exclude="+lp.listExclude,
+		"--hostlist-exclude="+lp.listExcludeUser,
 		"--import=i",
+	)
+	if hasYoutubeWS {
+		args = append(args,
+			"--new",
+			"--name=GooglevideoWS",
+			"--filter-tcp=443",
+			"--hostlist-domains=googlevideo.com",
+			"--import=h",
+			"--payload=all",
+			"--in-range=-s1",
+			"--lua-desync=wssize_first_retry",
+			"--lua-desync=wssize_compensate",
+			"--in-range=x",
+			"--lua-desync=wssize:wsize=1:scale=1",
+			"--payload=tls_client_hello",
+			"--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
+		)
+	}
+	args = append(args,
 		"--new",
 		"--filter-udp=443",
-		"--hostlist=" + lp.listGeneral,
-		"--hostlist=" + lp.listGeneralUser,
-		"--import=h",
-		"--payload=quic_initial",
-		"--lua-desync=fake:blob=quic_google:repeats=6",
+		"--hostlist="+lp.listGeneral,
+		"--hostlist="+lp.listGeneralUser,
+	)
+	if pathExists(lp.listGoogle) {
+		args = append(args, "--hostlist="+lp.listGoogle)
+	}
+	args = append(args, "--import=h")
+	args = append(args, quicArgs...)
+
+	args = append(args,
 		"--new",
 		"--filter-udp=19294-19344,50000-50100",
 		"--filter-l7=discord,stun",
@@ -627,16 +931,27 @@ func BuildWinws2Args(
 		"--new",
 		"--filter-tcp=2053,2083,2087,2096,8443",
 		"--hostlist-domains=discord.media",
+	)
+	args = append(args, discordMediaArgs...)
+
+	if len(spec.GooglevideoLuaDesyncArgs) > 0 {
+		args = append(args,
+			"--new",
+			"--filter-tcp=443",
+			"--hostlist-domains=googlevideo.com",
+			"--import=h",
+		)
+		args = append(args, spec.GooglevideoLuaDesyncArgs...)
 	}
-	args = append(args, luaArgs...)
 
 	if pathExists(lp.listGoogle) {
 		args = append(args,
 			"--new",
 			"--filter-tcp=443",
 			"--hostlist="+lp.listGoogle,
+			"--import=h",
 		)
-		args = append(args, luaArgs...)
+		args = append(args, youtubeArgs...)
 	}
 
 	args = append(args,

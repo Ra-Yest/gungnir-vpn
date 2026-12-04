@@ -14,7 +14,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
 
-const defaultProbeStepTimeout = 6 * time.Second
+const defaultProbeStepTimeout = 10 * time.Second
 
 // StartAutoProbe launches a cancellable daemon-side strategy auto-probe across all
 // manifest strategies and streams StepProgressEvent updates over the EventBus.
@@ -125,9 +125,26 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []St
 
 	total := uint32(len(strategies))
 	var bestID string
+	bestScore := -1
 	bestLatency := int64(1<<62 - 1)
 
 	for idx, spec := range strategies {
+		if idx > 0 && m.cfg.StrategyProber == nil {
+			if settle := m.probeSettleDelay(); settle > 0 {
+				timer := time.NewTimer(settle)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					m.publishProbeCancelled(opID, uint32(idx+1), total, spec, 0)
+					if wasRunning {
+						_ = m.startWinws(context.Background())
+					}
+					return
+				case <-timer.C:
+				}
+			}
+		}
+
 		stepIndex := uint32(idx + 1)
 		if ctx.Err() != nil {
 			m.publishProbeCancelled(opID, stepIndex, total, spec, 0)
@@ -164,7 +181,12 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []St
 			if detail == "" {
 				detail = fmt.Sprintf("strategy %s passed (%d ms)", spec.ID, elapsedMs)
 			}
-			if elapsedMs < bestLatency {
+			score := res.Score
+			if score <= 0 {
+				score = 1
+			}
+			if score > bestScore || (score == bestScore && elapsedMs < bestLatency) {
+				bestScore = score
 				bestLatency = elapsedMs
 				bestID = spec.ID
 			}
@@ -252,7 +274,7 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 	}
 
 	started := m.cfg.Now()
-	if grace := m.startupGracePeriod(); grace > 0 {
+	if grace := m.probeWarmupPeriod(); grace > 0 {
 		timer := time.NewTimer(grace)
 		select {
 		case waitErr := <-waitDone:
@@ -269,6 +291,43 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 			return StrategyProbeResult{Passed: false, Detail: ctx.Err().Error()}, ctx.Err()
 		case <-timer.C:
 		}
+	}
+
+	if m.cfg.TargetsProber != nil {
+		res, pErr := m.cfg.TargetsProber.ProbeTargets(ctx, m.cfg.ZapretDir)
+		elapsed := res.LatencyMs
+		if elapsed <= 0 {
+			elapsed = max(int64(1), m.cfg.Now().Sub(started).Milliseconds())
+		}
+
+		// Check whether winws exited during the probe before tearing it down.
+		select {
+		case waitErr := <-waitDone:
+			if ownedJob != nil {
+				_ = ownedJob.Close()
+			}
+			msg := formatWinwsExitDetail(cmd, waitErr, outputBuf)
+			return StrategyProbeResult{Passed: false, Detail: msg, LatencyMs: elapsed}, errors.New(msg)
+		default:
+			stopAndWait()
+		}
+
+		if pErr != nil {
+			if res.Detail == "" {
+				res.Detail = pErr.Error()
+			}
+			res.LatencyMs = elapsed
+			return res, pErr
+		}
+		if res.Detail == "" {
+			if res.Passed {
+				res.Detail = fmt.Sprintf("strategy %s verified (%d ms)", spec.ID, elapsed)
+			} else {
+				res.Detail = fmt.Sprintf("strategy %s targets probe failed", spec.ID)
+			}
+		}
+		res.LatencyMs = elapsed
+		return res, nil
 	}
 
 	if m.cfg.DirectProber != nil {
@@ -306,6 +365,26 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 		Detail:    fmt.Sprintf("strategy %s started under Job Object", spec.ID),
 		LatencyMs: max(int64(1), m.cfg.Now().Sub(started).Milliseconds()),
 	}, nil
+}
+
+func (m *Manager) probeWarmupPeriod() time.Duration {
+	if m.cfg.StartupGracePeriod != 0 {
+		return m.startupGracePeriod()
+	}
+	if m.cfg.TargetsProber != nil {
+		return defaultProbeWinwsWarmup
+	}
+	return m.startupGracePeriod()
+}
+
+func (m *Manager) probeSettleDelay() time.Duration {
+	if m.cfg.ProbeSettleDelay < 0 {
+		return 0
+	}
+	if m.cfg.ProbeSettleDelay > 0 {
+		return m.cfg.ProbeSettleDelay
+	}
+	return defaultProbeWinwsSettle
 }
 
 func (m *Manager) publishProbeCancelled(opID string, stepIndex, total uint32, spec StrategySpec, elapsedMs int64) {

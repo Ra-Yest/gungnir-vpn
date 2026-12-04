@@ -30,12 +30,15 @@ const (
 	backupDirSuffix          = ".prev"
 	defaultWinwsStopTimeout  = 4 * time.Second
 	defaultWinwsStartupGrace = 200 * time.Millisecond
+	defaultProbeWinwsWarmup  = 400 * time.Millisecond
+	defaultProbeWinwsSettle  = 150 * time.Millisecond
 	maxWinwsOutputBytes      = 16 * 1024
 )
 
 // StrategyProbeResult captures the outcome of probing a single Zapret strategy.
 type StrategyProbeResult struct {
 	Passed    bool
+	Score     int
 	Detail    string
 	LatencyMs int64
 }
@@ -54,6 +57,7 @@ type Config struct {
 	Job                   *runner.JobObject
 	Bus                   *rpc.EventBus
 	DirectProber          watchdog.DirectProber
+	TargetsProber         TargetsProber
 	HTTPClient            *http.Client
 	ReleaseResolver       ReleaseResolver
 	StrategyProber        StrategyProber
@@ -61,6 +65,7 @@ type Config struct {
 	AllowInsecureTestURLs bool
 	StopOnFirstPass       bool
 	StartupGracePeriod    time.Duration
+	ProbeSettleDelay      time.Duration
 	OnManifestUpdate      func(allowedIDs []string)
 	Now                   func() time.Time
 }
