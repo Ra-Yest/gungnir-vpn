@@ -3,6 +3,7 @@
 package zapret
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,9 +26,11 @@ import (
 )
 
 const (
-	stateFileName           = "zapret_state.json"
-	backupDirSuffix         = ".prev"
-	defaultWinwsStopTimeout = 4 * time.Second
+	stateFileName            = "zapret_state.json"
+	backupDirSuffix          = ".prev"
+	defaultWinwsStopTimeout  = 4 * time.Second
+	defaultWinwsStartupGrace = 200 * time.Millisecond
+	maxWinwsOutputBytes      = 16 * 1024
 )
 
 // StrategyProbeResult captures the outcome of probing a single Zapret strategy.
@@ -57,6 +60,7 @@ type Config struct {
 	ArgsBuilder           ArgsBuilder
 	AllowInsecureTestURLs bool
 	StopOnFirstPass       bool
+	StartupGracePeriod    time.Duration
 	OnManifestUpdate      func(allowedIDs []string)
 	Now                   func() time.Time
 }
@@ -653,7 +657,7 @@ func (m *Manager) startWinws(ctx context.Context) error {
 		return err
 	}
 
-	cmd, ownedJob, err := m.launchBoundProcess(ctx, exePath, args)
+	cmd, ownedJob, outputBuf, err := m.launchBoundProcess(ctx, exePath, args)
 	if err != nil {
 		m.recordLastError(err.Error())
 		return err
@@ -680,13 +684,50 @@ func (m *Manager) startWinws(ctx context.Context) error {
 	m.state.LastError = ""
 	m.mu.Unlock()
 
-	go m.watchProcess(cmd, ownedJob, waitDone)
+	go m.watchProcess(cmd, ownedJob, outputBuf, waitDone)
+
+	if grace := m.startupGracePeriod(); grace > 0 {
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case <-waitDone:
+			m.mu.Lock()
+			intentional := m.stopping
+			msg := m.state.LastError
+			m.mu.Unlock()
+			if intentional {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return context.Canceled
+			}
+			if msg == "" {
+				msg = formatWinwsExitDetail(cmd, nil, outputBuf)
+				m.recordLastError(msg)
+			}
+			return errors.New(msg)
+		case <-ctx.Done():
+			_ = m.Stop(context.Background())
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 	return nil
 }
 
-func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args []string) (*exec.Cmd, *runner.JobObject, error) {
+func (m *Manager) startupGracePeriod() time.Duration {
+	if m.cfg.StartupGracePeriod < 0 {
+		return 0
+	}
+	if m.cfg.StartupGracePeriod > 0 {
+		return m.cfg.StartupGracePeriod
+	}
+	return defaultWinwsStartupGrace
+}
+
+func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args []string) (*exec.Cmd, *runner.JobObject, *cappedOutputBuffer, error) {
 	if ctx != nil && ctx.Err() != nil {
-		return nil, nil, ctx.Err()
+		return nil, nil, nil, ctx.Err()
 	}
 	job := m.cfg.Job
 	var ownedJob *runner.JobObject
@@ -694,20 +735,23 @@ func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args [
 		var jErr error
 		ownedJob, jErr = runner.NewJobObject()
 		if jErr != nil {
-			return nil, nil, jErr
+			return nil, nil, nil, jErr
 		}
 		job = ownedJob
 	}
 
+	outputBuf := &cappedOutputBuffer{max: maxWinwsOutputBytes}
 	cmd := exec.Command(exePath, args...)
 	cmd.Dir = filepath.Dir(exePath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.Stdout = outputBuf
+	cmd.Stderr = outputBuf
 
 	if err := cmd.Start(); err != nil {
 		if ownedJob != nil {
 			_ = ownedJob.Close()
 		}
-		return nil, nil, fmt.Errorf("zapret: start %s: %w", exePath, err)
+		return nil, nil, nil, fmt.Errorf("zapret: start %s: %w", exePath, err)
 	}
 
 	if err := job.AssignCommand(cmd); err != nil {
@@ -716,12 +760,12 @@ func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args [
 		if ownedJob != nil {
 			_ = ownedJob.Close()
 		}
-		return nil, nil, fmt.Errorf("zapret: assign winws pid %d to job object: %w", cmd.Process.Pid, err)
+		return nil, nil, nil, fmt.Errorf("zapret: assign winws pid %d to job object: %w", cmd.Process.Pid, err)
 	}
-	return cmd, ownedJob, nil
+	return cmd, ownedJob, outputBuf, nil
 }
 
-func (m *Manager) watchProcess(cmd *exec.Cmd, ownedJob *runner.JobObject, waitDone chan struct{}) {
+func (m *Manager) watchProcess(cmd *exec.Cmd, ownedJob *runner.JobObject, outputBuf *cappedOutputBuffer, waitDone chan struct{}) {
 	defer close(waitDone)
 	waitErr := cmd.Wait()
 
@@ -731,8 +775,9 @@ func (m *Manager) watchProcess(cmd *exec.Cmd, ownedJob *runner.JobObject, waitDo
 		m.running = false
 		m.cmd = nil
 		m.ownedJob = nil
-		if !intentional && waitErr != nil {
-			m.state.LastError = fmt.Sprintf("winws exited unexpectedly: %v", waitErr)
+		if !intentional {
+			m.state.LastError = formatWinwsExitDetail(cmd, waitErr, outputBuf)
+			_ = m.saveStateLocked()
 		}
 	}
 	m.mu.Unlock()
@@ -740,6 +785,53 @@ func (m *Manager) watchProcess(cmd *exec.Cmd, ownedJob *runner.JobObject, waitDo
 	if ownedJob != nil {
 		_ = ownedJob.Close()
 	}
+}
+
+func formatWinwsExitDetail(cmd *exec.Cmd, waitErr error, outputBuf *cappedOutputBuffer) string {
+	exitCode := 0
+	if cmd != nil && cmd.ProcessState != nil {
+		exitCode = cmd.ProcessState.ExitCode()
+	}
+	detail := ""
+	if outputBuf != nil {
+		detail = strings.TrimSpace(outputBuf.String())
+	}
+	switch {
+	case detail != "" && waitErr != nil:
+		return fmt.Sprintf("zapret: winws exited unexpectedly (code %d): %s (%v)", exitCode, detail, waitErr)
+	case detail != "":
+		return fmt.Sprintf("zapret: winws exited unexpectedly (code %d): %s", exitCode, detail)
+	case waitErr != nil:
+		return fmt.Sprintf("zapret: winws exited unexpectedly (code %d): %v", exitCode, waitErr)
+	default:
+		return fmt.Sprintf("zapret: winws exited unexpectedly (code %d)", exitCode)
+	}
+}
+
+type cappedOutputBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+	max int
+}
+
+func (b *cappedOutputBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.buf.Len() < b.max {
+		rem := b.max - b.buf.Len()
+		if len(p) > rem {
+			_, _ = b.buf.Write(p[:rem])
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *cappedOutputBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func (m *Manager) winwsExecutablePath() string {

@@ -460,6 +460,7 @@ func isZapret2Dir(zapretDir string) bool {
 
 type zapretListPaths struct {
 	listGeneral      string
+	listGoogle       string
 	listGeneralUser  string
 	listExclude      string
 	listExcludeUser  string
@@ -471,6 +472,7 @@ type zapretListPaths struct {
 func resolveZapretListPaths(zapretDir string) zapretListPaths {
 	return zapretListPaths{
 		listGeneral:      filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralRelPath)),
+		listGoogle:       filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGoogleRelPath)),
 		listGeneralUser:  filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListGeneralUserRelPath)),
 		listExclude:      filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeRelPath)),
 		listExcludeUser:  filepath.Join(zapretDir, filepath.FromSlash(patcher.FlowsealListExcludeUserRelPath)),
@@ -513,6 +515,19 @@ func buildWinws1Args(
 		"--ipset-exclude=" + lp.ipsetExcludeUser,
 	}
 	args = append(args, spec.DesyncArgs...)
+
+	if pathExists(lp.listGoogle) {
+		args = append(args,
+			"--new",
+			"--filter-tcp=443",
+			"--hostlist="+lp.listGoogle,
+			"--hostlist-exclude="+lp.listExclude,
+			"--hostlist-exclude="+lp.listExcludeUser,
+			"--ipset-exclude="+lp.ipsetExclude,
+			"--ipset-exclude="+lp.ipsetExcludeUser,
+		)
+		args = append(args, spec.DesyncArgs...)
+	}
 
 	switch ipsetMode {
 	case enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST:
@@ -610,11 +625,27 @@ func BuildWinws2Args(
 		"--payload=discord_ip_discovery,stun",
 		"--lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6",
 		"--new",
-		"--filter-tcp=80,443",
-		"--hostlist=" + lp.listGeneral,
-		"--hostlist=" + lp.listGeneralUser,
-		"--import=h",
+		"--filter-tcp=2053,2083,2087,2096,8443",
+		"--hostlist-domains=discord.media",
 	}
+	args = append(args, luaArgs...)
+
+	if pathExists(lp.listGoogle) {
+		args = append(args,
+			"--new",
+			"--filter-tcp=443",
+			"--hostlist="+lp.listGoogle,
+		)
+		args = append(args, luaArgs...)
+	}
+
+	args = append(args,
+		"--new",
+		"--filter-tcp=80,443",
+		"--hostlist="+lp.listGeneral,
+		"--hostlist="+lp.listGeneralUser,
+		"--import=h",
+	)
 	args = append(args, luaArgs...)
 
 	switch ipsetMode {

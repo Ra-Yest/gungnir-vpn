@@ -129,15 +129,17 @@ func (p *windowsNetworkProbe) Snapshot(ctx context.Context) (NetworkSnapshot, er
 }
 
 type adapterCandidate struct {
-	ifIndex    uint32
-	luid       uint64
-	ifName     string
-	transport  enginev1.NetworkTransportType
-	metric     uint32
-	gateways   []string
-	dnsServers []string
-	hasDefault bool
-	hasUnicast bool
+	ifIndex         uint32
+	luid            uint64
+	ifName          string
+	transport       enginev1.NetworkTransportType
+	metric          uint32
+	effectiveMetric uint32
+	gateways        []string
+	dnsServers      []string
+	hasDefault      bool
+	hasDefRoute     bool
+	hasUnicast      bool
 }
 
 func probeWindowsNetwork() (NetworkSnapshot, error) {
@@ -184,13 +186,13 @@ func probeWindowsNetwork() (NetworkSnapshot, error) {
 		if aa.OperStatus == windows.IfOperStatusUp && !isIgnoredAdapter(aa) {
 			ifName := windows.UTF16PtrToString(aa.FriendlyName)
 			gateways := collectGateways(aa.FirstGatewayAddress)
-			if rGws, ok := defaultRoutes[aa.Luid]; ok && len(rGws) > 0 {
-				gateways = append(gateways, rGws...)
+			rInfo, hasDefRoute := defaultRoutes[aa.Luid]
+			if hasDefRoute && len(rInfo.gateways) > 0 {
+				gateways = append(gateways, rInfo.gateways...)
 			}
 			gateways = canonicalizeAddrList(gateways)
 			dnsServers := collectDNSServers(aa.FirstDnsServerAddress)
 			hasUnicast := hasRoutableUnicast(aa.FirstUnicastAddress)
-			_, hasDefRoute := defaultRoutes[aa.Luid]
 			hasDefault := hasDefRoute || len(gateways) > 0
 
 			if hasUnicast && hasDefault {
@@ -198,16 +200,22 @@ func probeWindowsNetwork() (NetworkSnapshot, error) {
 				if metric == 0 {
 					metric = aa.Ipv6Metric
 				}
+				effMetric := metric
+				if hasDefRoute {
+					effMetric += rInfo.minRouteMetric
+				}
 				candidates = append(candidates, adapterCandidate{
-					ifIndex:    aa.IfIndex,
-					luid:       aa.Luid,
-					ifName:     ifName,
-					transport:  classifyWindowsTransport(aa.IfType),
-					metric:     metric,
-					gateways:   gateways,
-					dnsServers: dnsServers,
-					hasDefault: hasDefault,
-					hasUnicast: hasUnicast,
+					ifIndex:         aa.IfIndex,
+					luid:            aa.Luid,
+					ifName:          ifName,
+					transport:       classifyWindowsTransport(aa.IfType),
+					metric:          metric,
+					effectiveMetric: effMetric,
+					gateways:        gateways,
+					dnsServers:      dnsServers,
+					hasDefault:      hasDefault,
+					hasDefRoute:     hasDefRoute,
+					hasUnicast:      hasUnicast,
 				})
 			}
 		}
@@ -222,6 +230,12 @@ func probeWindowsNetwork() (NetworkSnapshot, error) {
 	}
 
 	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].hasDefRoute != candidates[j].hasDefRoute {
+			return candidates[i].hasDefRoute
+		}
+		if candidates[i].effectiveMetric != candidates[j].effectiveMetric {
+			return candidates[i].effectiveMetric < candidates[j].effectiveMetric
+		}
 		if candidates[i].metric != candidates[j].metric {
 			return candidates[i].metric < candidates[j].metric
 		}
@@ -239,13 +253,21 @@ func probeWindowsNetwork() (NetworkSnapshot, error) {
 	}, nil
 }
 
+const ifTypePropVirtual uint32 = 53
+
 func isIgnoredAdapter(aa *windows.IpAdapterAddresses) bool {
-	if aa.IfType == windows.IF_TYPE_SOFTWARE_LOOPBACK || aa.IfType == windows.IF_TYPE_TUNNEL {
+	if aa.IfType == windows.IF_TYPE_SOFTWARE_LOOPBACK || aa.IfType == windows.IF_TYPE_TUNNEL || aa.IfType == ifTypePropVirtual {
 		return true
 	}
 	name := strings.ToLower(windows.UTF16PtrToString(aa.FriendlyName))
 	desc := strings.ToLower(windows.UTF16PtrToString(aa.Description))
-	for _, marker := range []string{"utun", "wintun", "wireguard", "loopback", "teredo", "isatap", "6to4"} {
+	for _, marker := range []string{
+		"utun", "wintun", "wireguard", "loopback", "teredo", "isatap", "6to4",
+		"radmin", "famatech", "tailscale", "zerotier", "hamachi",
+		"virtualbox", "vbox", "vmware", "hyper-v", "vethernet",
+		"openvpn", "tap-windows", "protonvpn", "mullvad", "nordlynx",
+		"amnezia", "sing-box", "nekobox", "tun2socks",
+	} {
 		if strings.Contains(name, marker) || strings.Contains(desc, marker) {
 			return true
 		}
@@ -317,14 +339,20 @@ func collectDNSServers(d *windows.IpAdapterDnsServerAdapter) []string {
 	return canonicalizeAddrList(out)
 }
 
-func collectDefaultRouteInterfaces() (map[uint64][]string, error) {
+type defaultRouteInfo struct {
+	gateways       []string
+	minRouteMetric uint32
+	hasMetric      bool
+}
+
+func collectDefaultRouteInterfaces() (map[uint64]defaultRouteInfo, error) {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_UNSPEC, &table); err != nil {
 		return nil, err
 	}
 	defer windows.FreeMibTable(unsafe.Pointer(table))
 
-	res := make(map[uint64][]string)
+	res := make(map[uint64]defaultRouteInfo)
 	if table == nil || table.NumEntries == 0 {
 		return res, nil
 	}
@@ -349,11 +377,15 @@ func collectDefaultRouteInterfaces() (map[uint64][]string, error) {
 				nh = addr.String()
 			}
 		}
-		if nh != "" {
-			res[r.InterfaceLuid] = append(res[r.InterfaceLuid], nh)
-		} else if _, exists := res[r.InterfaceLuid]; !exists {
-			res[r.InterfaceLuid] = nil
+		info := res[r.InterfaceLuid]
+		if !info.hasMetric || r.Metric < info.minRouteMetric {
+			info.minRouteMetric = r.Metric
+			info.hasMetric = true
 		}
+		if nh != "" {
+			info.gateways = append(info.gateways, nh)
+		}
+		res[r.InterfaceLuid] = info
 	}
 	return res, nil
 }

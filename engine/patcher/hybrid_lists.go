@@ -28,9 +28,10 @@ import (
 // synchronized.
 const (
 	// Base Flowseal lists (READ-ONLY — never modify).
-	FlowsealListGeneralRelPath = "lists/list-general.txt"
-	FlowsealListExcludeRelPath = "lists/list-exclude.txt"
-	FlowsealIPSetAllRelPath    = "lists/ipset-all.txt"
+	FlowsealListGeneralRelPath  = "lists/list-general.txt"
+	FlowsealListGoogleRelPath   = "lists/list-google.txt"
+	FlowsealListExcludeRelPath  = "lists/list-exclude.txt"
+	FlowsealIPSetAllRelPath     = "lists/ipset-all.txt"
 	FlowsealIPSetExcludeRelPath = "lists/ipset-exclude.txt"
 
 	// Dynamic user lists (WRITABLE by daemon-windows/zapret).
@@ -44,6 +45,7 @@ const (
 // so winws.exe can process it.
 var FlowsealHybridDirectSourceRelPaths = []string{
 	FlowsealListGeneralRelPath,
+	FlowsealListGoogleRelPath,
 	FlowsealListGeneralUserRelPath,
 }
 
@@ -59,6 +61,7 @@ var FlowsealWritableUserListRelPaths = []string{
 // MUST NEVER be modified ([HYB-1]).
 var FlowsealReadOnlyBaseListRelPaths = []string{
 	FlowsealListGeneralRelPath,
+	FlowsealListGoogleRelPath,
 	FlowsealListExcludeRelPath,
 	FlowsealIPSetAllRelPath,
 	FlowsealIPSetExcludeRelPath,

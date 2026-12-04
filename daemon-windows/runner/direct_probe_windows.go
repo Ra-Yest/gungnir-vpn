@@ -154,7 +154,7 @@ func ActivePhysicalInterfaceIndex(ctx context.Context) (uint32, error) {
 		return 0, ctx.Err()
 	}
 
-	defaultLUIDs := collectDefaultRouteLUIDs()
+	defaultRouteMetrics := collectDefaultRouteMetrics()
 
 	var size uint32 = 16384
 	var buf []byte
@@ -185,52 +185,89 @@ func ActivePhysicalInterfaceIndex(ctx context.Context) (uint32, error) {
 		return 0, fmt.Errorf("runner: GetAdaptersAddresses: %w", lastErr)
 	}
 
-	type candidate struct {
-		ifIndex uint32
-		metric  uint32
-	}
-	var candidates []candidate
+	var candidates []physicalInterfaceCandidate
 
 	aa := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
 	for aa != nil {
 		if aa.OperStatus == windows.IfOperStatusUp && !isVirtualOrTunnelAdapter(aa) && aa.IfIndex > 0 {
 			hasGateway := aa.FirstGatewayAddress != nil
-			_, hasDefRoute := defaultLUIDs[aa.Luid]
+			routeMetric, hasDefRoute := defaultRouteMetrics[aa.Luid]
 			if (hasGateway || hasDefRoute) && hasRoutableUnicastAddr(aa.FirstUnicastAddress) {
-				metric := aa.Ipv4Metric
-				if metric == 0 {
-					metric = aa.Ipv6Metric
+				ifaceMetric := aa.Ipv4Metric
+				if ifaceMetric == 0 {
+					ifaceMetric = aa.Ipv6Metric
 				}
-				candidates = append(candidates, candidate{
-					ifIndex: aa.IfIndex,
-					metric:  metric,
+				effMetric := ifaceMetric
+				if hasDefRoute {
+					effMetric += routeMetric
+				}
+				candidates = append(candidates, physicalInterfaceCandidate{
+					ifIndex:         aa.IfIndex,
+					hasDefaultRoute: hasDefRoute,
+					effectiveMetric: effMetric,
+					ifaceMetric:     ifaceMetric,
 				})
 			}
 		}
 		aa = aa.Next
 	}
 
-	if len(candidates) == 0 {
+	best := selectBestPhysicalInterface(candidates)
+	if best == 0 {
 		return 0, errors.New("runner: no active physical network interface found")
 	}
-
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].metric != candidates[j].metric {
-			return candidates[i].metric < candidates[j].metric
-		}
-		return candidates[i].ifIndex < candidates[j].ifIndex
-	})
-	return candidates[0].ifIndex, nil
+	return best, nil
 }
 
+type physicalInterfaceCandidate struct {
+	ifIndex         uint32
+	hasDefaultRoute bool
+	effectiveMetric uint32
+	ifaceMetric     uint32
+}
+
+func selectBestPhysicalInterface(candidates []physicalInterfaceCandidate) uint32 {
+	if len(candidates) == 0 {
+		return 0
+	}
+	sorted := append([]physicalInterfaceCandidate(nil), candidates...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].hasDefaultRoute != sorted[j].hasDefaultRoute {
+			return sorted[i].hasDefaultRoute
+		}
+		if sorted[i].effectiveMetric != sorted[j].effectiveMetric {
+			return sorted[i].effectiveMetric < sorted[j].effectiveMetric
+		}
+		if sorted[i].ifaceMetric != sorted[j].ifaceMetric {
+			return sorted[i].ifaceMetric < sorted[j].ifaceMetric
+		}
+		return sorted[i].ifIndex < sorted[j].ifIndex
+	})
+	return sorted[0].ifIndex
+}
+
+const ifTypePropVirtual uint32 = 53
+
 func isVirtualOrTunnelAdapter(aa *windows.IpAdapterAddresses) bool {
-	if aa.IfType == windows.IF_TYPE_SOFTWARE_LOOPBACK || aa.IfType == windows.IF_TYPE_TUNNEL {
+	if aa.IfType == windows.IF_TYPE_SOFTWARE_LOOPBACK || aa.IfType == windows.IF_TYPE_TUNNEL || aa.IfType == ifTypePropVirtual {
 		return true
 	}
 	name := strings.ToLower(windows.UTF16PtrToString(aa.FriendlyName))
 	desc := strings.ToLower(windows.UTF16PtrToString(aa.Description))
-	for _, marker := range []string{"utun", "wintun", "wireguard", "loopback", "teredo", "isatap", "6to4"} {
-		if strings.Contains(name, marker) || strings.Contains(desc, marker) {
+	return isVirtualAdapterNameOrDesc(name, desc)
+}
+
+func isVirtualAdapterNameOrDesc(name, desc string) bool {
+	lowerName := strings.ToLower(name)
+	lowerDesc := strings.ToLower(desc)
+	for _, marker := range []string{
+		"utun", "wintun", "wireguard", "loopback", "teredo", "isatap", "6to4",
+		"radmin", "famatech", "tailscale", "zerotier", "hamachi",
+		"virtualbox", "vbox", "vmware", "hyper-v", "vethernet",
+		"openvpn", "tap-windows", "protonvpn", "mullvad", "nordlynx",
+		"amnezia", "sing-box", "nekobox", "tun2socks",
+	} {
+		if strings.Contains(lowerName, marker) || strings.Contains(lowerDesc, marker) {
 			return true
 		}
 	}
@@ -255,21 +292,23 @@ func hasRoutableUnicastAddr(u *windows.IpAdapterUnicastAddress) bool {
 	return false
 }
 
-func collectDefaultRouteLUIDs() map[uint64]struct{} {
+func collectDefaultRouteMetrics() map[uint64]uint32 {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_UNSPEC, &table); err != nil || table == nil {
 		return nil
 	}
 	defer windows.FreeMibTable(unsafe.Pointer(table))
 
-	out := make(map[uint64]struct{})
+	out := make(map[uint64]uint32)
 	if table.NumEntries == 0 {
 		return out
 	}
 	rows := unsafe.Slice(&table.Table[0], table.NumEntries)
 	for i := range rows {
 		if rows[i].DestinationPrefix.PrefixLength == 0 && rows[i].Loopback == 0 {
-			out[rows[i].InterfaceLuid] = struct{}{}
+			if prev, exists := out[rows[i].InterfaceLuid]; !exists || rows[i].Metric < prev {
+				out[rows[i].InterfaceLuid] = rows[i].Metric
+			}
 		}
 	}
 	return out

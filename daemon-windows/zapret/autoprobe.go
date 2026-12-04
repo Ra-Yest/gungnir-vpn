@@ -210,6 +210,12 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 	ipsetMode := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 	m.mu.Unlock()
 
+	if m.cfg.StrategyProber == nil {
+		if err := ensureWritableUserListsExist(m.cfg.ZapretDir); err != nil {
+			return StrategyProbeResult{Passed: false, Detail: err.Error()}, err
+		}
+	}
+
 	argsBuilder := m.cfg.ArgsBuilder
 	if argsBuilder == nil {
 		argsBuilder = func(dir, strat string, gf enginev1.ZapretGameFilterMode, im enginev1.ZapretIpsetMode) ([]string, error) {
@@ -226,23 +232,61 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 	}
 
 	exePath := m.winwsExecutablePath()
-	cmd, ownedJob, err := m.launchBoundProcess(ctx, exePath, args)
+	cmd, ownedJob, outputBuf, err := m.launchBoundProcess(ctx, exePath, args)
 	if err != nil {
 		return StrategyProbeResult{Passed: false, Detail: err.Error()}, err
 	}
-	defer func() {
+
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- cmd.Wait()
+	}()
+
+	stopAndWait := func() {
 		if ownedJob != nil {
 			_ = ownedJob.Close()
 		} else if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
-		_ = cmd.Wait()
-	}()
+		<-waitDone
+	}
 
 	started := m.cfg.Now()
+	if grace := m.startupGracePeriod(); grace > 0 {
+		timer := time.NewTimer(grace)
+		select {
+		case waitErr := <-waitDone:
+			timer.Stop()
+			if ownedJob != nil {
+				_ = ownedJob.Close()
+			}
+			msg := formatWinwsExitDetail(cmd, waitErr, outputBuf)
+			elapsed := max(int64(1), m.cfg.Now().Sub(started).Milliseconds())
+			return StrategyProbeResult{Passed: false, Detail: msg, LatencyMs: elapsed}, errors.New(msg)
+		case <-ctx.Done():
+			timer.Stop()
+			stopAndWait()
+			return StrategyProbeResult{Passed: false, Detail: ctx.Err().Error()}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+
 	if m.cfg.DirectProber != nil {
 		ok, pErr := m.cfg.DirectProber.ProbeDirectInternet(ctx)
 		elapsed := max(int64(1), m.cfg.Now().Sub(started).Milliseconds())
+
+		// Check whether winws exited during the probe before tearing it down.
+		select {
+		case waitErr := <-waitDone:
+			if ownedJob != nil {
+				_ = ownedJob.Close()
+			}
+			msg := formatWinwsExitDetail(cmd, waitErr, outputBuf)
+			return StrategyProbeResult{Passed: false, Detail: msg, LatencyMs: elapsed}, errors.New(msg)
+		default:
+			stopAndWait()
+		}
+
 		if pErr != nil {
 			return StrategyProbeResult{Passed: false, Detail: pErr.Error(), LatencyMs: elapsed}, pErr
 		}
@@ -256,6 +300,7 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 		}, nil
 	}
 
+	stopAndWait()
 	return StrategyProbeResult{
 		Passed:    true,
 		Detail:    fmt.Sprintf("strategy %s started under Job Object", spec.ID),

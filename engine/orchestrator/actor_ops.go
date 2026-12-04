@@ -137,10 +137,12 @@ func (a *Actor) startZapretOnly(st *actorState, gen uint64, reply chan<- connect
 	st.timing.TCoreSpawn = a.cfg.now()
 	if a.cfg.zapret != nil {
 		if err := a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-			st.consecutiveStartFailures++
-			if st.consecutiveStartFailures >= a.cfg.timers.ConsecutiveStartFailuresForFault {
-				_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, err.Error())
+			threshold := a.cfg.timers.ConsecutiveStartFailuresForFault
+			if threshold <= 0 {
+				threshold = 1
 			}
+			st.consecutiveStartFailures = threshold
+			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, err.Error())
 			reply <- connectOutcome{status: a.buildStatus(st), err: err}
 			return
 		}
@@ -257,6 +259,40 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 			cur.activeTag = pickServerTargetTag(chosen, requestedTag)
 			cur.activeLatencyMs = chosenDelay
 			a.launchStartWorker(cur, gen, chosen, mode, cur.activeTag, false)
+		})
+	}()
+}
+
+func (a *Actor) launchZapretApplyWorker(st *actorState, gen uint64) {
+	cancelFn(&st.opCancel)
+	opCtx, cancel := context.WithCancel(a.ctx)
+	st.opCancel = cancel
+	go func() {
+		if a.cfg.zapret != nil {
+			if err := a.cfg.zapret.StartForMode(opCtx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+				a.post(func(cur *actorState) {
+					if cur.generation == gen {
+						cur.consecutiveStartFailures = 0
+						a.handleApplyTimeout(cur)
+					}
+				})
+				return
+			}
+		}
+		a.post(func(cur *actorState) {
+			if cur.generation != gen || cur.state != StateApplying {
+				return
+			}
+			_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
+				ActiveSubscriptionID: cur.activeSubID,
+				ActiveEntryID:        cur.activeEntryID,
+				ActiveMode:           cur.mode,
+				Settings:             cur.settings,
+			}, a.cfg.now())
+			if _, err := a.transition(cur, EventApplySubmitted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "settings applied"); err != nil {
+				return
+			}
+			a.beginPhase2(cur, gen, true, false)
 		})
 	}()
 }
@@ -653,16 +689,22 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	cancelFn(&st.opCancel)
 	cancelFn(&st.phase2Cancel)
 
+	prevModeBeforeRollback := st.mode
 	if st.prevWorkingSettings != nil {
 		st.settings = cloneSettings(st.prevWorkingSettings)
 		if st.prevWorkingMode != enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
 			st.mode = st.prevWorkingMode
 		}
-		if st.prevWorkingEntryID != "" {
-			st.activeEntryID = st.prevWorkingEntryID
-		}
-		if st.prevWorkingTag != "" {
-			st.activeTag = st.prevWorkingTag
+		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+			st.activeEntryID = ""
+			st.activeTag = ""
+		} else {
+			if st.prevWorkingEntryID != "" {
+				st.activeEntryID = st.prevWorkingEntryID
+			}
+			if st.prevWorkingTag != "" {
+				st.activeTag = st.prevWorkingTag
+			}
 		}
 		_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 			ActiveSubscriptionID: st.activeSubID,
@@ -682,21 +724,33 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	_ = a.cfg.runner.Stop(context.Background())
 
 	restarted := false
-	if a.cfg.subStore != nil && st.activeEntryID != "" {
-		if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
-			if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
-				if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr == nil {
-					if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
-						ConfigJSON:               string(patchRes.ConfigJSON),
-						TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
-						RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
-					}); rErr == nil {
-						st.activePatch = patchRes
-						st.coreExited = a.cfg.runner.Exited()
-						restarted = true
+	if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		if a.cfg.zapret != nil {
+			_ = a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil)
+		}
+	} else {
+		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_VPN && prevModeBeforeRollback != enginev1.ConnectionMode_CONNECTION_MODE_VPN && a.cfg.zapret != nil {
+			_ = a.cfg.zapret.Stop(context.Background())
+		}
+		if a.cfg.subStore != nil && st.activeEntryID != "" {
+			if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
+				if patchRes, pErr := a.preparePatchedConfigWithTransport(*srv, st.settings, st.mode, st.activeTag, st.network.Transport, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
+					if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr == nil {
+						if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
+							ConfigJSON:               string(patchRes.ConfigJSON),
+							TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+							RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+						}); rErr == nil {
+							st.activePatch = patchRes
+							st.coreExited = a.cfg.runner.Exited()
+							restarted = true
+						}
 					}
 				}
 			}
+		}
+		if restarted && st.mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID && a.cfg.zapret != nil && st.activePatch != nil {
+			_ = a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_HYBRID, st.activePatch)
 		}
 	}
 

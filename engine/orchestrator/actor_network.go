@@ -473,10 +473,46 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 
 		resetTimer(&st.rollbackTimer, &st.rollbackC, a.cfg.timers.ApplyingRollbackTimeout)
 
+		targetMode := st.mode
+		if prev.GetDefaultMode() != normalized.GetDefaultMode() || targetMode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
+			targetMode = normalized.GetDefaultMode()
+		}
+
+		if targetMode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+			st.mode = enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET
+			st.activeEntryID = ""
+			st.activeTag = ""
+			a.launchZapretApplyWorker(st, gen)
+			return settingsRes{saved: cloneSettings(st.settings), hotApplied: true}
+		}
+
+		if prevMode != enginev1.ConnectionMode_CONNECTION_MODE_VPN && targetMode == enginev1.ConnectionMode_CONNECTION_MODE_VPN && a.cfg.zapret != nil {
+			_ = a.cfg.zapret.Stop(context.Background())
+		}
+		st.mode = targetMode
+
+		if srv == nil {
+			if candidates, cErr := a.loadCandidateServers(st.activeSubID, ""); cErr == nil && len(candidates) > 0 {
+				a.refreshFingerprintIfEmpty(st)
+				chosen := candidates[0]
+				if lgID, _, ok := findLastGoodForFingerprint(a.ctx, a.cfg.store, "", st.network.FingerprintID); ok {
+					if lgSrv := findServerByID(candidates, lgID); lgSrv != nil {
+						chosen = *lgSrv
+					}
+				}
+				srv = &chosen
+				st.activeEntryID = chosen.EntryID
+				st.activeTag = pickServerTargetTag(chosen, "")
+			}
+		}
+
 		if srv != nil {
-			a.launchStartWorker(st, gen, *srv, normalized.GetDefaultMode(), st.activeTag, true)
+			a.launchStartWorker(st, gen, *srv, targetMode, st.activeTag, true)
+		} else if prevMode != targetMode {
+			a.handleApplyTimeout(st)
+			return settingsRes{saved: cloneSettings(st.settings), hotApplied: false}
 		} else {
-			// No active Xray server (e.g. Zapret mode): submit immediately and verify.
+			// No active Xray server: submit immediately and verify.
 			_, _ = a.transition(st, EventApplySubmitted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "settings applied")
 			a.beginPhase2(st, gen, true, false)
 		}

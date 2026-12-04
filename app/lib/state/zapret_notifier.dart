@@ -103,6 +103,7 @@ class ZapretNotifier extends Notifier<ZapretState> {
   final Set<String> _completedProbeOpIds = <String>{};
   int _probeEpoch = 0;
   int _statusEpoch = 0;
+  bool _disposed = false;
 
   @override
   ZapretState build() {
@@ -113,11 +114,13 @@ class ZapretNotifier extends Notifier<ZapretState> {
     _completedProbeOpIds.clear();
     _probeEpoch = 0;
     _statusEpoch = 0;
+    _disposed = false;
 
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
 
     ref.onDispose(() {
+      _disposed = true;
       _eventsSub?.cancel();
       _resyncSub?.cancel();
     });
@@ -176,6 +179,18 @@ class ZapretNotifier extends Notifier<ZapretState> {
   }
 
   void _handleEvent(pb.EngineEvent event) {
+    if (event.whichPayload() == pb.EngineEvent_Payload.stateChanged) {
+      final pb.ConnectionState nextState =
+          safeConnectionState(event.stateChanged.currentState);
+      if (nextState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
+          nextState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+          nextState == pb.ConnectionState.CONNECTION_STATE_DEGRADED ||
+          nextState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
+          nextState == pb.ConnectionState.CONNECTION_STATE_FAULT) {
+        unawaited(_refreshStatusSilently());
+      }
+      return;
+    }
     if (event.whichPayload() != pb.EngineEvent_Payload.stepProgress) {
       return;
     }
@@ -238,6 +253,20 @@ class ZapretNotifier extends Notifier<ZapretState> {
       await load();
     } catch (_) {
       // load() already records state.errorMessage and state.lastReasonCode.
+    }
+  }
+
+  Future<void> _refreshStatusSilently() async {
+    final EngineClient client = ref.read(engineClientProvider);
+    final int epoch = ++_statusEpoch;
+    try {
+      final pb.GetZapretStatusResponse resp = await client.getZapretStatus();
+      if (_disposed || epoch != _statusEpoch) {
+        return;
+      }
+      state = state.copyWith(status: resp.status.deepCopy());
+    } catch (_) {
+      // Silent background sync must not overwrite foreground action errors.
     }
   }
 
