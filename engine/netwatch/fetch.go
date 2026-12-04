@@ -67,6 +67,7 @@ type FetchRequest struct {
 	URL            string
 	ETag           string
 	LastModified   string
+	UserAgent      string
 	HWID           string
 	DeviceOS       string
 	VerOS          string
@@ -133,7 +134,11 @@ func (f *Fetcher) Fetch(ctx context.Context, req FetchRequest) (*FetchResult, er
 	if err != nil {
 		return nil, err
 	}
-	headers, err := buildRequestHeaders(req, f.cfg.UserAgent)
+	ua := strings.TrimSpace(req.UserAgent)
+	if ua == "" {
+		ua = f.cfg.UserAgent
+	}
+	headers, err := buildRequestHeaders(req, ua)
 	if err != nil {
 		return nil, err
 	}

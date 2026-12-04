@@ -186,7 +186,14 @@ func (ss *SubscriptionStore) SaveSubscription(ctx context.Context, sub StoredSub
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if isAssessmentOnlyResponse(parsed) {
+	preserveExistingServers := isAssessmentOnlyResponse(parsed)
+	if !preserveExistingServers && parsed.HTTPAssessment.IsAttention && (parsed.HasOnlyStubs || len(parsed.Entries) == 0) {
+		preserveExistingServers, err = subscriptionHasNonStubServers(ctx, tx, sub.ID)
+		if err != nil {
+			return err
+		}
+	}
+	if preserveExistingServers {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO subscriptions (
 				id, title, url_secret_ref, x_hwid, expire_button_link, profile_web_page_url, support_url,
@@ -598,6 +605,18 @@ func (ss *SubscriptionStore) loadGeoCache(ctx context.Context, entryID string) (
 		return nil, err
 	}
 	return &g, nil
+}
+
+func subscriptionHasNonStubServers(ctx context.Context, tx *sql.Tx, subID string) (bool, error) {
+	var exists int
+	err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM servers WHERE subscription_id = ? AND server_class != ?)`,
+		subID, int32(enginev1.ServerClass_SERVER_CLASS_STUB),
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("store: check existing non-stub servers for %q: %w", subID, err)
+	}
+	return exists == 1, nil
 }
 
 func isAssessmentOnlyResponse(parsed *subscription.ParsedSubscription) bool {

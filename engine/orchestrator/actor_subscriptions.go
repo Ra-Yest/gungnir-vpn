@@ -109,28 +109,12 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 		}
 	}
 
-	fetchRes, err := a.cfg.fetcher.Fetch(ctx, netwatch.FetchRequest{
-		URL:            rawURL,
-		HWID:           hwid,
-		DeviceOS:       a.cfg.deviceOS,
-		VerOS:          a.cfg.verOS,
-		DeviceModel:    a.cfg.deviceModel,
-		TunnelVerified: tunnelVerified,
-		ProbeProxy:     probeCfg,
-	})
+	_, parsed, parseErr, err := a.fetchAndParseWithStubFallback(ctx, subID, rawURL, hwid, tunnelVerified, probeCfg)
 	if err != nil {
 		return &enginev1.AddSubscriptionResponse{
 			ReasonCode: enginev1.ReasonCode_REASON_CODE_SUB_FETCH_FAIL,
 		}, nil
 	}
-
-	parsed, parseErr := a.cfg.parser.Parse(ctx, subscription.ParseInput{
-		SubscriptionID:        subID,
-		StatusCode:            fetchRes.StatusCode,
-		Headers:               fetchRes.Headers,
-		Body:                  fetchRes.Body,
-		FallbackServerNowUnix: a.cfg.now().Unix(),
-	})
 	if parsed != nil && parsed.HTTPAssessment.IsAttention {
 		title := parsed.Metadata.ProfileTitle
 		if title == "" {
@@ -145,7 +129,11 @@ func (a *Actor) fetchAndPersistSubscription(ctx context.Context, subID, rawURL, 
 		_ = a.cfg.subStore.SaveSubscription(ctx, subRec, parsed)
 		a.setActiveSubscription(ctx, subID)
 		reason := parsed.HTTPAssessment.ReasonCode
-		_ = a.ReportAttention(ctx, reason, "subscription HTTP 404 or stub requires attention")
+		if shouldPreserveActiveTunnelOnStub(status, reason, a.hasNonStubServers(subID)) {
+			log.Printf("orchestrator: subscription %s returned %v during refresh while tunnel is active and cached servers exist; keeping active tunnel", subID, reason)
+		} else {
+			_ = a.ReportAttention(ctx, reason, "subscription HTTP 404 or stub requires attention")
+		}
 		storedSub, _ := a.cfg.subStore.GetSubscription(ctx, subID)
 		subProto := a.subscriptionToProto(storedSub)
 		return &enginev1.AddSubscriptionResponse{
@@ -903,6 +891,107 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 	}
 	sortCandidateServers(out, enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_UNSPECIFIED)
 	return out, nil
+}
+
+var stubFallbackUserAgents = []string{"Happ/3.0", "v2rayN/7.0"}
+
+func (a *Actor) fetchAndParseWithStubFallback(
+	ctx context.Context,
+	subID, rawURL, hwid string,
+	tunnelVerified bool,
+	probeCfg *netwatch.ProbeProxyConfig,
+) (*netwatch.FetchResult, *subscription.ParsedSubscription, error, error) {
+	doFetchAndParse := func(userAgent string) (*netwatch.FetchResult, *subscription.ParsedSubscription, error, error) {
+		res, err := a.cfg.fetcher.Fetch(ctx, netwatch.FetchRequest{
+			URL:            rawURL,
+			UserAgent:      userAgent,
+			HWID:           hwid,
+			DeviceOS:       a.cfg.deviceOS,
+			VerOS:          a.cfg.verOS,
+			DeviceModel:    a.cfg.deviceModel,
+			TunnelVerified: tunnelVerified,
+			ProbeProxy:     probeCfg,
+		})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		parsed, parseErr := a.cfg.parser.Parse(ctx, subscription.ParseInput{
+			SubscriptionID:        subID,
+			StatusCode:            res.StatusCode,
+			Headers:               res.Headers,
+			Body:                  res.Body,
+			FallbackServerNowUnix: a.cfg.now().Unix(),
+		})
+		return res, parsed, parseErr, nil
+	}
+
+	res, parsed, parseErr, err := doFetchAndParse("")
+	if err != nil || !shouldRetryStubWithFallbackUA(parsed) {
+		return res, parsed, parseErr, err
+	}
+
+	log.Printf(
+		"orchestrator: subscription %s returned stub with default user-agent (status=%d entries=%d hwid_active=%v hwid_not_supported=%v); retrying with compatible user-agents",
+		subID, res.StatusCode, len(parsed.Entries),
+		parsed.HTTPAssessment.HwidActive, parsed.HTTPAssessment.HwidNotSupported,
+	)
+	for _, ua := range stubFallbackUserAgents {
+		altRes, altParsed, altParseErr, altErr := doFetchAndParse(ua)
+		if altErr != nil || altParsed == nil {
+			continue
+		}
+		if !shouldRetryStubWithFallbackUA(altParsed) &&
+			(!altParsed.HTTPAssessment.IsAttention || altParsed.HTTPAssessment.HwidMaxDevicesReached) {
+			log.Printf(
+				"orchestrator: subscription %s recovered with user-agent %q (status=%d entries=%d hwid_active=%v hwid_max=%v)",
+				subID, ua, altRes.StatusCode, len(altParsed.Entries),
+				altParsed.HTTPAssessment.HwidActive, altParsed.HTTPAssessment.HwidMaxDevicesReached,
+			)
+			return altRes, altParsed, altParseErr, nil
+		}
+	}
+	log.Printf("orchestrator: subscription %s still returned stub after fallback user-agents", subID)
+	return res, parsed, parseErr, nil
+}
+
+func shouldRetryStubWithFallbackUA(parsed *subscription.ParsedSubscription) bool {
+	if parsed == nil {
+		return false
+	}
+	return parsed.HTTPAssessment.ReasonCode == enginev1.ReasonCode_REASON_CODE_SUB_STUB &&
+		!parsed.HTTPAssessment.HwidMaxDevicesReached &&
+		(parsed.HasOnlyStubs || parsed.HTTPAssessment.HwidNotSupported)
+}
+
+func shouldPreserveActiveTunnelOnStub(status *enginev1.EngineStatus, reason enginev1.ReasonCode, hasCachedRealServers bool) bool {
+	if !hasCachedRealServers || reason != enginev1.ReasonCode_REASON_CODE_SUB_STUB || status == nil {
+		return false
+	}
+	switch status.GetState() {
+	case enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+		enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_UNVERIFIED,
+		enginev1.ConnectionState_CONNECTION_STATE_DEGRADED,
+		enginev1.ConnectionState_CONNECTION_STATE_VERIFYING:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Actor) hasNonStubServers(subID string) bool {
+	if a.cfg.subStore == nil {
+		return false
+	}
+	rows, err := a.cfg.subStore.ListServers(a.ctx, subID, false, "")
+	if err != nil || len(rows) == 0 {
+		return false
+	}
+	for _, r := range rows {
+		if r.Class != subscription.ClassStub {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Actor) hasOnlyStubServers(subID string) bool {
