@@ -11,11 +11,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"unsafe"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
@@ -453,5 +457,319 @@ func TestStartForModeWinws2CreatesMissingUserListsAndRunsHelper(t *testing.T) {
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("expected missing user list %s to be created before launch: %v", rel, err)
 		}
+	}
+}
+
+func TestBuildHybridTunRawFilter(t *testing.T) {
+	cases := []struct {
+		name string
+		cidr string
+		want string
+	}{
+		{
+			name: "default_tun_slash_30",
+			cidr: "172.19.0.1/30",
+			want: "(!ip or ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.3)",
+		},
+		{
+			name: "custom_slash_24",
+			cidr: "10.8.0.5/24",
+			want: "(!ip or ip.SrcAddr < 10.8.0.0 or ip.SrcAddr > 10.8.0.255)",
+		},
+		{
+			name: "ipv4_slash_32",
+			cidr: "172.19.0.1/32",
+			want: "(!ip or ip.SrcAddr != 172.19.0.1)",
+		},
+		{
+			name: "bare_ipv4",
+			cidr: "172.19.0.1",
+			want: "(!ip or ip.SrcAddr != 172.19.0.1)",
+		},
+		{
+			name: "ipv4_mapped_ipv6",
+			cidr: "::ffff:172.19.0.1",
+			want: "(!ip or ip.SrcAddr != 172.19.0.1)",
+		},
+		{
+			name: "ipv6_slash_64",
+			cidr: "fd00:10::1/64",
+			want: "(!ipv6 or ipv6.SrcAddr < fd00:10:: or ipv6.SrcAddr > fd00:10::ffff:ffff:ffff:ffff)",
+		},
+		{
+			name: "ipv6_slash_128",
+			cidr: "fd00:10::1/128",
+			want: "(!ipv6 or ipv6.SrcAddr != fd00:10::1)",
+		},
+		{
+			name: "empty",
+			cidr: "   ",
+			want: "",
+		},
+		{
+			name: "injection_rejected",
+			cidr: "172.19.0.1/30; whoami",
+			want: "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := BuildHybridTunRawFilter(tc.cidr)
+			if got != tc.want {
+				t.Fatalf("BuildHybridTunRawFilter(%q) = %q, want %q", tc.cidr, got, tc.want)
+			}
+			// WinDivert rejects parenthesized negation ("!(...)" / "not (...)") with error 87.
+			if strings.Contains(got, "!(") || strings.Contains(got, "not (") {
+				t.Fatalf("BuildHybridTunRawFilter(%q) emitted unsupported parenthesized negation: %q", tc.cidr, got)
+			}
+		})
+	}
+}
+
+func TestBuildHybridTunRawFilterCompilesWithWinDivertDLL(t *testing.T) {
+	const dllPath = `C:\ProgramData\Gungnir VPN\zapret\bin\WinDivert.dll`
+	if _, err := os.Stat(dllPath); err != nil {
+		t.Skipf("WinDivert.dll not installed at %s: %v", dllPath, err)
+	}
+	dll := syscall.NewLazyDLL(dllPath)
+	compileProc := dll.NewProc("WinDivertHelperCompileFilter")
+	if err := compileProc.Find(); err != nil {
+		t.Skipf("WinDivertHelperCompileFilter unavailable: %v", err)
+	}
+
+	cidrs := []string{
+		"172.19.0.1/30",
+		"10.8.0.5/24",
+		"172.19.0.1/32",
+		"172.19.0.1",
+		"::ffff:172.19.0.1",
+		"fd00:10::1/64",
+		"fd00:10::1/128",
+	}
+	for _, cidr := range cidrs {
+		raw := BuildHybridTunRawFilter(cidr)
+		if raw == "" {
+			t.Fatalf("BuildHybridTunRawFilter(%q) returned empty", cidr)
+		}
+		fullExpr := "(outbound and ((ip and tcp) or (ipv6 and tcp))) and " + raw
+		buf := append([]byte(fullExpr), 0)
+		var errPtr uintptr
+		var errPos uint32
+		r1, _, callErr := compileProc.Call(
+			uintptr(unsafe.Pointer(&buf[0])),
+			0,
+			0,
+			0,
+			uintptr(unsafe.Pointer(&errPtr)),
+			uintptr(unsafe.Pointer(&errPos)),
+		)
+		runtime.KeepAlive(buf)
+		if r1 == 0 {
+			t.Fatalf("WinDivertHelperCompileFilter rejected %q (pos=%d, callErr=%v)", fullExpr, errPos, callErr)
+		}
+	}
+
+	// Also verify the exact filter emitted by installed winws2.exe (--wf-save) compiles cleanly.
+	const winws2Path = `C:\ProgramData\Gungnir VPN\zapret\bin\winws2.exe`
+	const installedZapretDir = `C:\ProgramData\Gungnir VPN\zapret`
+	if _, err := os.Stat(winws2Path); err == nil {
+		args, err := BuildWinws2ArgsWithOptions(
+			NewStrategyCatalog(nil),
+			installedZapretDir,
+			DefaultStrategyID,
+			enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_RTMP_SAFE,
+			enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST,
+			WinwsArgsOptions{HybridTunCIDR: "172.19.0.1/30"},
+		)
+		if err != nil {
+			t.Fatalf("BuildWinws2ArgsWithOptions: %v", err)
+		}
+		savedFilter := filepath.Join(t.TempDir(), "wf.txt")
+		args = append(args, "--wf-save="+savedFilter)
+		cmd := exec.Command(winws2Path, args...)
+		cmd.Dir = filepath.Dir(winws2Path)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("winws2 --wf-save failed: %v\n%s", err, string(out))
+		}
+		rawBytes, err := os.ReadFile(savedFilter)
+		if err != nil {
+			t.Fatalf("read saved winws2 filter: %v", err)
+		}
+		savedExpr := strings.TrimSpace(string(rawBytes))
+		buf := append([]byte(savedExpr), 0)
+		var errPtr uintptr
+		var errPos uint32
+		r1, _, callErr := compileProc.Call(
+			uintptr(unsafe.Pointer(&buf[0])),
+			0,
+			0,
+			0,
+			uintptr(unsafe.Pointer(&errPtr)),
+			uintptr(unsafe.Pointer(&errPos)),
+		)
+		runtime.KeepAlive(buf)
+		if r1 == 0 {
+			t.Fatalf("WinDivertHelperCompileFilter rejected winws2 --wf-save output %q (pos=%d, callErr=%v)", savedExpr, errPos, callErr)
+		}
+	}
+}
+
+func TestBuildWinwsArgsWithOptionsHybridExcludesTunSubnet(t *testing.T) {
+	zapDir := t.TempDir()
+	binDir := filepath.Join(zapDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("mkdir bin: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
+		t.Fatalf("write winws2.exe: %v", err)
+	}
+
+	cat := NewStrategyCatalog(nil)
+	hybridArgs, err := BuildWinwsArgsWithOptions(
+		cat,
+		zapDir,
+		"general-alt",
+		enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_RTMP_SAFE,
+		enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF,
+		WinwsArgsOptions{HybridTunCIDR: "172.19.0.1/30"},
+	)
+	if err != nil {
+		t.Fatalf("BuildWinwsArgsWithOptions(Hybrid): %v", err)
+	}
+
+	wantFilter := "--wf-raw-filter=(!ip or ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.3)"
+	filterIdx := slices.Index(hybridArgs, wantFilter)
+	if filterIdx < 0 {
+		t.Fatalf("expected %q in hybrid winws2 args: %v", wantFilter, hybridArgs)
+	}
+	udpIdx := -1
+	for i, a := range hybridArgs {
+		if strings.HasPrefix(a, "--wf-udp-out=") {
+			udpIdx = i
+			break
+		}
+	}
+	if udpIdx < 0 || filterIdx != udpIdx+1 {
+		t.Fatalf("expected --wf-raw-filter immediately after --wf-udp-out (udpIdx=%d, filterIdx=%d)", udpIdx, filterIdx)
+	}
+
+	zapretArgs, err := BuildWinwsArgsWithOptions(
+		cat,
+		zapDir,
+		"general-alt",
+		enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_RTMP_SAFE,
+		enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF,
+		WinwsArgsOptions{},
+	)
+	if err != nil {
+		t.Fatalf("BuildWinwsArgsWithOptions(Zapret): %v", err)
+	}
+	for _, a := range zapretArgs {
+		if strings.HasPrefix(a, "--wf-raw-filter=") {
+			t.Fatalf("unexpected --wf-raw-filter in non-Hybrid args: %v", zapretArgs)
+		}
+	}
+}
+
+func TestManagerHybridTunFilterPreservedAcrossRestartsAndClearedOnModeChangeOrStop(t *testing.T) {
+	tmp := t.TempDir()
+	zapretDir := filepath.Join(tmp, "zapret")
+	binDir := filepath.Join(zapretDir, "bin")
+	listsDir := filepath.Join(zapretDir, "lists")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("mkdir bin: %v", err)
+	}
+	if err := os.MkdirAll(listsDir, 0o755); err != nil {
+		t.Fatalf("mkdir lists: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-dummy-v2"), 0o755); err != nil {
+		t.Fatalf("write dummy winws2.exe: %v", err)
+	}
+
+	helperCmd := filepath.Join(tmp, "winws2_helper.cmd")
+	if err := os.WriteFile(helperCmd, []byte("@echo off\r\nping -n 30 127.0.0.1 >nul\r\n"), 0o755); err != nil {
+		t.Fatalf("write helper cmd: %v", err)
+	}
+
+	mgr, err := NewManager(Config{
+		DataDir:        filepath.Join(tmp, "data"),
+		ZapretDir:      zapretDir,
+		ExecutablePath: helperCmd,
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer func() { _ = mgr.Close() }()
+
+	customPatch := &patcher.PatchResult{
+		Config: map[string]any{
+			"inbounds": []any{
+				map[string]any{
+					"tag":      "tun",
+					"protocol": "tun",
+					"settings": map[string]any{
+						"gateway": []any{"10.19.0.1/30"},
+					},
+				},
+			},
+		},
+		ConfigJSON: []byte(`{"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"203.0.113.55","port":443}]}}]}`),
+	}
+
+	if err := mgr.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_HYBRID, customPatch); err != nil {
+		t.Fatalf("StartForMode(HYBRID): %v", err)
+	}
+	wantCustomFilter := "--wf-raw-filter=(!ip or ip.SrcAddr < 10.19.0.0 or ip.SrcAddr > 10.19.0.3)"
+	if !slices.Contains(mgr.LastArgs(), wantCustomFilter) {
+		t.Fatalf("expected %q in Hybrid LastArgs, got %v", wantCustomFilter, mgr.LastArgs())
+	}
+
+	// Strategy change while Hybrid is active must preserve the Hybrid TUN filter.
+	if _, err := mgr.SetConfig(context.Background(), &enginev1.SetZapretConfigRequest{
+		StrategyId: "general-alt2",
+	}); err != nil {
+		t.Fatalf("SetConfig(general-alt2): %v", err)
+	}
+	if !slices.Contains(mgr.LastArgs(), wantCustomFilter) {
+		t.Fatalf("expected %q preserved after SetConfig restart, got %v", wantCustomFilter, mgr.LastArgs())
+	}
+
+	// User list update while Hybrid is active must preserve the Hybrid TUN filter.
+	if _, err := mgr.WriteUserList(context.Background(), []string{"discord.com"}); err != nil {
+		t.Fatalf("WriteUserList: %v", err)
+	}
+	if !slices.Contains(mgr.LastArgs(), wantCustomFilter) {
+		t.Fatalf("expected %q preserved after WriteUserList restart, got %v", wantCustomFilter, mgr.LastArgs())
+	}
+
+	// Switching from Hybrid to Zapret must restart without --wf-raw-filter.
+	if err := mgr.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+		t.Fatalf("StartForMode(ZAPRET): %v", err)
+	}
+	for _, a := range mgr.LastArgs() {
+		if strings.HasPrefix(a, "--wf-raw-filter=") {
+			t.Fatalf("unexpected --wf-raw-filter after switching to ZAPRET: %v", mgr.LastArgs())
+		}
+	}
+
+	// Hybrid start with nil patch must fall back to DefaultTunGateway (172.19.0.1/30).
+	if err := mgr.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_HYBRID, nil); err != nil {
+		t.Fatalf("StartForMode(HYBRID, nil): %v", err)
+	}
+	wantDefaultFilter := "--wf-raw-filter=(!ip or ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.3)"
+	if !slices.Contains(mgr.LastArgs(), wantDefaultFilter) {
+		t.Fatalf("expected default %q in Hybrid LastArgs, got %v", wantDefaultFilter, mgr.LastArgs())
+	}
+
+	// Stop clears Hybrid TUN state so subsequent standalone start omits --wf-raw-filter.
+	if err := mgr.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	mgr.mu.Lock()
+	gotHybridCIDR := mgr.hybridTunCIDR
+	mgr.mu.Unlock()
+	if gotHybridCIDR != "" {
+		t.Fatalf("expected hybridTunCIDR cleared after Stop, got %q", gotHybridCIDR)
 	}
 }

@@ -10,9 +10,11 @@
 package zapret
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -636,6 +638,86 @@ func (c *StrategyCatalog) ProtoStrategies() []*enginev1.ZapretStrategy {
 	return out
 }
 
+// WinwsArgsOptions configures optional mode-specific WinDivert filtering.
+type WinwsArgsOptions struct {
+	// HybridTunCIDR, when non-empty in Hybrid mode, excludes packets sourced
+	// from the local Xray TUN subnet via winws2 --wf-raw-filter so WinDivert
+	// does not desync traffic entering utun10 before Xray reads it.
+	HybridTunCIDR string
+}
+
+// BuildHybridTunRawFilter returns a WinDivert --wf-raw-filter expression that
+// excludes packets whose source IP falls within the TUN subnet (e.g. 172.19.0.0/30).
+// Returns empty string if tunGatewayCIDR is empty or invalid.
+func BuildHybridTunRawFilter(tunGatewayCIDR string) string {
+	s := strings.TrimSpace(tunGatewayCIDR)
+	if s == "" {
+		return ""
+	}
+	var pfx netip.Prefix
+	if parsed, err := netip.ParsePrefix(s); err == nil {
+		pfx = parsed
+	} else if addr, aErr := netip.ParseAddr(s); aErr == nil {
+		unmapped := addr.Unmap()
+		pfx = netip.PrefixFrom(unmapped, unmapped.BitLen())
+	} else {
+		return ""
+	}
+	if pfx.Addr().Is4In6() {
+		unmapped := pfx.Addr().Unmap()
+		bits := pfx.Bits() - 96
+		if bits < 0 {
+			bits = 0
+		}
+		pfx = netip.PrefixFrom(unmapped, bits)
+	}
+	pfx = pfx.Masked()
+	start := pfx.Addr()
+	if start.Is4() {
+		if pfx.Bits() == 32 {
+			return fmt.Sprintf("(!ip or ip.SrcAddr != %s)", start)
+		}
+		end := prefixLastAddr(pfx)
+		return fmt.Sprintf("(!ip or ip.SrcAddr < %s or ip.SrcAddr > %s)", start, end)
+	}
+	if start.Is6() {
+		if pfx.Bits() == 128 {
+			return fmt.Sprintf("(!ipv6 or ipv6.SrcAddr != %s)", start)
+		}
+		end := prefixLastAddr(pfx)
+		return fmt.Sprintf("(!ipv6 or ipv6.SrcAddr < %s or ipv6.SrcAddr > %s)", start, end)
+	}
+	return ""
+}
+
+func prefixLastAddr(pfx netip.Prefix) netip.Addr {
+	pfx = pfx.Masked()
+	addr := pfx.Addr()
+	if addr.Is4() {
+		b := addr.As4()
+		u := binary.BigEndian.Uint32(b[:])
+		hostBits := 32 - pfx.Bits()
+		if hostBits > 0 {
+			u |= uint32((uint64(1) << hostBits) - 1)
+		}
+		var out [4]byte
+		binary.BigEndian.PutUint32(out[:], u)
+		return netip.AddrFrom4(out)
+	}
+	b := addr.As16()
+	hostBits := 128 - pfx.Bits()
+	for i := 15; i >= 0 && hostBits > 0; i-- {
+		if hostBits >= 8 {
+			b[i] = 0xff
+			hostBits -= 8
+		} else {
+			b[i] |= byte((1 << hostBits) - 1)
+			hostBits = 0
+		}
+	}
+	return netip.AddrFrom16(b)
+}
+
 // BuildWinwsArgs constructs deterministic winws.exe or winws2.exe command-line arguments
 // strictly from a validated manifest strategy ID, GameFilter mode, and ipset mode.
 func BuildWinwsArgs(
@@ -645,8 +727,21 @@ func BuildWinwsArgs(
 	gameFilter enginev1.ZapretGameFilterMode,
 	ipsetMode enginev1.ZapretIpsetMode,
 ) ([]string, error) {
+	return BuildWinwsArgsWithOptions(catalog, zapretDir, strategyID, gameFilter, ipsetMode, WinwsArgsOptions{})
+}
+
+// BuildWinwsArgsWithOptions constructs deterministic winws.exe or winws2.exe command-line
+// arguments with optional Hybrid TUN WinDivert source-subnet exclusion.
+func BuildWinwsArgsWithOptions(
+	catalog *StrategyCatalog,
+	zapretDir string,
+	strategyID string,
+	gameFilter enginev1.ZapretGameFilterMode,
+	ipsetMode enginev1.ZapretIpsetMode,
+	opts WinwsArgsOptions,
+) ([]string, error) {
 	if isZapret2Dir(zapretDir) {
-		return BuildWinws2Args(catalog, zapretDir, strategyID, gameFilter, ipsetMode)
+		return BuildWinws2ArgsWithOptions(catalog, zapretDir, strategyID, gameFilter, ipsetMode, opts)
 	}
 	return buildWinws1Args(catalog, zapretDir, strategyID, gameFilter, ipsetMode)
 }
@@ -795,6 +890,19 @@ func BuildWinws2Args(
 	gameFilter enginev1.ZapretGameFilterMode,
 	ipsetMode enginev1.ZapretIpsetMode,
 ) ([]string, error) {
+	return BuildWinws2ArgsWithOptions(catalog, zapretDir, strategyID, gameFilter, ipsetMode, WinwsArgsOptions{})
+}
+
+// BuildWinws2ArgsWithOptions constructs deterministic Flowseal v2.0.0+ (winws2.exe)
+// command-line arguments with optional Hybrid TUN WinDivert source-subnet exclusion.
+func BuildWinws2ArgsWithOptions(
+	catalog *StrategyCatalog,
+	zapretDir string,
+	strategyID string,
+	gameFilter enginev1.ZapretGameFilterMode,
+	ipsetMode enginev1.ZapretIpsetMode,
+	opts WinwsArgsOptions,
+) ([]string, error) {
 	spec, err := resolveStrategySpec(catalog, strategyID)
 	if err != nil {
 		return nil, err
@@ -861,6 +969,9 @@ func BuildWinws2Args(
 	args := []string{
 		"--wf-tcp-out=" + wfTCP,
 		"--wf-udp-out=" + wfUDP,
+	}
+	if rawFilter := BuildHybridTunRawFilter(opts.HybridTunCIDR); rawFilter != "" {
+		args = append(args, "--wf-raw-filter="+rawFilter)
 	}
 	if hasYoutubeWS {
 		args = append(args,

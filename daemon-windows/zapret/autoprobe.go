@@ -120,7 +120,7 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []St
 
 	wasRunning := m.IsRunning()
 	if wasRunning {
-		_ = m.Stop(context.Background())
+		_ = m.stopProcess(context.Background())
 	}
 
 	total := uint32(len(strategies))
@@ -230,6 +230,7 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 	catalog := m.catalog
 	gameFilter := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	ipsetMode := enginev1.ZapretIpsetMode(m.state.IpsetMode)
+	hybridTunCIDR := m.hybridTunCIDR
 	m.mu.Unlock()
 
 	if m.cfg.StrategyProber == nil {
@@ -238,13 +239,7 @@ func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (S
 		}
 	}
 
-	argsBuilder := m.cfg.ArgsBuilder
-	if argsBuilder == nil {
-		argsBuilder = func(dir, strat string, gf enginev1.ZapretGameFilterMode, im enginev1.ZapretIpsetMode) ([]string, error) {
-			return BuildWinwsArgs(catalog, dir, strat, gf, im)
-		}
-	}
-	args, err := argsBuilder(m.cfg.ZapretDir, spec.ID, gameFilter, ipsetMode)
+	args, err := m.buildWinwsArgs(catalog, m.cfg.ZapretDir, spec.ID, gameFilter, ipsetMode, hybridTunCIDR)
 	if err != nil {
 		return StrategyProbeResult{Passed: false, Detail: err.Error()}, err
 	}

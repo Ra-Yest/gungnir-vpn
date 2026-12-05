@@ -89,11 +89,12 @@ type Manager struct {
 	cfg             Config
 	releaseResolver ReleaseResolver
 
-	opMu     sync.Mutex // serializes InstallOrUpdate and Rollback filesystem rotations
-	mu       sync.Mutex
-	catalog  *StrategyCatalog
-	state    persistedState
-	running  bool
+	opMu          sync.Mutex // serializes InstallOrUpdate and Rollback filesystem rotations
+	mu            sync.Mutex
+	catalog       *StrategyCatalog
+	state         persistedState
+	hybridTunCIDR string
+	running       bool
 	stopping bool
 	cmd      *exec.Cmd
 	ownedJob *runner.JobObject
@@ -243,7 +244,7 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 		return m.Stop(ctx)
 	case enginev1.ConnectionMode_CONNECTION_MODE_HYBRID:
 		var rawCfg []byte
-		var gwCIDR string
+		gwCIDR := patcher.DefaultTunGateway
 		if patch != nil {
 			rawCfg = patch.ConfigJSON
 			gwCIDR = ExtractTunGatewayCIDR(patch.Config)
@@ -252,14 +253,27 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 			m.recordLastError(err.Error())
 			return err
 		}
+		m.mu.Lock()
+		m.hybridTunCIDR = gwCIDR
+		m.mu.Unlock()
 		if m.IsRunning() {
-			if err := m.Stop(ctx); err != nil {
+			if err := m.stopProcess(ctx); err != nil {
 				m.recordLastError(err.Error())
 				return err
 			}
 		}
 		return m.startWinws(ctx)
 	case enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET:
+		m.mu.Lock()
+		wasHybrid := m.hybridTunCIDR != ""
+		m.hybridTunCIDR = ""
+		m.mu.Unlock()
+		if wasHybrid && m.IsRunning() {
+			if err := m.stopProcess(ctx); err != nil {
+				m.recordLastError(err.Error())
+				return err
+			}
+		}
 		return m.startWinws(ctx)
 	default:
 		return nil
@@ -268,6 +282,13 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 
 // Stop implements orchestrator.ZapretHooks and idempotently terminates winws.exe.
 func (m *Manager) Stop(ctx context.Context) error {
+	m.mu.Lock()
+	m.hybridTunCIDR = ""
+	m.mu.Unlock()
+	return m.stopProcess(ctx)
+}
+
+func (m *Manager) stopProcess(ctx context.Context) error {
 	m.mu.Lock()
 	if !m.running || m.cmd == nil {
 		m.mu.Unlock()
@@ -424,7 +445,7 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 
 	wasRunning := m.IsRunning()
 	if wasRunning {
-		if err := m.Stop(ctx); err != nil {
+		if err := m.stopProcess(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -523,7 +544,7 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 
 	wasRunning := m.IsRunning()
 	if wasRunning {
-		if err := m.Stop(ctx); err != nil {
+		if err := m.stopProcess(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -617,7 +638,7 @@ func (m *Manager) WriteUserList(ctx context.Context, lines []string) (*enginev1.
 }
 
 func (m *Manager) restartWinws(ctx context.Context) error {
-	if err := m.Stop(ctx); err != nil {
+	if err := m.stopProcess(ctx); err != nil {
 		m.recordLastError(err.Error())
 		return err
 	}
@@ -626,6 +647,22 @@ func (m *Manager) restartWinws(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+func (m *Manager) buildWinwsArgs(
+	catalog *StrategyCatalog,
+	dir string,
+	strat string,
+	gf enginev1.ZapretGameFilterMode,
+	im enginev1.ZapretIpsetMode,
+	hybridTunCIDR string,
+) ([]string, error) {
+	if m.cfg.ArgsBuilder != nil {
+		return m.cfg.ArgsBuilder(dir, strat, gf, im)
+	}
+	return BuildWinwsArgsWithOptions(catalog, dir, strat, gf, im, WinwsArgsOptions{
+		HybridTunCIDR: hybridTunCIDR,
+	})
 }
 
 func (m *Manager) startWinws(ctx context.Context) error {
@@ -643,6 +680,7 @@ func (m *Manager) startWinws(ctx context.Context) error {
 	gameFilter := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	ipsetMode := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 	catalog := m.catalog
+	hybridTunCIDR := m.hybridTunCIDR
 	m.mu.Unlock()
 
 	// Ensure writable *-user.txt files exist so winws/winws2 never fails on a missing list file.
@@ -651,13 +689,7 @@ func (m *Manager) startWinws(ctx context.Context) error {
 		return err
 	}
 
-	argsBuilder := m.cfg.ArgsBuilder
-	if argsBuilder == nil {
-		argsBuilder = func(dir, strat string, gf enginev1.ZapretGameFilterMode, im enginev1.ZapretIpsetMode) ([]string, error) {
-			return BuildWinwsArgs(catalog, dir, strat, gf, im)
-		}
-	}
-	args, err := argsBuilder(m.cfg.ZapretDir, strategyID, gameFilter, ipsetMode)
+	args, err := m.buildWinwsArgs(catalog, m.cfg.ZapretDir, strategyID, gameFilter, ipsetMode, hybridTunCIDR)
 	if err != nil {
 		return err
 	}
