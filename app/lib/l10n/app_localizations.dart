@@ -2553,6 +2553,90 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Требуется внимание'**
   String get checkStateAttention;
+
+  /// Button label to restart the Windows daemon service
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезапустить службу'**
+  String get checkRestartServiceButton;
+
+  /// Button label while Windows daemon service is restarting
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезапускаем службу…'**
+  String get checkRestartServiceRunning;
+
+  /// ConfirmSheet title before restarting the Windows daemon service
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезапустить службу?'**
+  String get checkRestartServiceConfirmTitle;
+
+  /// ConfirmSheet message before restarting the Windows daemon service
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба Gungnir VPN будет остановлена и запущена заново через диспетчер служб Windows.'**
+  String get checkRestartServiceConfirmMessage;
+
+  /// ConfirmSheet warning before restarting the Windows daemon service
+  ///
+  /// In ru, this message translates to:
+  /// **'Активное VPN-соединение кратковременно прервётся.'**
+  String get checkRestartServiceConfirmWarning;
+
+  /// InlineNotice title when service restart and IPC reconnect succeed
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба перезапущена'**
+  String get checkRestartServiceResultSuccessTitle;
+
+  /// InlineNotice hint when service restart and IPC reconnect succeed
+  ///
+  /// In ru, this message translates to:
+  /// **'Подключение к службе и актуальное состояние восстановлены.'**
+  String get checkRestartServiceResultSuccessHint;
+
+  /// InlineNotice title when service restart fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось перезапустить службу'**
+  String get checkRestartServiceResultFailedTitle;
+
+  /// Error message when GungnirVPNDaemon Windows service is not installed
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба GungnirVPNDaemon не установлена в системе (возможно, демон запущен в консольном режиме --console).'**
+  String get checkRestartServiceErrorNotInstalled;
+
+  /// Error message when caller lacks permissions to restart GungnirVPNDaemon
+  ///
+  /// In ru, this message translates to:
+  /// **'Недостаточно прав для перезапуска службы GungnirVPNDaemon.'**
+  String get checkRestartServiceErrorAccessDenied;
+
+  /// Error message when GungnirVPNDaemon stop times out
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба не остановилась в отведённое время.'**
+  String get checkRestartServiceErrorStopTimeout;
+
+  /// Error message when GungnirVPNDaemon start times out
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба не запустилась в отведённое время.'**
+  String get checkRestartServiceErrorStartTimeout;
+
+  /// Fallback error message when service restart fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка при перезапуске службы: {detail}'**
+  String checkRestartServiceErrorGeneric(String detail);
+
+  /// Tray context menu item to restart the Windows daemon service
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезапустить службу'**
+  String get trayRestartService;
 }
 
 class _AppLocalizationsDelegate

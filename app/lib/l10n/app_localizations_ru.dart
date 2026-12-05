@@ -1481,4 +1481,56 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get checkStateAttention => 'Требуется внимание';
+
+  @override
+  String get checkRestartServiceButton => 'Перезапустить службу';
+
+  @override
+  String get checkRestartServiceRunning => 'Перезапускаем службу…';
+
+  @override
+  String get checkRestartServiceConfirmTitle => 'Перезапустить службу?';
+
+  @override
+  String get checkRestartServiceConfirmMessage =>
+      'Служба Gungnir VPN будет остановлена и запущена заново через диспетчер служб Windows.';
+
+  @override
+  String get checkRestartServiceConfirmWarning =>
+      'Активное VPN-соединение кратковременно прервётся.';
+
+  @override
+  String get checkRestartServiceResultSuccessTitle => 'Служба перезапущена';
+
+  @override
+  String get checkRestartServiceResultSuccessHint =>
+      'Подключение к службе и актуальное состояние восстановлены.';
+
+  @override
+  String get checkRestartServiceResultFailedTitle =>
+      'Не удалось перезапустить службу';
+
+  @override
+  String get checkRestartServiceErrorNotInstalled =>
+      'Служба GungnirVPNDaemon не установлена в системе (возможно, демон запущен в консольном режиме --console).';
+
+  @override
+  String get checkRestartServiceErrorAccessDenied =>
+      'Недостаточно прав для перезапуска службы GungnirVPNDaemon.';
+
+  @override
+  String get checkRestartServiceErrorStopTimeout =>
+      'Служба не остановилась в отведённое время.';
+
+  @override
+  String get checkRestartServiceErrorStartTimeout =>
+      'Служба не запустилась в отведённое время.';
+
+  @override
+  String checkRestartServiceErrorGeneric(String detail) {
+    return 'Ошибка при перезапуске службы: $detail';
+  }
+
+  @override
+  String get trayRestartService => 'Перезапустить службу';
 }

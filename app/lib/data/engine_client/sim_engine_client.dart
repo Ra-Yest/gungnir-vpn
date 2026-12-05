@@ -56,6 +56,16 @@ class SimEngineClient implements EngineClient {
   bool _stepCancelled = false;
   String? _activeStepOpId;
   int _connectGen = 0;
+  int _restartCount = 0;
+
+  /// Configurable delay for [restartDaemon] in tests.
+  Duration restartDelay = Duration.zero;
+
+  /// Optional error to throw from [restartDaemon] in tests.
+  Object? restartError;
+
+  /// Number of times [restartDaemon] has been invoked.
+  int get restartCount => _restartCount;
 
   @override
   Stream<pb.EngineEvent> get events => _eventsController.stream;
@@ -1453,6 +1463,51 @@ class SimEngineClient implements EngineClient {
       sha256: '',
       publishedAtUnix: Int64(1795608000),
     );
+  }
+
+  @override
+  Future<void> restartDaemon() async {
+    if (_disposed) {
+      throw StateError('SimEngineClient has been disposed');
+    }
+    _restartCount++;
+    if (restartDelay > Duration.zero) {
+      await Future<void>.delayed(restartDelay);
+    }
+    if (restartError != null) {
+      throw restartError!;
+    }
+    if (_disposed) {
+      return;
+    }
+
+    _connectGen++;
+    final pb.ConnectionState currentState = safeConnectionState(_status.state);
+    if (currentState != pb.ConnectionState.CONNECTION_STATE_IDLE) {
+      _transition(
+        pb.ConnectionState.CONNECTION_STATE_STOPPING,
+        transitionId: 'T-SERVICE-RESTART-STOP',
+        detail: 'Перезапуск службы…',
+      );
+      _status.activeEntryId = '';
+      _transition(
+        pb.ConnectionState.CONNECTION_STATE_IDLE,
+        transitionId: 'T-SERVICE-RESTART-IDLE',
+        detail: 'Служба GungnirVPNDaemon перезапущена',
+        exitIp: '',
+        exitCountry: '',
+        outboundTag: '',
+      );
+    } else {
+      _transition(
+        pb.ConnectionState.CONNECTION_STATE_IDLE,
+        transitionId: 'T-SERVICE-RESTART-IDLE',
+        detail: 'Служба GungnirVPNDaemon перезапущена',
+      );
+    }
+    if (!_resyncController.isClosed) {
+      _resyncController.add(await getSnapshot());
+    }
   }
 
   @override

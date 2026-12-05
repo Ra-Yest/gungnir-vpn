@@ -8,6 +8,9 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import 'engine_client.dart';
 import 'ipc_framing.dart';
 import 'win32_overlapped_pipe.dart';
+import 'windows_service_restarter.dart';
+
+typedef ServiceRestartFn = Future<void> Function();
 
 /// Pure-Dart Protobuf IPC client speaking 4-byte BE length-prefixed framing
 /// over a Windows Named Pipe (`FILE_FLAG_OVERLAPPED` in background isolates).
@@ -15,15 +18,22 @@ class PipeEngineClient implements EngineClient {
   PipeEngineClient({
     this.pipeName = kDefaultPipeName,
     IpcPipeTransportFactory? transportFactory,
+    ServiceRestartFn? serviceRestarter,
     this.rpcTimeout = const Duration(seconds: 15),
+    this.reconnectRetryDelay = const Duration(milliseconds: 200),
+    this.reconnectMaxAttempts = 15,
     String Function()? requestIdGenerator,
   })  : _transportFactory =
             transportFactory ?? Win32OverlappedPipeTransport.connect,
+        _serviceRestarter = serviceRestarter,
         _requestIdGenerator = requestIdGenerator;
 
   final String pipeName;
   final IpcPipeTransportFactory _transportFactory;
+  final ServiceRestartFn? _serviceRestarter;
   final Duration rpcTimeout;
+  final Duration reconnectRetryDelay;
+  final int reconnectMaxAttempts;
   final String Function()? _requestIdGenerator;
 
   final StreamController<pb.EngineEvent> _eventsController =
@@ -48,6 +58,7 @@ class PipeEngineClient implements EngineClient {
   bool _resyncPending = false;
   Future<void>? _resyncInFlight;
   Future<pb.HelloResponse>? _connectInFlight;
+  Future<void>? _restartInFlight;
   int _gapResyncCount = 0;
 
   @override
@@ -353,6 +364,7 @@ class PipeEngineClient implements EngineClient {
   }
 
   void _handleTransportDone() {
+    _transport = null;
     _failPendingRequests(
       const EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
@@ -850,6 +862,80 @@ class PipeEngineClient implements EngineClient {
       ),
       (pb.EngineResponse r) => r.checkUpdate,
     );
+  }
+
+  @override
+  Future<void> restartDaemon() {
+    if (_disposed) {
+      throw StateError('PipeEngineClient has been disposed');
+    }
+    final Future<void>? inFlight = _restartInFlight;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final Future<void> task = _performRestartDaemon();
+    _restartInFlight = task;
+    return task.whenComplete(() {
+      if (identical(_restartInFlight, task)) {
+        _restartInFlight = null;
+      }
+    });
+  }
+
+  Future<void> _performRestartDaemon() async {
+    await _closeTransport();
+    _lastSeq = 0;
+    _hasSeenSeq = false;
+    _awaitingSnapshotSeqReset = true;
+    _eventReceivedOnTransport = false;
+
+    final ServiceRestartFn restarter =
+        _serviceRestarter ?? () => WindowsServiceRestarter.restartService();
+    await restarter();
+
+    if (_disposed) {
+      throw StateError('PipeEngineClient has been disposed');
+    }
+
+    final int resyncCountBefore = _gapResyncCount;
+    final int maxAttempts = math.max(1, reconnectMaxAttempts);
+    Object? lastError;
+    bool connected = false;
+    for (int attempt = 0; attempt < maxAttempts; attempt++) {
+      if (_disposed) {
+        throw StateError('PipeEngineClient has been disposed');
+      }
+      try {
+        await connectPipe(subscribeToEvents: true);
+        connected = true;
+        break;
+      } catch (err) {
+        lastError = err;
+        await _closeTransport();
+        if (attempt + 1 < maxAttempts && reconnectRetryDelay > Duration.zero) {
+          await Future<void>.delayed(reconnectRetryDelay);
+        }
+      }
+    }
+    if (!connected) {
+      if (lastError is Exception) {
+        throw lastError;
+      }
+      throw EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'Failed to reconnect to daemon pipe after restart: $lastError',
+      );
+    }
+
+    if (_gapResyncCount == resyncCountBefore && !_disposed) {
+      final pb.GetSnapshotResponse snap = await getSnapshot(
+        includeServers: true,
+        includeTimeline: true,
+      );
+      if (!_resyncController.isClosed) {
+        _resyncController.add(snap);
+      }
+    }
   }
 
   @override

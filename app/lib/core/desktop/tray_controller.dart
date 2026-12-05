@@ -304,6 +304,7 @@ class TrayController with TrayListener {
     required Future<void> Function() onDisconnect,
     required Future<void> Function(String entryId) onSelectServer,
     required Future<void> Function(pb.ConnectionMode mode) onSelectMode,
+    Future<void> Function()? onRestartService,
     required Future<void> Function() onExitUi,
   })  : _adapter = adapter ?? TrayManagerPlatformAdapter(),
         _l10n = l10n,
@@ -314,6 +315,7 @@ class TrayController with TrayListener {
         _onDisconnect = onDisconnect,
         _onSelectServer = onSelectServer,
         _onSelectMode = onSelectMode,
+        _onRestartService = onRestartService,
         _onExitUi = onExitUi;
 
   static const String keyToggleConnection = 'toggle_connection';
@@ -325,6 +327,7 @@ class TrayController with TrayListener {
   static const String keyModeZapret = 'mode:zapret';
   static const String keyModeHybrid = 'mode:hybrid';
   static const String keyOpenWindow = 'open_window';
+  static const String keyRestartService = 'restart_service';
   static const String keyExitUi = 'exit_ui';
 
   final TrayPlatformAdapter _adapter;
@@ -336,6 +339,7 @@ class TrayController with TrayListener {
   final Future<void> Function() _onDisconnect;
   final Future<void> Function(String entryId) _onSelectServer;
   final Future<void> Function(pb.ConnectionMode mode) _onSelectMode;
+  final Future<void> Function()? _onRestartService;
   final Future<void> Function() _onExitUi;
 
   bool _initialized = false;
@@ -493,6 +497,12 @@ class TrayController with TrayListener {
           label: _l10n.trayShowWindow,
           onClick: (_) => unawaited(_onShowWindow()),
         ),
+        if (_onRestartService != null)
+          MenuItem(
+            key: keyRestartService,
+            label: _l10n.trayRestartService,
+            onClick: (_) => unawaited(_onRestartService()),
+          ),
         MenuItem(
           key: keyExitUi,
           label: _l10n.trayExitUiKeepService,

@@ -60,6 +60,7 @@ class DesktopShellCoordinator {
       onDisconnect: _disconnectFromTrayOrHotkey,
       onSelectServer: _selectServerFromTray,
       onSelectMode: _selectModeFromTray,
+      onRestartService: _restartServiceFromTray,
       onExitUi: _window.exitUiOnly,
     );
     _hotkey = GlobalHotkeyController(
@@ -465,6 +466,17 @@ class DesktopShellCoordinator {
       await container.read(connectionProvider.notifier).setMode(mode);
     } catch (_) {
       // ConnectionNotifier/SettingsNotifier captures error state.
+    }
+  }
+
+  Future<void> _restartServiceFromTray() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(diagnosticsProvider.notifier).restartService();
+    } catch (_) {
+      // DiagnosticsNotifier captures error state.
     }
   }
 

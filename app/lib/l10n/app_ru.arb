@@ -1988,5 +1988,66 @@
   "checkStateAttention": "Требуется внимание",
   "@checkStateAttention": {
     "description": "Localized FSM Attention state label in Timeline"
+  },
+  "checkRestartServiceButton": "Перезапустить службу",
+  "@checkRestartServiceButton": {
+    "description": "Button label to restart the Windows daemon service"
+  },
+  "checkRestartServiceRunning": "Перезапускаем службу…",
+  "@checkRestartServiceRunning": {
+    "description": "Button label while Windows daemon service is restarting"
+  },
+  "checkRestartServiceConfirmTitle": "Перезапустить службу?",
+  "@checkRestartServiceConfirmTitle": {
+    "description": "ConfirmSheet title before restarting the Windows daemon service"
+  },
+  "checkRestartServiceConfirmMessage": "Служба Gungnir VPN будет остановлена и запущена заново через диспетчер служб Windows.",
+  "@checkRestartServiceConfirmMessage": {
+    "description": "ConfirmSheet message before restarting the Windows daemon service"
+  },
+  "checkRestartServiceConfirmWarning": "Активное VPN-соединение кратковременно прервётся.",
+  "@checkRestartServiceConfirmWarning": {
+    "description": "ConfirmSheet warning before restarting the Windows daemon service"
+  },
+  "checkRestartServiceResultSuccessTitle": "Служба перезапущена",
+  "@checkRestartServiceResultSuccessTitle": {
+    "description": "InlineNotice title when service restart and IPC reconnect succeed"
+  },
+  "checkRestartServiceResultSuccessHint": "Подключение к службе и актуальное состояние восстановлены.",
+  "@checkRestartServiceResultSuccessHint": {
+    "description": "InlineNotice hint when service restart and IPC reconnect succeed"
+  },
+  "checkRestartServiceResultFailedTitle": "Не удалось перезапустить службу",
+  "@checkRestartServiceResultFailedTitle": {
+    "description": "InlineNotice title when service restart fails"
+  },
+  "checkRestartServiceErrorNotInstalled": "Служба GungnirVPNDaemon не установлена в системе (возможно, демон запущен в консольном режиме --console).",
+  "@checkRestartServiceErrorNotInstalled": {
+    "description": "Error message when GungnirVPNDaemon Windows service is not installed"
+  },
+  "checkRestartServiceErrorAccessDenied": "Недостаточно прав для перезапуска службы GungnirVPNDaemon.",
+  "@checkRestartServiceErrorAccessDenied": {
+    "description": "Error message when caller lacks permissions to restart GungnirVPNDaemon"
+  },
+  "checkRestartServiceErrorStopTimeout": "Служба не остановилась в отведённое время.",
+  "@checkRestartServiceErrorStopTimeout": {
+    "description": "Error message when GungnirVPNDaemon stop times out"
+  },
+  "checkRestartServiceErrorStartTimeout": "Служба не запустилась в отведённое время.",
+  "@checkRestartServiceErrorStartTimeout": {
+    "description": "Error message when GungnirVPNDaemon start times out"
+  },
+  "checkRestartServiceErrorGeneric": "Ошибка при перезапуске службы: {detail}",
+  "@checkRestartServiceErrorGeneric": {
+    "description": "Fallback error message when service restart fails",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "trayRestartService": "Перезапустить службу",
+  "@trayRestartService": {
+    "description": "Tray context menu item to restart the Windows daemon service"
   }
 }

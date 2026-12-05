@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../data/engine_client/engine_client.dart';
+import '../data/engine_client/windows_service_restarter.dart';
 import 'providers.dart';
 
 /// Immutable 6-step Diagnostics, Network Reset, and Export state.
@@ -18,6 +19,10 @@ class DiagnosticsState {
     this.totalSteps = 6,
     this.lastNetworkReset,
     this.lastExport,
+    this.isRestartingService = false,
+    this.lastServiceRestartSucceeded,
+    this.lastServiceRestartFailureKind,
+    this.lastServiceRestartError,
     this.errorMessage,
   });
 
@@ -27,6 +32,10 @@ class DiagnosticsState {
   final int totalSteps;
   final pb.ResetNetworkResponse? lastNetworkReset;
   final pb.ExportDiagnosticsResponse? lastExport;
+  final bool isRestartingService;
+  final bool? lastServiceRestartSucceeded;
+  final ServiceRestartFailureKind? lastServiceRestartFailureKind;
+  final String? lastServiceRestartError;
   final String? errorMessage;
 
   DiagnosticsState copyWith({
@@ -37,6 +46,11 @@ class DiagnosticsState {
     int? totalSteps,
     pb.ResetNetworkResponse? lastNetworkReset,
     pb.ExportDiagnosticsResponse? lastExport,
+    bool? isRestartingService,
+    bool? lastServiceRestartSucceeded,
+    ServiceRestartFailureKind? lastServiceRestartFailureKind,
+    String? lastServiceRestartError,
+    bool clearServiceRestartStatus = false,
     String? errorMessage,
     bool clearErrorMessage = false,
   }) {
@@ -49,6 +63,17 @@ class DiagnosticsState {
       totalSteps: totalSteps ?? this.totalSteps,
       lastNetworkReset: lastNetworkReset ?? this.lastNetworkReset,
       lastExport: lastExport ?? this.lastExport,
+      isRestartingService: isRestartingService ?? this.isRestartingService,
+      lastServiceRestartSucceeded: clearServiceRestartStatus
+          ? null
+          : (lastServiceRestartSucceeded ?? this.lastServiceRestartSucceeded),
+      lastServiceRestartFailureKind: clearServiceRestartStatus
+          ? null
+          : (lastServiceRestartFailureKind ??
+              this.lastServiceRestartFailureKind),
+      lastServiceRestartError: clearServiceRestartStatus
+          ? null
+          : (lastServiceRestartError ?? this.lastServiceRestartError),
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
@@ -64,6 +89,11 @@ class DiagnosticsState {
             other.totalSteps == totalSteps &&
             other.lastNetworkReset == lastNetworkReset &&
             other.lastExport == lastExport &&
+            other.isRestartingService == isRestartingService &&
+            other.lastServiceRestartSucceeded == lastServiceRestartSucceeded &&
+            other.lastServiceRestartFailureKind ==
+                lastServiceRestartFailureKind &&
+            other.lastServiceRestartError == lastServiceRestartError &&
             other.errorMessage == errorMessage);
   }
 
@@ -75,6 +105,10 @@ class DiagnosticsState {
         totalSteps,
         lastNetworkReset,
         lastExport,
+        isRestartingService,
+        lastServiceRestartSucceeded,
+        lastServiceRestartFailureKind,
+        lastServiceRestartError,
         errorMessage,
       );
 }
@@ -289,6 +323,51 @@ class DiagnosticsNotifier extends Notifier<DiagnosticsState> {
         await client.exportDiagnostics(includeLogs: includeLogs);
     state = state.copyWith(lastExport: resp);
     return resp;
+  }
+
+  Future<bool> restartService() async {
+    if (state.isRestartingService) {
+      return false;
+    }
+    state = state.copyWith(
+      isRestartingService: true,
+      clearServiceRestartStatus: true,
+    );
+    final EngineClient client = ref.read(engineClientProvider);
+    try {
+      await client.restartDaemon();
+      state = state.copyWith(
+        isRestartingService: false,
+        lastServiceRestartSucceeded: true,
+      );
+      return true;
+    } on ServiceRestartException catch (err) {
+      state = state.copyWith(
+        isRestartingService: false,
+        lastServiceRestartSucceeded: false,
+        lastServiceRestartFailureKind: err.kind,
+        lastServiceRestartError: err.message,
+      );
+      return false;
+    } on EngineRpcException catch (err) {
+      state = state.copyWith(
+        isRestartingService: false,
+        lastServiceRestartSucceeded: false,
+        lastServiceRestartError: err.message,
+      );
+      return false;
+    } catch (err) {
+      state = state.copyWith(
+        isRestartingService: false,
+        lastServiceRestartSucceeded: false,
+        lastServiceRestartError: err.toString(),
+      );
+      return false;
+    }
+  }
+
+  void clearServiceRestartStatus() {
+    state = state.copyWith(clearServiceRestartStatus: true);
   }
 }
 

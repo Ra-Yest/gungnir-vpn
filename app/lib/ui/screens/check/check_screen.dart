@@ -11,6 +11,7 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
+import '../../../data/engine_client/windows_service_restarter.dart';
 import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
@@ -41,6 +42,10 @@ class CheckScreen extends ConsumerStatefulWidget {
       ValueKey<String>('check-reset-network-btn');
   static const Key resetNetworkResultKey =
       ValueKey<String>('check-reset-network-result');
+  static const Key restartServiceButtonKey =
+      ValueKey<String>('check-restart-service-btn');
+  static const Key restartServiceResultKey =
+      ValueKey<String>('check-restart-service-result');
   static const Key exportIncludeLogsSwitchKey =
       ValueKey<String>('check-export-include-logs-switch');
   static const Key exportDiagnosticsButtonKey =
@@ -257,6 +262,43 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     await _runBusyAction(() async {
       await ref.read(diagnosticsProvider.notifier).resetNetwork(confirmed: true);
     });
+  }
+
+  Future<void> _confirmAndRestartService(AppLocalizations l10n) async {
+    final bool? confirmed = await ConfirmSheet.show(
+      context,
+      title: l10n.checkRestartServiceConfirmTitle,
+      message: l10n.checkRestartServiceConfirmMessage,
+      warningText: l10n.checkRestartServiceConfirmWarning,
+      confirmLabel: l10n.checkRestartServiceButton,
+      cancelLabel: l10n.actionCancel,
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    await ref.read(diagnosticsProvider.notifier).restartService();
+  }
+
+  String _formatServiceRestartError(
+    AppLocalizations l10n,
+    DiagnosticsState diagState,
+  ) {
+    switch (diagState.lastServiceRestartFailureKind) {
+      case ServiceRestartFailureKind.notInstalled:
+        return l10n.checkRestartServiceErrorNotInstalled;
+      case ServiceRestartFailureKind.accessDenied:
+        return l10n.checkRestartServiceErrorAccessDenied;
+      case ServiceRestartFailureKind.stopTimeout:
+        return l10n.checkRestartServiceErrorStopTimeout;
+      case ServiceRestartFailureKind.startTimeout:
+        return l10n.checkRestartServiceErrorStartTimeout;
+      case ServiceRestartFailureKind.unsupportedPlatform:
+      case ServiceRestartFailureKind.scmError:
+      case null:
+        final String detail = diagState.lastServiceRestartError ?? '';
+        return l10n.checkRestartServiceErrorGeneric(detail);
+    }
   }
 
   Future<void> _exportDiagnostics() async {
@@ -813,12 +855,38 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
             children: <Widget>[
               OutlinedButton.icon(
                 key: CheckScreen.resetNetworkButtonKey,
-                onPressed:
-                    _isBusyAction ? null : () => _confirmAndResetNetwork(l10n),
+                onPressed: (_isBusyAction || diagState.isRestartingService)
+                    ? null
+                    : () => _confirmAndResetNetwork(l10n),
                 icon: Icon(Icons.restart_alt, color: palette.danger),
                 label: Text(
                   l10n.checkResetNetworkButton,
                   style: textTheme.labelLarge?.copyWith(color: palette.danger),
+                ),
+              ),
+              const SizedBox(height: AppTokens.space12),
+              OutlinedButton.icon(
+                key: CheckScreen.restartServiceButtonKey,
+                onPressed: (_isBusyAction || diagState.isRestartingService)
+                    ? null
+                    : () => _confirmAndRestartService(l10n),
+                icon: diagState.isRestartingService
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.warnText,
+                        ),
+                      )
+                    : Icon(Icons.refresh_rounded, color: palette.warnText),
+                label: Text(
+                  diagState.isRestartingService
+                      ? l10n.checkRestartServiceRunning
+                      : l10n.checkRestartServiceButton,
+                  style: textTheme.labelLarge?.copyWith(
+                    color: palette.warnText,
+                  ),
                 ),
               ),
               if (diagState.lastNetworkReset != null) ...<Widget>[
@@ -837,6 +905,21 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
                         ? palette.accentText
                         : palette.danger,
                   ),
+                ),
+              ],
+              if (diagState.lastServiceRestartSucceeded != null) ...<Widget>[
+                const SizedBox(height: AppTokens.space12),
+                InlineNotice(
+                  key: CheckScreen.restartServiceResultKey,
+                  title: diagState.lastServiceRestartSucceeded!
+                      ? l10n.checkRestartServiceResultSuccessTitle
+                      : l10n.checkRestartServiceResultFailedTitle,
+                  hint: diagState.lastServiceRestartSucceeded!
+                      ? l10n.checkRestartServiceResultSuccessHint
+                      : _formatServiceRestartError(l10n, diagState),
+                  onDismiss: () => ref
+                      .read(diagnosticsProvider.notifier)
+                      .clearServiceRestartStatus(),
                 ),
               ],
             ],

@@ -190,6 +190,9 @@ class _TestEventEngineClient implements EngineClient {
       _inner.checkUpdate(includePrerelease: includePrerelease);
 
   @override
+  Future<void> restartDaemon() => _inner.restartDaemon();
+
+  @override
   Future<void> dispose() async {
     await _sub.cancel();
     await _eventsController.close();
