@@ -39,7 +39,7 @@ python build/scripts/gate_go.py
 python build/scripts/gate_flutter.py
 ```
 
-При наличии `make` полный прогон всех проверок: `make check`.
+При наличии `make` полный прогон всех проверок: `make check`. Подробный скилл по сборке, упаковке и проверке: `.agents/skills/build-gungnir/SKILL.md`.
 
 ## 3. Жёсткие архитектурные инварианты
 
