@@ -22,14 +22,15 @@ import (
 
 const (
 	// DefaultRepo is the canonical GitHub repository for Gungnir VPN releases.
-	DefaultRepo = "gungnir-vpn/gungnir-vpn"
+	DefaultRepo = "Ra-Yest/gungnir-vpn"
 	// DefaultMetadataURL points to the latest GitHub Release endpoint.
 	DefaultMetadataURL = "https://api.github.com/repos/" + DefaultRepo + "/releases/latest"
 
-	defaultCheckTimeout   = 15 * time.Second
-	maxMetadataBytes      = 2 * 1024 * 1024
-	maxInstallerBytes     = 512 * 1024 * 1024
-	defaultCurrentVersion = "1.0.0"
+	defaultCheckTimeout    = 15 * time.Second
+	defaultDownloadTimeout = 10 * time.Minute
+	maxMetadataBytes       = 2 * 1024 * 1024
+	maxInstallerBytes      = 512 * 1024 * 1024
+	defaultCurrentVersion  = "1.0.0"
 )
 
 var (
@@ -57,7 +58,8 @@ type ReleaseMetadata struct {
 	PublishedAtUnix int64  `json:"published_at_unix"`
 	Prerelease      bool   `json:"prerelease"`
 
-	companionSHAURL string
+	companionSHAURL   string
+	selectedAssetName string
 }
 
 // CheckResult is the evaluated update check outcome comparing current vs latest release.
@@ -110,7 +112,7 @@ func NewChecker(cfg CheckerConfig) (*Checker, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultCheckTimeout}
+		client = &http.Client{}
 	}
 	return &Checker{
 		currentVersion:        cur,
@@ -131,6 +133,11 @@ func (c *Checker) CurrentVersion() string {
 func (c *Checker) Check(ctx context.Context, includePrerelease bool) (CheckResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultDownloadTimeout)
+		defer cancel()
 	}
 	body, err := c.fetchBytes(ctx, c.metadataURL, maxMetadataBytes)
 	if err != nil {
@@ -153,15 +160,11 @@ func (c *Checker) Check(ctx context.Context, includePrerelease bool) (CheckResul
 		if err := validateHTTPURL(meta.companionSHAURL, c.allowInsecureTestURLs); err != nil {
 			return CheckResult{}, err
 		}
-		shaBytes, sErr := c.fetchBytes(ctx, meta.companionSHAURL, 4096)
+		shaBytes, sErr := c.fetchBytes(ctx, meta.companionSHAURL, 64*1024)
 		if sErr != nil {
 			return CheckResult{}, fmt.Errorf("update: fetch companion sha256: %w", sErr)
 		}
-		fields := strings.Fields(string(shaBytes))
-		if len(fields) == 0 {
-			return CheckResult{}, ErrMissingSHA256
-		}
-		parsedSHA, pErr := ParseSHA256(fields[0])
+		parsedSHA, pErr := parseCompanionSHA256(shaBytes, meta.selectedAssetName)
 		if pErr != nil {
 			return CheckResult{}, pErr
 		}
@@ -188,12 +191,48 @@ func (c *Checker) CheckUpdate(ctx context.Context, includePrerelease bool) (*eng
 	}, nil
 }
 
+// DownloadUpdate checks for an available update, downloads the installer into destDir,
+// verifies its SHA-256 digest, and returns the local installer path.
+func (c *Checker) DownloadUpdate(ctx context.Context, includePrerelease bool, destDir string) (*enginev1.DownloadUpdateResponse, error) {
+	res, err := c.Check(ctx, includePrerelease)
+	if err != nil {
+		return nil, err
+	}
+	if !res.UpdateAvailable {
+		return nil, ErrAlreadyUpToDate
+	}
+	if strings.TrimSpace(destDir) == "" {
+		destDir = filepath.Join(os.TempDir(), "gungnir-updates")
+	}
+	path, err := c.DownloadAndVerify(ctx, ReleaseMetadata{
+		Version:         res.LatestVersion,
+		Changelog:       res.Changelog,
+		DownloadURL:     res.DownloadURL,
+		SHA256:          res.SHA256,
+		PublishedAtUnix: res.PublishedAtUnix,
+		Prerelease:      res.Prerelease,
+	}, destDir)
+	if err != nil {
+		return nil, err
+	}
+	return &enginev1.DownloadUpdateResponse{
+		InstallerPath: path,
+		Version:       res.LatestVersion,
+		Sha256:        res.SHA256,
+	}, nil
+}
+
 // DownloadAndVerify downloads the installer referenced by meta into destDir,
 // rejects downgrade versions and insecure URLs, verifies the SHA-256 digest in
 // constant time, strips Zone.Identifier if present, and returns the verified file path.
 func (c *Checker) DownloadAndVerify(ctx context.Context, meta ReleaseMetadata, destDir string) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultDownloadTimeout)
+		defer cancel()
 	}
 	if err := ValidateUpgrade(c.currentVersion.String(), meta.Version); err != nil {
 		return "", err
@@ -387,6 +426,11 @@ func (c *Checker) evaluateMetadata(meta ReleaseMetadata) (CheckResult, error) {
 }
 
 func (c *Checker) fetchBytes(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultCheckTimeout)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("update: build request: %w", err)
@@ -532,10 +576,12 @@ func normalizeRawPayload(raw rawReleasePayload) (ReleaseMetadata, error) {
 
 	dlURL := strings.TrimSpace(raw.DownloadURL)
 	shaRaw := strings.TrimSpace(raw.SHA256)
-	var companionSHAURL string
+	var (
+		companionSHAURL   string
+		selectedAssetName string
+	)
 
 	if dlURL == "" && len(raw.Assets) > 0 {
-		var selectedAssetName string
 		for _, a := range raw.Assets {
 			lower := strings.ToLower(strings.TrimSpace(a.Name))
 			// Never treat Zapret/WinDivert archives as main app installer assets.
@@ -556,12 +602,19 @@ func normalizeRawPayload(raw rawReleasePayload) (ReleaseMetadata, error) {
 		}
 		if selectedAssetName != "" && shaRaw == "" {
 			wantCompanion := selectedAssetName + ".sha256"
+			var sumsURL string
 			for _, a := range raw.Assets {
 				lower := strings.ToLower(strings.TrimSpace(a.Name))
 				if lower == wantCompanion {
 					companionSHAURL = strings.TrimSpace(a.BrowserDownloadURL)
 					break
 				}
+				if lower == "sha256sums.txt" || lower == "sha256sums" {
+					sumsURL = strings.TrimSpace(a.BrowserDownloadURL)
+				}
+			}
+			if companionSHAURL == "" && sumsURL != "" {
+				companionSHAURL = sumsURL
 			}
 		}
 	}
@@ -576,14 +629,50 @@ func normalizeRawPayload(raw rawReleasePayload) (ReleaseMetadata, error) {
 	}
 
 	return ReleaseMetadata{
-		Version:         ver.String(),
-		Changelog:       strings.TrimSpace(changelog),
-		DownloadURL:     dlURL,
-		SHA256:          shaHex,
-		PublishedAtUnix: publishedUnix,
-		Prerelease:      raw.Prerelease || ver.PreRelease != "",
-		companionSHAURL: companionSHAURL,
+		Version:           ver.String(),
+		Changelog:         strings.TrimSpace(changelog),
+		DownloadURL:       dlURL,
+		SHA256:            shaHex,
+		PublishedAtUnix:   publishedUnix,
+		Prerelease:        raw.Prerelease || ver.PreRelease != "",
+		companionSHAURL:   companionSHAURL,
+		selectedAssetName: selectedAssetName,
 	}, nil
+}
+
+func parseCompanionSHA256(data []byte, assetName string) (string, error) {
+	lines := strings.Split(string(data), "\n")
+	want := strings.ToLower(strings.TrimSpace(assetName))
+	var nonEmpty []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		nonEmpty = append(nonEmpty, trimmed)
+	}
+	if len(nonEmpty) == 0 {
+		return "", ErrMissingSHA256
+	}
+	if want != "" {
+		for _, line := range nonEmpty {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				fileToken := strings.ToLower(strings.TrimPrefix(fields[1], "*"))
+				if fileToken == want || strings.ToLower(filepath.Base(fileToken)) == want {
+					return ParseSHA256(fields[0])
+				}
+			}
+		}
+		if len(nonEmpty) > 1 {
+			return "", ErrMissingSHA256
+		}
+	}
+	fields := strings.Fields(nonEmpty[0])
+	if len(fields) == 0 {
+		return "", ErrMissingSHA256
+	}
+	return ParseSHA256(fields[0])
 }
 
 func validateHTTPURL(raw string, allowHTTP bool) error {

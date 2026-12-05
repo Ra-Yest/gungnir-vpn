@@ -190,6 +190,12 @@ class _TestEventEngineClient implements EngineClient {
       _inner.checkUpdate(includePrerelease: includePrerelease);
 
   @override
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  }) =>
+      _inner.downloadUpdate(includePrerelease: includePrerelease);
+
+  @override
   Future<void> restartDaemon() => _inner.restartDaemon();
 
   @override

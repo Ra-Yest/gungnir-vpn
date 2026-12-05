@@ -1384,6 +1384,18 @@
       }
     }
   },
+  "settingsDownloadAndInstallUpdate": "Скачать и установить",
+  "@settingsDownloadAndInstallUpdate": {
+    "description": "Button label to download, verify SHA-256, and launch the installer"
+  },
+  "settingsDownloadingUpdate": "Скачивание и проверка...",
+  "@settingsDownloadingUpdate": {
+    "description": "Button label while update installer is downloading and verifying"
+  },
+  "settingsUpdateIntegrityError": "Ошибка проверки целостности (SHA-256): скачанный файл удалён.",
+  "@settingsUpdateIntegrityError": {
+    "description": "Shown when downloaded update installer fails SHA-256 verification"
+  },
   "settingsZapretPackageTitle": "Пакет Zapret",
   "@settingsZapretPackageTitle": {
     "description": "Zapret package status heading in Updates section"

@@ -274,6 +274,7 @@ enum EngineRequest_Method {
   resetNetwork,
   exportDiagnostics,
   checkUpdate,
+  downloadUpdate,
   notSet
 }
 
@@ -311,6 +312,7 @@ class EngineRequest extends $pb.GeneratedMessage {
     ResetNetworkRequest? resetNetwork,
     ExportDiagnosticsRequest? exportDiagnostics,
     CheckUpdateRequest? checkUpdate,
+    DownloadUpdateRequest? downloadUpdate,
   }) {
     final result = EngineRequest._();
     if (hello != null) result.hello = hello;
@@ -352,6 +354,7 @@ class EngineRequest extends $pb.GeneratedMessage {
     if (resetNetwork != null) result.resetNetwork = resetNetwork;
     if (exportDiagnostics != null) result.exportDiagnostics = exportDiagnostics;
     if (checkUpdate != null) result.checkUpdate = checkUpdate;
+    if (downloadUpdate != null) result.downloadUpdate = downloadUpdate;
     return result;
   }
 
@@ -398,6 +401,7 @@ class EngineRequest extends $pb.GeneratedMessage {
     42: EngineRequest_Method.resetNetwork,
     43: EngineRequest_Method.exportDiagnostics,
     50: EngineRequest_Method.checkUpdate,
+    51: EngineRequest_Method.downloadUpdate,
     0: EngineRequest_Method.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -437,7 +441,8 @@ class EngineRequest extends $pb.GeneratedMessage {
       41,
       42,
       43,
-      50
+      50,
+      51
     ])
     ..aOM<HelloRequest>(1, _omitFieldNames ? '' : 'hello',
         subBuilder: HelloRequest.$_createMessage)
@@ -513,6 +518,8 @@ class EngineRequest extends $pb.GeneratedMessage {
         subBuilder: ExportDiagnosticsRequest.$_createMessage)
     ..aOM<CheckUpdateRequest>(50, _omitFieldNames ? '' : 'checkUpdate',
         subBuilder: CheckUpdateRequest.$_createMessage)
+    ..aOM<DownloadUpdateRequest>(51, _omitFieldNames ? '' : 'downloadUpdate',
+        subBuilder: DownloadUpdateRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -569,6 +576,7 @@ class EngineRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(50)
+  @$pb.TagNumber(51)
   EngineRequest_Method whichMethod() =>
       _EngineRequest_MethodByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -603,6 +611,7 @@ class EngineRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(50)
+  @$pb.TagNumber(51)
   void clearMethod() => $_clearField($_whichOneof(0));
 
   /// Lifecycle & state
@@ -971,6 +980,17 @@ class EngineRequest extends $pb.GeneratedMessage {
   void clearCheckUpdate() => $_clearField(50);
   @$pb.TagNumber(50)
   CheckUpdateRequest ensureCheckUpdate() => $_ensure(31);
+
+  @$pb.TagNumber(51)
+  DownloadUpdateRequest get downloadUpdate => $_getN(32);
+  @$pb.TagNumber(51)
+  set downloadUpdate(DownloadUpdateRequest value) => $_setField(51, value);
+  @$pb.TagNumber(51)
+  $core.bool hasDownloadUpdate() => $_has(32);
+  @$pb.TagNumber(51)
+  void clearDownloadUpdate() => $_clearField(51);
+  @$pb.TagNumber(51)
+  DownloadUpdateRequest ensureDownloadUpdate() => $_ensure(32);
 }
 
 enum EngineResponse_Result {
@@ -1007,6 +1027,7 @@ enum EngineResponse_Result {
   resetNetwork,
   exportDiagnostics,
   checkUpdate,
+  downloadUpdate,
   notSet
 }
 
@@ -1045,6 +1066,7 @@ class EngineResponse extends $pb.GeneratedMessage {
     ResetNetworkResponse? resetNetwork,
     ExportDiagnosticsResponse? exportDiagnostics,
     CheckUpdateResponse? checkUpdate,
+    DownloadUpdateResponse? downloadUpdate,
   }) {
     final result = EngineResponse._();
     if (error != null) result.error = error;
@@ -1087,6 +1109,7 @@ class EngineResponse extends $pb.GeneratedMessage {
     if (resetNetwork != null) result.resetNetwork = resetNetwork;
     if (exportDiagnostics != null) result.exportDiagnostics = exportDiagnostics;
     if (checkUpdate != null) result.checkUpdate = checkUpdate;
+    if (downloadUpdate != null) result.downloadUpdate = downloadUpdate;
     return result;
   }
 
@@ -1134,6 +1157,7 @@ class EngineResponse extends $pb.GeneratedMessage {
     42: EngineResponse_Result.resetNetwork,
     43: EngineResponse_Result.exportDiagnostics,
     50: EngineResponse_Result.checkUpdate,
+    51: EngineResponse_Result.downloadUpdate,
     0: EngineResponse_Result.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -1174,7 +1198,8 @@ class EngineResponse extends $pb.GeneratedMessage {
       41,
       42,
       43,
-      50
+      50,
+      51
     ])
     ..aOM<RpcError>(1, _omitFieldNames ? '' : 'error',
         subBuilder: RpcError.$_createMessage)
@@ -1252,6 +1277,8 @@ class EngineResponse extends $pb.GeneratedMessage {
         subBuilder: ExportDiagnosticsResponse.$_createMessage)
     ..aOM<CheckUpdateResponse>(50, _omitFieldNames ? '' : 'checkUpdate',
         subBuilder: CheckUpdateResponse.$_createMessage)
+    ..aOM<DownloadUpdateResponse>(51, _omitFieldNames ? '' : 'downloadUpdate',
+        subBuilder: DownloadUpdateResponse.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1309,6 +1336,7 @@ class EngineResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(50)
+  @$pb.TagNumber(51)
   EngineResponse_Result whichResult() =>
       _EngineResponse_ResultByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -1344,6 +1372,7 @@ class EngineResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(50)
+  @$pb.TagNumber(51)
   void clearResult() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -1723,6 +1752,17 @@ class EngineResponse extends $pb.GeneratedMessage {
   void clearCheckUpdate() => $_clearField(50);
   @$pb.TagNumber(50)
   CheckUpdateResponse ensureCheckUpdate() => $_ensure(32);
+
+  @$pb.TagNumber(51)
+  DownloadUpdateResponse get downloadUpdate => $_getN(33);
+  @$pb.TagNumber(51)
+  set downloadUpdate(DownloadUpdateResponse value) => $_setField(51, value);
+  @$pb.TagNumber(51)
+  $core.bool hasDownloadUpdate() => $_has(33);
+  @$pb.TagNumber(51)
+  void clearDownloadUpdate() => $_clearField(51);
+  @$pb.TagNumber(51)
+  DownloadUpdateResponse ensureDownloadUpdate() => $_ensure(33);
 }
 
 class NetworkFingerprint extends $pb.GeneratedMessage {
@@ -9281,6 +9321,150 @@ class CheckUpdateResponse extends $pb.GeneratedMessage {
   $core.bool hasPublishedAtUnix() => $_has(6);
   @$pb.TagNumber(7)
   void clearPublishedAtUnix() => $_clearField(7);
+}
+
+class DownloadUpdateRequest extends $pb.GeneratedMessage {
+  factory DownloadUpdateRequest({
+    $core.bool? includePrerelease,
+  }) {
+    final result = DownloadUpdateRequest._();
+    if (includePrerelease != null) result.includePrerelease = includePrerelease;
+    return result;
+  }
+
+  DownloadUpdateRequest._();
+
+  factory DownloadUpdateRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DownloadUpdateRequest()..mergeFromBuffer(data, registry);
+  factory DownloadUpdateRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DownloadUpdateRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DownloadUpdateRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: DownloadUpdateRequest.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'includePrerelease')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadUpdateRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadUpdateRequest copyWith(
+          void Function(DownloadUpdateRequest) updates) =>
+      super.copyWith((message) => updates(message as DownloadUpdateRequest))
+          as DownloadUpdateRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DownloadUpdateRequest() / DownloadUpdateRequest.new instead')
+  static DownloadUpdateRequest create() => DownloadUpdateRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DownloadUpdateRequest._();
+  @$core.override
+  DownloadUpdateRequest createEmptyInstance() => DownloadUpdateRequest._();
+  @$core.pragma('dart2js:noInline')
+  static DownloadUpdateRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DownloadUpdateRequest>(
+          DownloadUpdateRequest.$_createMessage);
+  static DownloadUpdateRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get includePrerelease => $_getBF(0);
+  @$pb.TagNumber(1)
+  set includePrerelease($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasIncludePrerelease() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearIncludePrerelease() => $_clearField(1);
+}
+
+class DownloadUpdateResponse extends $pb.GeneratedMessage {
+  factory DownloadUpdateResponse({
+    $core.String? installerPath,
+    $core.String? version,
+    $core.String? sha256,
+  }) {
+    final result = DownloadUpdateResponse._();
+    if (installerPath != null) result.installerPath = installerPath;
+    if (version != null) result.version = version;
+    if (sha256 != null) result.sha256 = sha256;
+    return result;
+  }
+
+  DownloadUpdateResponse._();
+
+  factory DownloadUpdateResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DownloadUpdateResponse()..mergeFromBuffer(data, registry);
+  factory DownloadUpdateResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DownloadUpdateResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DownloadUpdateResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: DownloadUpdateResponse.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'installerPath')
+    ..aOS(2, _omitFieldNames ? '' : 'version')
+    ..aOS(3, _omitFieldNames ? '' : 'sha256')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadUpdateResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadUpdateResponse copyWith(
+          void Function(DownloadUpdateResponse) updates) =>
+      super.copyWith((message) => updates(message as DownloadUpdateResponse))
+          as DownloadUpdateResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DownloadUpdateResponse() / DownloadUpdateResponse.new instead')
+  static DownloadUpdateResponse create() => DownloadUpdateResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DownloadUpdateResponse._();
+  @$core.override
+  DownloadUpdateResponse createEmptyInstance() => DownloadUpdateResponse._();
+  @$core.pragma('dart2js:noInline')
+  static DownloadUpdateResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DownloadUpdateResponse>(
+          DownloadUpdateResponse.$_createMessage);
+  static DownloadUpdateResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get installerPath => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set installerPath($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasInstallerPath() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearInstallerPath() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get version => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set version($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasVersion() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearVersion() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get sha256 => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set sha256($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSha256() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSha256() => $_clearField(3);
 }
 
 const $core.bool _omitFieldNames =

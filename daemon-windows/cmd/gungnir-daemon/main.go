@@ -226,7 +226,13 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		}
 	}
 
-	rpcSrv := rpc.NewServer(actor, rpc.WithLibXray(adapter), rpc.WithEventBus(bus), rpc.WithUpdateChecker(updChecker))
+	rpcSrv := rpc.NewServer(
+		actor,
+		rpc.WithLibXray(adapter),
+		rpc.WithEventBus(bus),
+		rpc.WithUpdateChecker(updChecker),
+		rpc.WithUpdateDownloadDir(filepath.Join(cfg.DataDir, "updates")),
+	)
 	pipeSrv, err := ipc.NewPipeServer(ipc.PipeServerConfig{
 		PipeName:  cfg.PipeName,
 		SDDL:      ipc.DefaultPipeSDDL,

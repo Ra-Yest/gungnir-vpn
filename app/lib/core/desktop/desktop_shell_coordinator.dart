@@ -79,9 +79,12 @@ class DesktopShellCoordinator {
   late final AutostartHelper _autostart;
   late final DesktopToastNotifier _toasts;
 
+  static const Duration defaultUpdateCheckInterval = Duration(hours: 6);
+
   final List<ProviderSubscription<dynamic>> _subs =
       <ProviderSubscription<dynamic>>[];
 
+  Timer? _updateCheckTimer;
   bool _initialized = false;
   bool _disposed = false;
   bool _autoconnectAttempted = false;
@@ -210,6 +213,27 @@ class DesktopShellCoordinator {
       await _maybeAutoconnectOnLaunch();
     } catch (_) {
       // UI screens expose snapshot errors and allow manual retry.
+    }
+    _startPeriodicUpdateChecks();
+    unawaited(_checkUpdatesInBackground());
+  }
+
+  void _startPeriodicUpdateChecks() {
+    _updateCheckTimer?.cancel();
+    _updateCheckTimer = Timer.periodic(
+      defaultUpdateCheckInterval,
+      (_) => unawaited(_checkUpdatesInBackground()),
+    );
+  }
+
+  Future<void> _checkUpdatesInBackground() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await container.read(connectionProvider.notifier).checkUpdate();
+    } catch (_) {
+      // Background update checks stay silent on transient network errors.
     }
   }
 
@@ -485,6 +509,8 @@ class DesktopShellCoordinator {
       return;
     }
     _disposed = true;
+    _updateCheckTimer?.cancel();
+    _updateCheckTimer = null;
     for (final ProviderSubscription<dynamic> sub in _subs) {
       sub.close();
     }

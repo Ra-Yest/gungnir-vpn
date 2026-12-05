@@ -426,4 +426,11 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     state = state.copyWith(updateInfo: resp);
     return resp;
   }
+
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  }) async {
+    final EngineClient client = ref.read(engineClientProvider);
+    return client.downloadUpdate(includePrerelease: includePrerelease);
+  }
 }

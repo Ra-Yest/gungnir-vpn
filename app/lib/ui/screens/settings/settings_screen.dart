@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({
     super.key,
     this.autoLoadOnInit = true,
+    this.launchInstaller,
   });
 
   static const Key generalSectionKey =
@@ -69,6 +71,10 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-hwid-error-notice');
   static const Key checkUpdateButtonKey =
       ValueKey<String>('settings-check-update');
+  static const Key downloadUpdateButtonKey =
+      ValueKey<String>('settings-download-update');
+  static const Key updateCardKey =
+      ValueKey<String>('settings-update-card');
   static const Key zapretUpdateButtonKey =
       ValueKey<String>('settings-zapret-update');
   static const Key zapretRollbackButtonKey =
@@ -90,6 +96,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-licenses-btn');
 
   final bool autoLoadOnInit;
+  final Future<void> Function(String installerPath)? launchInstaller;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -103,6 +110,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _mtuError;
   String? _bootstrapDnsError;
   bool _isCheckingUpdate = false;
+  bool _isDownloadingUpdate = false;
   String? _updateCheckError;
   String? _hwidResetError;
   String? _zapretActionError;
@@ -273,6 +281,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _isCheckingUpdate = false;
         });
       }
+    }
+  }
+
+  Future<void> _downloadAndInstallUpdate(AppLocalizations l10n) async {
+    setState(() {
+      _isDownloadingUpdate = true;
+      _updateCheckError = null;
+    });
+    try {
+      final pb.DownloadUpdateResponse resp =
+          await ref.read(connectionProvider.notifier).downloadUpdate();
+      final Future<void> Function(String) launcher =
+          widget.launchInstaller ?? _defaultLaunchInstaller;
+      await launcher(resp.installerPath);
+    } catch (err) {
+      if (mounted) {
+        final String raw = err.toString();
+        final bool isHashErr =
+            raw.contains('SHA-256') ||
+            raw.toLowerCase().contains('sha256') ||
+            raw.toLowerCase().contains('verification failed');
+        setState(() {
+          _updateCheckError =
+              isHashErr ? l10n.settingsUpdateIntegrityError : raw;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDownloadingUpdate = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _defaultLaunchInstaller(String installerPath) async {
+    if (installerPath.trim().isEmpty) {
+      throw StateError('Путь к установщику пуст.');
+    }
+    if (Platform.isWindows) {
+      await Process.start(
+        installerPath,
+        const <String>[],
+        mode: ProcessStartMode.detached,
+      );
     }
   }
 
@@ -706,7 +759,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: <Widget>[
               FilledButton.icon(
                 key: SettingsScreen.checkUpdateButtonKey,
-                onPressed: _isCheckingUpdate ? null : _checkAppUpdates,
+                onPressed: (_isCheckingUpdate || _isDownloadingUpdate)
+                    ? null
+                    : _checkAppUpdates,
                 icon: const Icon(Icons.system_update_alt, size: 18),
                 label: Text(l10n.settingsCheckAppUpdates),
               ),
@@ -1157,21 +1212,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         style: textTheme.bodySmall?.copyWith(color: palette.accentText),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          l10n.settingsAppUpdateAvailable(info.latestVersion),
-          style: textTheme.bodyMedium?.copyWith(color: palette.info),
+    return Container(
+      key: SettingsScreen.updateCardKey,
+      padding: const EdgeInsets.all(AppTokens.space12),
+      decoration: BoxDecoration(
+        color: palette.surfaceHi,
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        border: Border.all(
+          color: palette.outline,
+          width: AppTokens.outlineWidth,
         ),
-        if (info.changelog.trim().isNotEmpty) ...<Widget>[
-          const SizedBox(height: AppTokens.space4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
           Text(
-            info.changelog.trim(),
-            style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+            l10n.settingsAppUpdateAvailable(info.latestVersion),
+            style: textTheme.bodyMedium?.copyWith(color: palette.info),
+          ),
+          if (info.changelog.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppTokens.space4),
+            Text(
+              info.changelog.trim(),
+              style: textTheme.bodySmall?.copyWith(color: palette.textDim),
+            ),
+          ],
+          const SizedBox(height: AppTokens.space12),
+          FilledButton.icon(
+            key: SettingsScreen.downloadUpdateButtonKey,
+            onPressed: (_isDownloadingUpdate || _isCheckingUpdate)
+                ? null
+                : () => _downloadAndInstallUpdate(l10n),
+            icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+            label: Text(
+              _isDownloadingUpdate
+                  ? l10n.settingsDownloadingUpdate
+                  : l10n.settingsDownloadAndInstallUpdate,
+            ),
           ),
         ],
-      ],
+      ),
     );
   }
 }

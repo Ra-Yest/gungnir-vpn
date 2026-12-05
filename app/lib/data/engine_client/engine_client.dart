@@ -185,6 +185,9 @@ abstract class EngineClient {
 
   // Updates
   Future<pb.CheckUpdateResponse> checkUpdate({bool includePrerelease = false});
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  });
 
   /// Restarts the privileged daemon service (via Windows SCM in production)
   /// and reconnects the IPC transport with fresh `Hello` + `GetSnapshot`.

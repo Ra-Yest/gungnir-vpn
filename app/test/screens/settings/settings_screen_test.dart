@@ -17,16 +17,19 @@ class _SettingsTestSimClient extends SimEngineClient {
     this.failResetHwid = false,
     this.failZapretUpdate = false,
     this.failZapretRollback = false,
+    this.failDownloadUpdateSha = false,
     this.zapretRollbackAvailableOverride,
   });
 
   final bool failResetHwid;
   final bool failZapretUpdate;
   final bool failZapretRollback;
+  final bool failDownloadUpdateSha;
   final bool? zapretRollbackAvailableOverride;
   final List<pb.Settings> savedSettings = <pb.Settings>[];
   final List<pb.ResetHwidRequest> resetHwidRequests = <pb.ResetHwidRequest>[];
   int checkUpdateCalls = 0;
+  int downloadUpdateCalls = 0;
   int zapretUpdateCalls = 0;
   int zapretRollbackCalls = 0;
 
@@ -107,12 +110,32 @@ class _SettingsTestSimClient extends SimEngineClient {
       changelog: 'Bugfixes',
     );
   }
+
+  @override
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  }) async {
+    downloadUpdateCalls++;
+    if (failDownloadUpdateSha) {
+      throw const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_INTERNAL,
+        message: 'update: SHA-256 verification failed: got dead, want beef',
+        requestId: 'req-download-update',
+      );
+    }
+    return pb.DownloadUpdateResponse(
+      installerPath: r'C:\ProgramData\Gungnir VPN\updates\GungnirVPN-Setup-1.0.1.exe',
+      version: '1.0.1',
+      sha256: 'a' * 64,
+    );
+  }
 }
 
 Widget _buildSettingsHarness({
   required _SettingsTestSimClient client,
   Size viewportSize = const Size(480, 820),
   double textScale = 1.0,
+  Future<void> Function(String installerPath)? launchInstaller,
 }) {
   return ProviderScope(
     overrides: <Override>[
@@ -122,7 +145,7 @@ Widget _buildSettingsHarness({
       viewportSize: viewportSize,
       textScale: textScale,
       disableAnimations: true,
-      child: const SettingsScreen(),
+      child: SettingsScreen(launchInstaller: launchInstaller),
     ),
   );
 }
@@ -481,6 +504,82 @@ void main() {
         find.textContaining('simulated zapret rollback failure'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('downloads, verifies, and launches update installer or shows SHA-256 error',
+        (WidgetTester tester) async {
+      final _SettingsTestSimClient okClient = _SettingsTestSimClient();
+      String? launchedPath;
+      await tester.pumpWidget(
+        _buildSettingsHarness(
+          client: okClient,
+          launchInstaller: (String path) async {
+            launchedPath = path;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder checkBtn = find.byKey(SettingsScreen.checkUpdateButtonKey);
+      await tester.scrollUntilVisible(
+        checkBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(checkBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(SettingsScreen.updateCardKey), findsOneWidget);
+      expect(find.textContaining('Bugfixes'), findsOneWidget);
+
+      final Finder downloadBtn =
+          find.byKey(SettingsScreen.downloadUpdateButtonKey);
+      await tester.ensureVisible(downloadBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(downloadBtn);
+      await tester.pumpAndSettle();
+
+      expect(okClient.downloadUpdateCalls, 1);
+      expect(
+        launchedPath,
+        r'C:\ProgramData\Gungnir VPN\updates\GungnirVPN-Setup-1.0.1.exe',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows SHA-256 integrity error when update download fails verification',
+        (WidgetTester tester) async {
+      final _SettingsTestSimClient badClient =
+          _SettingsTestSimClient(failDownloadUpdateSha: true);
+      await tester.pumpWidget(
+        _buildSettingsHarness(
+          client: badClient,
+          launchInstaller: (String _) async {},
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder checkBtn = find.byKey(SettingsScreen.checkUpdateButtonKey);
+      await tester.scrollUntilVisible(
+        checkBtn,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(checkBtn);
+      await tester.pumpAndSettle();
+
+      final Finder badDownloadBtn =
+          find.byKey(SettingsScreen.downloadUpdateButtonKey);
+      await tester.ensureVisible(badDownloadBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(badDownloadBtn);
+      await tester.pumpAndSettle();
+
+      expect(badClient.downloadUpdateCalls, 1);
+      expect(find.textContaining('SHA-256'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

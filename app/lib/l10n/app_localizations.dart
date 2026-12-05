@@ -1834,6 +1834,24 @@ abstract class AppLocalizations {
   /// **'Доступна новая версия: {version}'**
   String settingsAppUpdateAvailable(String version);
 
+  /// Button label to download, verify SHA-256, and launch the installer
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачать и установить'**
+  String get settingsDownloadAndInstallUpdate;
+
+  /// Button label while update installer is downloading and verifying
+  ///
+  /// In ru, this message translates to:
+  /// **'Скачивание и проверка...'**
+  String get settingsDownloadingUpdate;
+
+  /// Shown when downloaded update installer fails SHA-256 verification
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка проверки целостности (SHA-256): скачанный файл удалён.'**
+  String get settingsUpdateIntegrityError;
+
   /// Zapret package status heading in Updates section
   ///
   /// In ru, this message translates to:

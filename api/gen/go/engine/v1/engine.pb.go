@@ -1131,6 +1131,7 @@ type EngineRequest struct {
 	//	*EngineRequest_ResetNetwork
 	//	*EngineRequest_ExportDiagnostics
 	//	*EngineRequest_CheckUpdate
+	//	*EngineRequest_DownloadUpdate
 	Method        isEngineRequest_Method `protobuf_oneof:"method"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1461,6 +1462,15 @@ func (x *EngineRequest) GetCheckUpdate() *CheckUpdateRequest {
 	return nil
 }
 
+func (x *EngineRequest) GetDownloadUpdate() *DownloadUpdateRequest {
+	if x != nil {
+		if x, ok := x.Method.(*EngineRequest_DownloadUpdate); ok {
+			return x.DownloadUpdate
+		}
+	}
+	return nil
+}
+
 type isEngineRequest_Method interface {
 	isEngineRequest_Method()
 }
@@ -1599,6 +1609,10 @@ type EngineRequest_CheckUpdate struct {
 	CheckUpdate *CheckUpdateRequest `protobuf:"bytes,50,opt,name=check_update,json=checkUpdate,proto3,oneof"`
 }
 
+type EngineRequest_DownloadUpdate struct {
+	DownloadUpdate *DownloadUpdateRequest `protobuf:"bytes,51,opt,name=download_update,json=downloadUpdate,proto3,oneof"`
+}
+
 func (*EngineRequest_Hello) isEngineRequest_Method() {}
 
 func (*EngineRequest_GetSnapshot) isEngineRequest_Method() {}
@@ -1663,6 +1677,8 @@ func (*EngineRequest_ExportDiagnostics) isEngineRequest_Method() {}
 
 func (*EngineRequest_CheckUpdate) isEngineRequest_Method() {}
 
+func (*EngineRequest_DownloadUpdate) isEngineRequest_Method() {}
+
 type EngineResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Result:
@@ -1700,6 +1716,7 @@ type EngineResponse struct {
 	//	*EngineResponse_ResetNetwork
 	//	*EngineResponse_ExportDiagnostics
 	//	*EngineResponse_CheckUpdate
+	//	*EngineResponse_DownloadUpdate
 	Result        isEngineResponse_Result `protobuf_oneof:"result"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2039,6 +2056,15 @@ func (x *EngineResponse) GetCheckUpdate() *CheckUpdateResponse {
 	return nil
 }
 
+func (x *EngineResponse) GetDownloadUpdate() *DownloadUpdateResponse {
+	if x != nil {
+		if x, ok := x.Result.(*EngineResponse_DownloadUpdate); ok {
+			return x.DownloadUpdate
+		}
+	}
+	return nil
+}
+
 type isEngineResponse_Result interface {
 	isEngineResponse_Result()
 }
@@ -2181,6 +2207,10 @@ type EngineResponse_CheckUpdate struct {
 	CheckUpdate *CheckUpdateResponse `protobuf:"bytes,50,opt,name=check_update,json=checkUpdate,proto3,oneof"`
 }
 
+type EngineResponse_DownloadUpdate struct {
+	DownloadUpdate *DownloadUpdateResponse `protobuf:"bytes,51,opt,name=download_update,json=downloadUpdate,proto3,oneof"`
+}
+
 func (*EngineResponse_Error) isEngineResponse_Result() {}
 
 func (*EngineResponse_Hello) isEngineResponse_Result() {}
@@ -2246,6 +2276,8 @@ func (*EngineResponse_ResetNetwork) isEngineResponse_Result() {}
 func (*EngineResponse_ExportDiagnostics) isEngineResponse_Result() {}
 
 func (*EngineResponse_CheckUpdate) isEngineResponse_Result() {}
+
+func (*EngineResponse_DownloadUpdate) isEngineResponse_Result() {}
 
 type NetworkFingerprint struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -7667,6 +7699,110 @@ func (x *CheckUpdateResponse) GetPublishedAtUnix() int64 {
 	return 0
 }
 
+type DownloadUpdateRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	IncludePrerelease bool                   `protobuf:"varint,1,opt,name=include_prerelease,json=includePrerelease,proto3" json:"include_prerelease,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *DownloadUpdateRequest) Reset() {
+	*x = DownloadUpdateRequest{}
+	mi := &file_engine_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadUpdateRequest) ProtoMessage() {}
+
+func (x *DownloadUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadUpdateRequest.ProtoReflect.Descriptor instead.
+func (*DownloadUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *DownloadUpdateRequest) GetIncludePrerelease() bool {
+	if x != nil {
+		return x.IncludePrerelease
+	}
+	return false
+}
+
+type DownloadUpdateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	InstallerPath string                 `protobuf:"bytes,1,opt,name=installer_path,json=installerPath,proto3" json:"installer_path,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownloadUpdateResponse) Reset() {
+	*x = DownloadUpdateResponse{}
+	mi := &file_engine_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadUpdateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadUpdateResponse) ProtoMessage() {}
+
+func (x *DownloadUpdateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadUpdateResponse.ProtoReflect.Descriptor instead.
+func (*DownloadUpdateResponse) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *DownloadUpdateResponse) GetInstallerPath() string {
+	if x != nil {
+		return x.InstallerPath
+	}
+	return ""
+}
+
+func (x *DownloadUpdateResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *DownloadUpdateResponse) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
 var File_engine_proto protoreflect.FileDescriptor
 
 const file_engine_proto_rawDesc = "" +
@@ -7684,7 +7820,7 @@ const file_engine_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12>\n" +
 	"\vreason_code\x18\x03 \x01(\x0e2\x1d.gungnir.engine.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x16\n" +
-	"\x06detail\x18\x04 \x01(\tR\x06detail\"\x95\x15\n" +
+	"\x06detail\x18\x04 \x01(\tR\x06detail\"\xea\x15\n" +
 	"\rEngineRequest\x127\n" +
 	"\x05hello\x18\x01 \x01(\v2\x1f.gungnir.engine.v1.HelloRequestH\x00R\x05hello\x12J\n" +
 	"\fget_snapshot\x18\x02 \x01(\v2%.gungnir.engine.v1.GetSnapshotRequestH\x00R\vgetSnapshot\x12=\n" +
@@ -7724,8 +7860,9 @@ const file_engine_proto_rawDesc = "" +
 	"\fget_timeline\x18) \x01(\v2%.gungnir.engine.v1.GetTimelineRequestH\x00R\vgetTimeline\x12M\n" +
 	"\rreset_network\x18* \x01(\v2&.gungnir.engine.v1.ResetNetworkRequestH\x00R\fresetNetwork\x12\\\n" +
 	"\x12export_diagnostics\x18+ \x01(\v2+.gungnir.engine.v1.ExportDiagnosticsRequestH\x00R\x11exportDiagnostics\x12J\n" +
-	"\fcheck_update\x182 \x01(\v2%.gungnir.engine.v1.CheckUpdateRequestH\x00R\vcheckUpdateB\b\n" +
-	"\x06method\"\xeb\x15\n" +
+	"\fcheck_update\x182 \x01(\v2%.gungnir.engine.v1.CheckUpdateRequestH\x00R\vcheckUpdate\x12S\n" +
+	"\x0fdownload_update\x183 \x01(\v2(.gungnir.engine.v1.DownloadUpdateRequestH\x00R\x0edownloadUpdateB\b\n" +
+	"\x06method\"\xc1\x16\n" +
 	"\x0eEngineResponse\x123\n" +
 	"\x05error\x18\x01 \x01(\v2\x1b.gungnir.engine.v1.RpcErrorH\x00R\x05error\x128\n" +
 	"\x05hello\x18\x02 \x01(\v2 .gungnir.engine.v1.HelloResponseH\x00R\x05hello\x12K\n" +
@@ -7766,7 +7903,8 @@ const file_engine_proto_rawDesc = "" +
 	"\fget_timeline\x18) \x01(\v2&.gungnir.engine.v1.GetTimelineResponseH\x00R\vgetTimeline\x12N\n" +
 	"\rreset_network\x18* \x01(\v2'.gungnir.engine.v1.ResetNetworkResponseH\x00R\fresetNetwork\x12]\n" +
 	"\x12export_diagnostics\x18+ \x01(\v2,.gungnir.engine.v1.ExportDiagnosticsResponseH\x00R\x11exportDiagnostics\x12K\n" +
-	"\fcheck_update\x182 \x01(\v2&.gungnir.engine.v1.CheckUpdateResponseH\x00R\vcheckUpdateB\b\n" +
+	"\fcheck_update\x182 \x01(\v2&.gungnir.engine.v1.CheckUpdateResponseH\x00R\vcheckUpdate\x12T\n" +
+	"\x0fdownload_update\x183 \x01(\v2).gungnir.engine.v1.DownloadUpdateResponseH\x00R\x0edownloadUpdateB\b\n" +
 	"\x06result\"\xfb\x01\n" +
 	"\x12NetworkFingerprint\x12%\n" +
 	"\x0efingerprint_id\x18\x01 \x01(\tR\rfingerprintId\x12E\n" +
@@ -8198,7 +8336,13 @@ const file_engine_proto_rawDesc = "" +
 	"\tchangelog\x18\x04 \x01(\tR\tchangelog\x12!\n" +
 	"\fdownload_url\x18\x05 \x01(\tR\vdownloadUrl\x12\x16\n" +
 	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12*\n" +
-	"\x11published_at_unix\x18\a \x01(\x03R\x0fpublishedAtUnix*\xe7\x02\n" +
+	"\x11published_at_unix\x18\a \x01(\x03R\x0fpublishedAtUnix\"F\n" +
+	"\x15DownloadUpdateRequest\x12-\n" +
+	"\x12include_prerelease\x18\x01 \x01(\bR\x11includePrerelease\"q\n" +
+	"\x16DownloadUpdateResponse\x12%\n" +
+	"\x0einstaller_path\x18\x01 \x01(\tR\rinstallerPath\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256*\xe7\x02\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bERROR_CODE_INVALID_ARGUMENT\x10\x01\x12\x1e\n" +
@@ -8333,7 +8477,7 @@ func file_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
-var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 89)
+var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 91)
 var file_engine_proto_goTypes = []any{
 	(ErrorCode)(0),                        // 0: gungnir.engine.v1.ErrorCode
 	(ConnectionState)(0),                  // 1: gungnir.engine.v1.ConnectionState
@@ -8439,6 +8583,8 @@ var file_engine_proto_goTypes = []any{
 	(*ExportDiagnosticsResponse)(nil),     // 101: gungnir.engine.v1.ExportDiagnosticsResponse
 	(*CheckUpdateRequest)(nil),            // 102: gungnir.engine.v1.CheckUpdateRequest
 	(*CheckUpdateResponse)(nil),           // 103: gungnir.engine.v1.CheckUpdateResponse
+	(*DownloadUpdateRequest)(nil),         // 104: gungnir.engine.v1.DownloadUpdateRequest
+	(*DownloadUpdateResponse)(nil),        // 105: gungnir.engine.v1.DownloadUpdateResponse
 }
 var file_engine_proto_depIdxs = []int32{
 	17,  // 0: gungnir.engine.v1.EngineEnvelope.request:type_name -> gungnir.engine.v1.EngineRequest
@@ -8478,114 +8624,116 @@ var file_engine_proto_depIdxs = []int32{
 	98,  // 34: gungnir.engine.v1.EngineRequest.reset_network:type_name -> gungnir.engine.v1.ResetNetworkRequest
 	100, // 35: gungnir.engine.v1.EngineRequest.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsRequest
 	102, // 36: gungnir.engine.v1.EngineRequest.check_update:type_name -> gungnir.engine.v1.CheckUpdateRequest
-	16,  // 37: gungnir.engine.v1.EngineResponse.error:type_name -> gungnir.engine.v1.RpcError
-	31,  // 38: gungnir.engine.v1.EngineResponse.hello:type_name -> gungnir.engine.v1.HelloResponse
-	33,  // 39: gungnir.engine.v1.EngineResponse.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotResponse
-	35,  // 40: gungnir.engine.v1.EngineResponse.connect:type_name -> gungnir.engine.v1.ConnectResponse
-	37,  // 41: gungnir.engine.v1.EngineResponse.disconnect:type_name -> gungnir.engine.v1.DisconnectResponse
-	39,  // 42: gungnir.engine.v1.EngineResponse.reset_error:type_name -> gungnir.engine.v1.ResetErrorResponse
-	41,  // 43: gungnir.engine.v1.EngineResponse.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsResponse
-	53,  // 44: gungnir.engine.v1.EngineResponse.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionResponse
-	55,  // 45: gungnir.engine.v1.EngineResponse.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionResponse
-	57,  // 46: gungnir.engine.v1.EngineResponse.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionResponse
-	59,  // 47: gungnir.engine.v1.EngineResponse.list_servers:type_name -> gungnir.engine.v1.ListServersResponse
-	61,  // 48: gungnir.engine.v1.EngineResponse.select_server:type_name -> gungnir.engine.v1.SelectServerResponse
-	63,  // 49: gungnir.engine.v1.EngineResponse.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteResponse
-	65,  // 50: gungnir.engine.v1.EngineResponse.ping_servers:type_name -> gungnir.engine.v1.PingServersResponse
-	67,  // 51: gungnir.engine.v1.EngineResponse.cancel_ping:type_name -> gungnir.engine.v1.CancelPingResponse
-	69,  // 52: gungnir.engine.v1.EngineResponse.get_settings:type_name -> gungnir.engine.v1.GetSettingsResponse
-	71,  // 53: gungnir.engine.v1.EngineResponse.set_settings:type_name -> gungnir.engine.v1.SetSettingsResponse
-	73,  // 54: gungnir.engine.v1.EngineResponse.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidResponse
-	75,  // 55: gungnir.engine.v1.EngineResponse.test_route:type_name -> gungnir.engine.v1.TestRouteResponse
-	77,  // 56: gungnir.engine.v1.EngineResponse.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusResponse
-	79,  // 57: gungnir.engine.v1.EngineResponse.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigResponse
-	81,  // 58: gungnir.engine.v1.EngineResponse.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretResponse
-	83,  // 59: gungnir.engine.v1.EngineResponse.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretResponse
-	85,  // 60: gungnir.engine.v1.EngineResponse.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListResponse
-	87,  // 61: gungnir.engine.v1.EngineResponse.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListResponse
-	89,  // 62: gungnir.engine.v1.EngineResponse.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeResponse
-	91,  // 63: gungnir.engine.v1.EngineResponse.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationResponse
-	93,  // 64: gungnir.engine.v1.EngineResponse.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheResponse
-	95,  // 65: gungnir.engine.v1.EngineResponse.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsResponse
-	97,  // 66: gungnir.engine.v1.EngineResponse.get_timeline:type_name -> gungnir.engine.v1.GetTimelineResponse
-	99,  // 67: gungnir.engine.v1.EngineResponse.reset_network:type_name -> gungnir.engine.v1.ResetNetworkResponse
-	101, // 68: gungnir.engine.v1.EngineResponse.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsResponse
-	103, // 69: gungnir.engine.v1.EngineResponse.check_update:type_name -> gungnir.engine.v1.CheckUpdateResponse
-	5,   // 70: gungnir.engine.v1.NetworkFingerprint.transport:type_name -> gungnir.engine.v1.NetworkTransportType
-	1,   // 71: gungnir.engine.v1.EngineStatus.state:type_name -> gungnir.engine.v1.ConnectionState
-	3,   // 72: gungnir.engine.v1.EngineStatus.mode:type_name -> gungnir.engine.v1.ConnectionMode
-	2,   // 73: gungnir.engine.v1.EngineStatus.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	19,  // 74: gungnir.engine.v1.EngineStatus.network:type_name -> gungnir.engine.v1.NetworkFingerprint
-	7,   // 75: gungnir.engine.v1.SubscriptionInfo.provider_app_mode:type_name -> gungnir.engine.v1.AppRoutingPolicy
-	21,  // 76: gungnir.engine.v1.SubscriptionInfo.hwid:type_name -> gungnir.engine.v1.HwidInfo
-	4,   // 77: gungnir.engine.v1.ServerSummary.server_class:type_name -> gungnir.engine.v1.ServerClass
-	8,   // 78: gungnir.engine.v1.DomainRule.action:type_name -> gungnir.engine.v1.DomainRuleAction
-	9,   // 79: gungnir.engine.v1.RulesConfig.mode:type_name -> gungnir.engine.v1.RulesMode
-	7,   // 80: gungnir.engine.v1.RulesConfig.app_policy:type_name -> gungnir.engine.v1.AppRoutingPolicy
-	24,  // 81: gungnir.engine.v1.RulesConfig.domain_rules:type_name -> gungnir.engine.v1.DomainRule
-	3,   // 82: gungnir.engine.v1.Settings.default_mode:type_name -> gungnir.engine.v1.ConnectionMode
-	6,   // 83: gungnir.engine.v1.Settings.watchdog_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
-	10,  // 84: gungnir.engine.v1.Settings.ipv6_policy:type_name -> gungnir.engine.v1.Ipv6Policy
-	25,  // 85: gungnir.engine.v1.Settings.rules:type_name -> gungnir.engine.v1.RulesConfig
-	27,  // 86: gungnir.engine.v1.ZapretStatus.strategies:type_name -> gungnir.engine.v1.ZapretStrategy
-	11,  // 87: gungnir.engine.v1.ZapretStatus.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
-	12,  // 88: gungnir.engine.v1.ZapretStatus.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
-	1,   // 89: gungnir.engine.v1.TimelineEntry.from_state:type_name -> gungnir.engine.v1.ConnectionState
-	1,   // 90: gungnir.engine.v1.TimelineEntry.to_state:type_name -> gungnir.engine.v1.ConnectionState
-	2,   // 91: gungnir.engine.v1.TimelineEntry.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	20,  // 92: gungnir.engine.v1.GetSnapshotResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	22,  // 93: gungnir.engine.v1.GetSnapshotResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	23,  // 94: gungnir.engine.v1.GetSnapshotResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	26,  // 95: gungnir.engine.v1.GetSnapshotResponse.settings:type_name -> gungnir.engine.v1.Settings
-	28,  // 96: gungnir.engine.v1.GetSnapshotResponse.zapret:type_name -> gungnir.engine.v1.ZapretStatus
-	29,  // 97: gungnir.engine.v1.GetSnapshotResponse.recent_timeline:type_name -> gungnir.engine.v1.TimelineEntry
-	3,   // 98: gungnir.engine.v1.ConnectRequest.mode:type_name -> gungnir.engine.v1.ConnectionMode
-	20,  // 99: gungnir.engine.v1.ConnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	20,  // 100: gungnir.engine.v1.DisconnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	20,  // 101: gungnir.engine.v1.ResetErrorResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	43,  // 102: gungnir.engine.v1.EngineEvent.gap:type_name -> gungnir.engine.v1.EventGap
-	44,  // 103: gungnir.engine.v1.EngineEvent.state_changed:type_name -> gungnir.engine.v1.StateChangedEvent
-	45,  // 104: gungnir.engine.v1.EngineEvent.speed:type_name -> gungnir.engine.v1.SpeedEvent
-	46,  // 105: gungnir.engine.v1.EngineEvent.announce:type_name -> gungnir.engine.v1.AnnounceEvent
-	47,  // 106: gungnir.engine.v1.EngineEvent.user_info:type_name -> gungnir.engine.v1.UserInfoEvent
-	48,  // 107: gungnir.engine.v1.EngineEvent.net_changed:type_name -> gungnir.engine.v1.NetChangedEvent
-	49,  // 108: gungnir.engine.v1.EngineEvent.timeline_event:type_name -> gungnir.engine.v1.TimelineEvent
-	50,  // 109: gungnir.engine.v1.EngineEvent.step_progress:type_name -> gungnir.engine.v1.StepProgressEvent
-	51,  // 110: gungnir.engine.v1.EngineEvent.ping_progress:type_name -> gungnir.engine.v1.PingProgressEvent
-	1,   // 111: gungnir.engine.v1.StateChangedEvent.previous_state:type_name -> gungnir.engine.v1.ConnectionState
-	1,   // 112: gungnir.engine.v1.StateChangedEvent.current_state:type_name -> gungnir.engine.v1.ConnectionState
-	2,   // 113: gungnir.engine.v1.StateChangedEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	20,  // 114: gungnir.engine.v1.StateChangedEvent.status:type_name -> gungnir.engine.v1.EngineStatus
-	22,  // 115: gungnir.engine.v1.UserInfoEvent.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	19,  // 116: gungnir.engine.v1.NetChangedEvent.network:type_name -> gungnir.engine.v1.NetworkFingerprint
-	29,  // 117: gungnir.engine.v1.TimelineEvent.entry:type_name -> gungnir.engine.v1.TimelineEntry
-	13,  // 118: gungnir.engine.v1.StepProgressEvent.task_kind:type_name -> gungnir.engine.v1.StepTaskKind
-	14,  // 119: gungnir.engine.v1.StepProgressEvent.status:type_name -> gungnir.engine.v1.StepStatus
-	2,   // 120: gungnir.engine.v1.StepProgressEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	22,  // 121: gungnir.engine.v1.AddSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	23,  // 122: gungnir.engine.v1.AddSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	2,   // 123: gungnir.engine.v1.AddSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	22,  // 124: gungnir.engine.v1.RefreshSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	23,  // 125: gungnir.engine.v1.RefreshSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	2,   // 126: gungnir.engine.v1.RefreshSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	23,  // 127: gungnir.engine.v1.ListServersResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	20,  // 128: gungnir.engine.v1.SelectServerResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	26,  // 129: gungnir.engine.v1.GetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
-	26,  // 130: gungnir.engine.v1.SetSettingsRequest.settings:type_name -> gungnir.engine.v1.Settings
-	26,  // 131: gungnir.engine.v1.SetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
-	21,  // 132: gungnir.engine.v1.ResetHwidResponse.hwid:type_name -> gungnir.engine.v1.HwidInfo
-	28,  // 133: gungnir.engine.v1.GetZapretStatusResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	11,  // 134: gungnir.engine.v1.SetZapretConfigRequest.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
-	12,  // 135: gungnir.engine.v1.SetZapretConfigRequest.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
-	28,  // 136: gungnir.engine.v1.SetZapretConfigResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	28,  // 137: gungnir.engine.v1.InstallOrUpdateZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	28,  // 138: gungnir.engine.v1.RollbackZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	29,  // 139: gungnir.engine.v1.GetTimelineResponse.entries:type_name -> gungnir.engine.v1.TimelineEntry
-	140, // [140:140] is the sub-list for method output_type
-	140, // [140:140] is the sub-list for method input_type
-	140, // [140:140] is the sub-list for extension type_name
-	140, // [140:140] is the sub-list for extension extendee
-	0,   // [0:140] is the sub-list for field type_name
+	104, // 37: gungnir.engine.v1.EngineRequest.download_update:type_name -> gungnir.engine.v1.DownloadUpdateRequest
+	16,  // 38: gungnir.engine.v1.EngineResponse.error:type_name -> gungnir.engine.v1.RpcError
+	31,  // 39: gungnir.engine.v1.EngineResponse.hello:type_name -> gungnir.engine.v1.HelloResponse
+	33,  // 40: gungnir.engine.v1.EngineResponse.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotResponse
+	35,  // 41: gungnir.engine.v1.EngineResponse.connect:type_name -> gungnir.engine.v1.ConnectResponse
+	37,  // 42: gungnir.engine.v1.EngineResponse.disconnect:type_name -> gungnir.engine.v1.DisconnectResponse
+	39,  // 43: gungnir.engine.v1.EngineResponse.reset_error:type_name -> gungnir.engine.v1.ResetErrorResponse
+	41,  // 44: gungnir.engine.v1.EngineResponse.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsResponse
+	53,  // 45: gungnir.engine.v1.EngineResponse.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionResponse
+	55,  // 46: gungnir.engine.v1.EngineResponse.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionResponse
+	57,  // 47: gungnir.engine.v1.EngineResponse.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionResponse
+	59,  // 48: gungnir.engine.v1.EngineResponse.list_servers:type_name -> gungnir.engine.v1.ListServersResponse
+	61,  // 49: gungnir.engine.v1.EngineResponse.select_server:type_name -> gungnir.engine.v1.SelectServerResponse
+	63,  // 50: gungnir.engine.v1.EngineResponse.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteResponse
+	65,  // 51: gungnir.engine.v1.EngineResponse.ping_servers:type_name -> gungnir.engine.v1.PingServersResponse
+	67,  // 52: gungnir.engine.v1.EngineResponse.cancel_ping:type_name -> gungnir.engine.v1.CancelPingResponse
+	69,  // 53: gungnir.engine.v1.EngineResponse.get_settings:type_name -> gungnir.engine.v1.GetSettingsResponse
+	71,  // 54: gungnir.engine.v1.EngineResponse.set_settings:type_name -> gungnir.engine.v1.SetSettingsResponse
+	73,  // 55: gungnir.engine.v1.EngineResponse.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidResponse
+	75,  // 56: gungnir.engine.v1.EngineResponse.test_route:type_name -> gungnir.engine.v1.TestRouteResponse
+	77,  // 57: gungnir.engine.v1.EngineResponse.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusResponse
+	79,  // 58: gungnir.engine.v1.EngineResponse.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigResponse
+	81,  // 59: gungnir.engine.v1.EngineResponse.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretResponse
+	83,  // 60: gungnir.engine.v1.EngineResponse.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretResponse
+	85,  // 61: gungnir.engine.v1.EngineResponse.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListResponse
+	87,  // 62: gungnir.engine.v1.EngineResponse.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListResponse
+	89,  // 63: gungnir.engine.v1.EngineResponse.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeResponse
+	91,  // 64: gungnir.engine.v1.EngineResponse.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationResponse
+	93,  // 65: gungnir.engine.v1.EngineResponse.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheResponse
+	95,  // 66: gungnir.engine.v1.EngineResponse.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsResponse
+	97,  // 67: gungnir.engine.v1.EngineResponse.get_timeline:type_name -> gungnir.engine.v1.GetTimelineResponse
+	99,  // 68: gungnir.engine.v1.EngineResponse.reset_network:type_name -> gungnir.engine.v1.ResetNetworkResponse
+	101, // 69: gungnir.engine.v1.EngineResponse.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsResponse
+	103, // 70: gungnir.engine.v1.EngineResponse.check_update:type_name -> gungnir.engine.v1.CheckUpdateResponse
+	105, // 71: gungnir.engine.v1.EngineResponse.download_update:type_name -> gungnir.engine.v1.DownloadUpdateResponse
+	5,   // 72: gungnir.engine.v1.NetworkFingerprint.transport:type_name -> gungnir.engine.v1.NetworkTransportType
+	1,   // 73: gungnir.engine.v1.EngineStatus.state:type_name -> gungnir.engine.v1.ConnectionState
+	3,   // 74: gungnir.engine.v1.EngineStatus.mode:type_name -> gungnir.engine.v1.ConnectionMode
+	2,   // 75: gungnir.engine.v1.EngineStatus.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	19,  // 76: gungnir.engine.v1.EngineStatus.network:type_name -> gungnir.engine.v1.NetworkFingerprint
+	7,   // 77: gungnir.engine.v1.SubscriptionInfo.provider_app_mode:type_name -> gungnir.engine.v1.AppRoutingPolicy
+	21,  // 78: gungnir.engine.v1.SubscriptionInfo.hwid:type_name -> gungnir.engine.v1.HwidInfo
+	4,   // 79: gungnir.engine.v1.ServerSummary.server_class:type_name -> gungnir.engine.v1.ServerClass
+	8,   // 80: gungnir.engine.v1.DomainRule.action:type_name -> gungnir.engine.v1.DomainRuleAction
+	9,   // 81: gungnir.engine.v1.RulesConfig.mode:type_name -> gungnir.engine.v1.RulesMode
+	7,   // 82: gungnir.engine.v1.RulesConfig.app_policy:type_name -> gungnir.engine.v1.AppRoutingPolicy
+	24,  // 83: gungnir.engine.v1.RulesConfig.domain_rules:type_name -> gungnir.engine.v1.DomainRule
+	3,   // 84: gungnir.engine.v1.Settings.default_mode:type_name -> gungnir.engine.v1.ConnectionMode
+	6,   // 85: gungnir.engine.v1.Settings.watchdog_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
+	10,  // 86: gungnir.engine.v1.Settings.ipv6_policy:type_name -> gungnir.engine.v1.Ipv6Policy
+	25,  // 87: gungnir.engine.v1.Settings.rules:type_name -> gungnir.engine.v1.RulesConfig
+	27,  // 88: gungnir.engine.v1.ZapretStatus.strategies:type_name -> gungnir.engine.v1.ZapretStrategy
+	11,  // 89: gungnir.engine.v1.ZapretStatus.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
+	12,  // 90: gungnir.engine.v1.ZapretStatus.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
+	1,   // 91: gungnir.engine.v1.TimelineEntry.from_state:type_name -> gungnir.engine.v1.ConnectionState
+	1,   // 92: gungnir.engine.v1.TimelineEntry.to_state:type_name -> gungnir.engine.v1.ConnectionState
+	2,   // 93: gungnir.engine.v1.TimelineEntry.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	20,  // 94: gungnir.engine.v1.GetSnapshotResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	22,  // 95: gungnir.engine.v1.GetSnapshotResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	23,  // 96: gungnir.engine.v1.GetSnapshotResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	26,  // 97: gungnir.engine.v1.GetSnapshotResponse.settings:type_name -> gungnir.engine.v1.Settings
+	28,  // 98: gungnir.engine.v1.GetSnapshotResponse.zapret:type_name -> gungnir.engine.v1.ZapretStatus
+	29,  // 99: gungnir.engine.v1.GetSnapshotResponse.recent_timeline:type_name -> gungnir.engine.v1.TimelineEntry
+	3,   // 100: gungnir.engine.v1.ConnectRequest.mode:type_name -> gungnir.engine.v1.ConnectionMode
+	20,  // 101: gungnir.engine.v1.ConnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	20,  // 102: gungnir.engine.v1.DisconnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	20,  // 103: gungnir.engine.v1.ResetErrorResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	43,  // 104: gungnir.engine.v1.EngineEvent.gap:type_name -> gungnir.engine.v1.EventGap
+	44,  // 105: gungnir.engine.v1.EngineEvent.state_changed:type_name -> gungnir.engine.v1.StateChangedEvent
+	45,  // 106: gungnir.engine.v1.EngineEvent.speed:type_name -> gungnir.engine.v1.SpeedEvent
+	46,  // 107: gungnir.engine.v1.EngineEvent.announce:type_name -> gungnir.engine.v1.AnnounceEvent
+	47,  // 108: gungnir.engine.v1.EngineEvent.user_info:type_name -> gungnir.engine.v1.UserInfoEvent
+	48,  // 109: gungnir.engine.v1.EngineEvent.net_changed:type_name -> gungnir.engine.v1.NetChangedEvent
+	49,  // 110: gungnir.engine.v1.EngineEvent.timeline_event:type_name -> gungnir.engine.v1.TimelineEvent
+	50,  // 111: gungnir.engine.v1.EngineEvent.step_progress:type_name -> gungnir.engine.v1.StepProgressEvent
+	51,  // 112: gungnir.engine.v1.EngineEvent.ping_progress:type_name -> gungnir.engine.v1.PingProgressEvent
+	1,   // 113: gungnir.engine.v1.StateChangedEvent.previous_state:type_name -> gungnir.engine.v1.ConnectionState
+	1,   // 114: gungnir.engine.v1.StateChangedEvent.current_state:type_name -> gungnir.engine.v1.ConnectionState
+	2,   // 115: gungnir.engine.v1.StateChangedEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	20,  // 116: gungnir.engine.v1.StateChangedEvent.status:type_name -> gungnir.engine.v1.EngineStatus
+	22,  // 117: gungnir.engine.v1.UserInfoEvent.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	19,  // 118: gungnir.engine.v1.NetChangedEvent.network:type_name -> gungnir.engine.v1.NetworkFingerprint
+	29,  // 119: gungnir.engine.v1.TimelineEvent.entry:type_name -> gungnir.engine.v1.TimelineEntry
+	13,  // 120: gungnir.engine.v1.StepProgressEvent.task_kind:type_name -> gungnir.engine.v1.StepTaskKind
+	14,  // 121: gungnir.engine.v1.StepProgressEvent.status:type_name -> gungnir.engine.v1.StepStatus
+	2,   // 122: gungnir.engine.v1.StepProgressEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	22,  // 123: gungnir.engine.v1.AddSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	23,  // 124: gungnir.engine.v1.AddSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	2,   // 125: gungnir.engine.v1.AddSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	22,  // 126: gungnir.engine.v1.RefreshSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	23,  // 127: gungnir.engine.v1.RefreshSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	2,   // 128: gungnir.engine.v1.RefreshSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	23,  // 129: gungnir.engine.v1.ListServersResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	20,  // 130: gungnir.engine.v1.SelectServerResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	26,  // 131: gungnir.engine.v1.GetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
+	26,  // 132: gungnir.engine.v1.SetSettingsRequest.settings:type_name -> gungnir.engine.v1.Settings
+	26,  // 133: gungnir.engine.v1.SetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
+	21,  // 134: gungnir.engine.v1.ResetHwidResponse.hwid:type_name -> gungnir.engine.v1.HwidInfo
+	28,  // 135: gungnir.engine.v1.GetZapretStatusResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	11,  // 136: gungnir.engine.v1.SetZapretConfigRequest.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
+	12,  // 137: gungnir.engine.v1.SetZapretConfigRequest.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
+	28,  // 138: gungnir.engine.v1.SetZapretConfigResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	28,  // 139: gungnir.engine.v1.InstallOrUpdateZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	28,  // 140: gungnir.engine.v1.RollbackZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	29,  // 141: gungnir.engine.v1.GetTimelineResponse.entries:type_name -> gungnir.engine.v1.TimelineEntry
+	142, // [142:142] is the sub-list for method output_type
+	142, // [142:142] is the sub-list for method input_type
+	142, // [142:142] is the sub-list for extension type_name
+	142, // [142:142] is the sub-list for extension extendee
+	0,   // [0:142] is the sub-list for field type_name
 }
 
 func init() { file_engine_proto_init() }
@@ -8631,6 +8779,7 @@ func file_engine_proto_init() {
 		(*EngineRequest_ResetNetwork)(nil),
 		(*EngineRequest_ExportDiagnostics)(nil),
 		(*EngineRequest_CheckUpdate)(nil),
+		(*EngineRequest_DownloadUpdate)(nil),
 	}
 	file_engine_proto_msgTypes[3].OneofWrappers = []any{
 		(*EngineResponse_Error)(nil),
@@ -8666,6 +8815,7 @@ func file_engine_proto_init() {
 		(*EngineResponse_ResetNetwork)(nil),
 		(*EngineResponse_ExportDiagnostics)(nil),
 		(*EngineResponse_CheckUpdate)(nil),
+		(*EngineResponse_DownloadUpdate)(nil),
 	}
 	file_engine_proto_msgTypes[27].OneofWrappers = []any{
 		(*EngineEvent_Gap)(nil),
@@ -8684,7 +8834,7 @@ func file_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_engine_proto_rawDesc), len(file_engine_proto_rawDesc)),
 			NumEnums:      15,
-			NumMessages:   89,
+			NumMessages:   91,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -865,6 +865,20 @@ class PipeEngineClient implements EngineClient {
   }
 
   @override
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  }) {
+    return _call(
+      pb.EngineRequest(
+        downloadUpdate: pb.DownloadUpdateRequest(
+          includePrerelease: includePrerelease,
+        ),
+      ),
+      (pb.EngineResponse r) => r.downloadUpdate,
+    );
+  }
+
+  @override
   Future<void> restartDaemon() {
     if (_disposed) {
       throw StateError('PipeEngineClient has been disposed');

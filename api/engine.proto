@@ -88,6 +88,7 @@ message EngineRequest {
 
     // Updates
     CheckUpdateRequest check_update = 50;
+    DownloadUpdateRequest download_update = 51;
   }
 }
 
@@ -138,6 +139,7 @@ message EngineResponse {
 
     // Updates
     CheckUpdateResponse check_update = 50;
+    DownloadUpdateResponse download_update = 51;
   }
 }
 
@@ -835,4 +837,14 @@ message CheckUpdateResponse {
   string download_url = 5;
   string sha256 = 6;
   int64 published_at_unix = 7;
+}
+
+message DownloadUpdateRequest {
+  bool include_prerelease = 1;
+}
+
+message DownloadUpdateResponse {
+  string installer_path = 1;
+  string version = 2;
+  string sha256 = 3;
 }

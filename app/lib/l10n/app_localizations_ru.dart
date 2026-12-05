@@ -1044,6 +1044,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get settingsDownloadAndInstallUpdate => 'Скачать и установить';
+
+  @override
+  String get settingsDownloadingUpdate => 'Скачивание и проверка...';
+
+  @override
+  String get settingsUpdateIntegrityError =>
+      'Ошибка проверки целостности (SHA-256): скачанный файл удалён.';
+
+  @override
   String get settingsZapretPackageTitle => 'Пакет Zapret';
 
   @override

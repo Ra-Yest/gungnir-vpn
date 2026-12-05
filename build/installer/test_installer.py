@@ -12,6 +12,7 @@ INSTALLER_DIR = Path(__file__).resolve().parent
 if str(INSTALLER_DIR) not in sys.path:
     sys.path.insert(0, str(INSTALLER_DIR))
 
+import make_release_assets  # noqa: E402
 import stage_payload  # noqa: E402
 
 ISS_PATH = INSTALLER_DIR / "gungnir-vpn.iss"
@@ -135,6 +136,21 @@ class InstallerPayloadStagingTests(unittest.TestCase):
 
             errs = stage_payload.verify_staged_payload(out_dir)
             self.assertTrue(any("wintun.dll" in e for e in errs), errs)
+
+    def test_generate_release_assets_writes_companion_and_sums(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist_dir = Path(tmp) / "dist"
+            dist_dir.mkdir(parents=True, exist_ok=True)
+            installer = dist_dir / "GungnirVPN-Setup-1.0.0.exe"
+            installer.write_bytes(b"MZ-test-installer-payload")
+
+            companion, sums, digest = make_release_assets.generate_release_assets(installer)
+            self.assertEqual(len(digest), 64)
+            expected_line = f"{digest}  GungnirVPN-Setup-1.0.0.exe\n"
+            self.assertEqual(companion.name, "GungnirVPN-Setup-1.0.0.exe.sha256")
+            self.assertEqual(companion.read_text(encoding="utf-8"), expected_line)
+            self.assertEqual(sums.name, "SHA256SUMS.txt")
+            self.assertEqual(sums.read_text(encoding="utf-8"), expected_line)
 
 
 if __name__ == "__main__":

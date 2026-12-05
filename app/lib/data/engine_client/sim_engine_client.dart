@@ -1466,6 +1466,16 @@ class SimEngineClient implements EngineClient {
   }
 
   @override
+  Future<pb.DownloadUpdateResponse> downloadUpdate({
+    bool includePrerelease = false,
+  }) async {
+    throw const EngineRpcException(
+      code: pb.ErrorCode.ERROR_CODE_NOT_FOUND,
+      message: 'В симуляторе нет доступных обновлений.',
+    );
+  }
+
+  @override
   Future<void> restartDaemon() async {
     if (_disposed) {
       throw StateError('SimEngineClient has been disposed');

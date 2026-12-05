@@ -461,6 +461,7 @@ func (s *Simulator) registerHandlers() {
 	s.handlers[rpc.MethodResetNetwork] = s.handleResetNetwork
 	s.handlers[rpc.MethodExportDiagnostics] = s.handleExportDiagnostics
 	s.handlers[rpc.MethodCheckUpdate] = s.handleCheckUpdate
+	s.handlers[rpc.MethodDownloadUpdate] = s.handleDownloadUpdate
 }
 
 func (s *Simulator) handleHello(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
@@ -1353,6 +1354,10 @@ func (s *Simulator) handleCheckUpdate(_ context.Context, _ *enginev1.EngineReque
 			},
 		},
 	}
+}
+
+func (s *Simulator) handleDownloadUpdate(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+	return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "no update available in simulator", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 }
 
 func (s *Simulator) launchReplayLocked(steps []ScenarioStep) {

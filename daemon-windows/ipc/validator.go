@@ -143,6 +143,10 @@ func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
 		if m.CheckUpdate == nil {
 			return errors.New("check_update request is required")
 		}
+	case *enginev1.EngineRequest_DownloadUpdate:
+		if m.DownloadUpdate == nil {
+			return errors.New("download_update request is required")
+		}
 	}
 	return nil
 }

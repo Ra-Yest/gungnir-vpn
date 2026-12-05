@@ -702,6 +702,15 @@ const EngineRequest$json = {
       '9': 0,
       '10': 'checkUpdate'
     },
+    {
+      '1': 'download_update',
+      '3': 51,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.DownloadUpdateRequest',
+      '9': 0,
+      '10': 'downloadUpdate'
+    },
   ],
   '8': [
     {'1': 'method'},
@@ -758,7 +767,9 @@ final $typed_data.Uint8List engineRequestDescriptor = $convert.base64Decode(
     'V0TmV0d29ya1JlcXVlc3RIAFIMcmVzZXROZXR3b3JrElwKEmV4cG9ydF9kaWFnbm9zdGljcxgr'
     'IAEoCzIrLmd1bmduaXIuZW5naW5lLnYxLkV4cG9ydERpYWdub3N0aWNzUmVxdWVzdEgAUhFleH'
     'BvcnREaWFnbm9zdGljcxJKCgxjaGVja191cGRhdGUYMiABKAsyJS5ndW5nbmlyLmVuZ2luZS52'
-    'MS5DaGVja1VwZGF0ZVJlcXVlc3RIAFILY2hlY2tVcGRhdGVCCAoGbWV0aG9k');
+    'MS5DaGVja1VwZGF0ZVJlcXVlc3RIAFILY2hlY2tVcGRhdGUSUwoPZG93bmxvYWRfdXBkYXRlGD'
+    'MgASgLMiguZ3VuZ25pci5lbmdpbmUudjEuRG93bmxvYWRVcGRhdGVSZXF1ZXN0SABSDmRvd25s'
+    'b2FkVXBkYXRlQggKBm1ldGhvZA==');
 
 @$core.Deprecated('Use engineResponseDescriptor instead')
 const EngineResponse$json = {
@@ -1061,6 +1072,15 @@ const EngineResponse$json = {
       '9': 0,
       '10': 'checkUpdate'
     },
+    {
+      '1': 'download_update',
+      '3': 51,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.DownloadUpdateResponse',
+      '9': 0,
+      '10': 'downloadUpdate'
+    },
   ],
   '8': [
     {'1': 'result'},
@@ -1119,7 +1139,8 @@ final $typed_data.Uint8List engineResponseDescriptor = $convert.base64Decode(
     'R3b3JrEl0KEmV4cG9ydF9kaWFnbm9zdGljcxgrIAEoCzIsLmd1bmduaXIuZW5naW5lLnYxLkV4'
     'cG9ydERpYWdub3N0aWNzUmVzcG9uc2VIAFIRZXhwb3J0RGlhZ25vc3RpY3MSSwoMY2hlY2tfdX'
     'BkYXRlGDIgASgLMiYuZ3VuZ25pci5lbmdpbmUudjEuQ2hlY2tVcGRhdGVSZXNwb25zZUgAUgtj'
-    'aGVja1VwZGF0ZUIICgZyZXN1bHQ=');
+    'aGVja1VwZGF0ZRJUCg9kb3dubG9hZF91cGRhdGUYMyABKAsyKS5ndW5nbmlyLmVuZ2luZS52MS'
+    '5Eb3dubG9hZFVwZGF0ZVJlc3BvbnNlSABSDmRvd25sb2FkVXBkYXRlQggKBnJlc3VsdA==');
 
 @$core.Deprecated('Use networkFingerprintDescriptor instead')
 const NetworkFingerprint$json = {
@@ -3254,3 +3275,38 @@ final $typed_data.Uint8List checkUpdateResponseDescriptor = $convert.base64Decod
     'hhbmdlbG9nEiEKDGRvd25sb2FkX3VybBgFIAEoCVILZG93bmxvYWRVcmwSFgoGc2hhMjU2GAYg'
     'ASgJUgZzaGEyNTYSKgoRcHVibGlzaGVkX2F0X3VuaXgYByABKANSD3B1Ymxpc2hlZEF0VW5peA'
     '==');
+
+@$core.Deprecated('Use downloadUpdateRequestDescriptor instead')
+const DownloadUpdateRequest$json = {
+  '1': 'DownloadUpdateRequest',
+  '2': [
+    {
+      '1': 'include_prerelease',
+      '3': 1,
+      '4': 1,
+      '5': 8,
+      '10': 'includePrerelease'
+    },
+  ],
+};
+
+/// Descriptor for `DownloadUpdateRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List downloadUpdateRequestDescriptor = $convert.base64Decode(
+    'ChVEb3dubG9hZFVwZGF0ZVJlcXVlc3QSLQoSaW5jbHVkZV9wcmVyZWxlYXNlGAEgASgIUhFpbm'
+    'NsdWRlUHJlcmVsZWFzZQ==');
+
+@$core.Deprecated('Use downloadUpdateResponseDescriptor instead')
+const DownloadUpdateResponse$json = {
+  '1': 'DownloadUpdateResponse',
+  '2': [
+    {'1': 'installer_path', '3': 1, '4': 1, '5': 9, '10': 'installerPath'},
+    {'1': 'version', '3': 2, '4': 1, '5': 9, '10': 'version'},
+    {'1': 'sha256', '3': 3, '4': 1, '5': 9, '10': 'sha256'},
+  ],
+};
+
+/// Descriptor for `DownloadUpdateResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List downloadUpdateResponseDescriptor = $convert.base64Decode(
+    'ChZEb3dubG9hZFVwZGF0ZVJlc3BvbnNlEiUKDmluc3RhbGxlcl9wYXRoGAEgASgJUg1pbnN0YW'
+    'xsZXJQYXRoEhgKB3ZlcnNpb24YAiABKAlSB3ZlcnNpb24SFgoGc2hhMjU2GAMgASgJUgZzaGEy'
+    'NTY=');

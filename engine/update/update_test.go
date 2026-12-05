@@ -460,6 +460,95 @@ func TestCheckerMultiPlatformReleaseMatchesWindowsCompanionSHA256(t *testing.T) 
 	}
 }
 
+func TestCheckerSHA256SUMSFormatDownloadAndMismatchCleanup(t *testing.T) {
+	installerBytes := []byte("MZ-gungnir-setup-1.0.1-release-binary")
+	validSHA := sha256Hex(installerBytes)
+	wrongSHA := sha256Hex([]byte("corrupted-installer-bytes"))
+
+	var (
+		baseURL  string
+		serveBad atomic.Bool
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases/latest":
+			shaToServe := validSHA
+			if serveBad.Load() {
+				shaToServe = wrongSHA
+			}
+			_, _ = fmt.Fprintf(w, `{
+				"tag_name": "v1.0.1",
+				"body": "Release 1.0.1 changelog",
+				"published_at": "2026-12-05T18:00:00Z",
+				"assets": [
+					{"name": "GungnirVPN-Setup-1.0.1.exe", "browser_download_url": "%s/download/GungnirVPN-Setup-1.0.1.exe"},
+					{"name": "SHA256SUMS.txt", "browser_download_url": "%s/download/SHA256SUMS.txt"}
+				]
+			}`, baseURL, baseURL)
+			_ = shaToServe
+		case "/download/SHA256SUMS.txt":
+			shaToServe := validSHA
+			if serveBad.Load() {
+				shaToServe = wrongSHA
+			}
+			_, _ = fmt.Fprintf(w, "%s  other-file.zip\n%s  GungnirVPN-Setup-1.0.1.exe\n", wrongSHA, shaToServe)
+		case "/download/GungnirVPN-Setup-1.0.1.exe":
+			_, _ = w.Write(installerBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	baseURL = srv.URL
+
+	checker, err := NewChecker(CheckerConfig{
+		CurrentVersion:        "1.0.0",
+		MetadataURL:           srv.URL + "/releases/latest",
+		HTTPClient:            srv.Client(),
+		AllowInsecureTestURLs: true,
+	})
+	if err != nil {
+		t.Fatalf("NewChecker: %v", err)
+	}
+
+	res, err := checker.Check(context.Background(), false)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !res.UpdateAvailable || res.CurrentVersion != "1.0.0" || res.LatestVersion != "1.0.1" {
+		t.Fatalf("expected 1.0.0 -> 1.0.1 update available, got %+v", res)
+	}
+	if res.Changelog != "Release 1.0.1 changelog" || res.SHA256 != validSHA {
+		t.Fatalf("unexpected metadata from SHA256SUMS.txt: %+v", res)
+	}
+
+	destDir := t.TempDir()
+	dlResp, err := checker.DownloadUpdate(context.Background(), false, destDir)
+	if err != nil {
+		t.Fatalf("DownloadUpdate(valid): %v", err)
+	}
+	if dlResp.GetVersion() != "1.0.1" || dlResp.GetSha256() != validSHA {
+		t.Fatalf("unexpected DownloadUpdateResponse: %+v", dlResp)
+	}
+	if err := VerifyFileSHA256(dlResp.GetInstallerPath(), validSHA); err != nil {
+		t.Fatalf("VerifyFileSHA256: %v", err)
+	}
+
+	// Mismatched SHA-256 must fail and leave no temporary or installer file behind.
+	serveBad.Store(true)
+	badDir := t.TempDir()
+	if _, err := checker.DownloadUpdate(context.Background(), false, badDir); !errors.Is(err, ErrSHA256Mismatch) {
+		t.Fatalf("expected ErrSHA256Mismatch, got %v", err)
+	}
+	entries, err := os.ReadDir(badDir)
+	if err != nil {
+		t.Fatalf("ReadDir(badDir): %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected failed download temp file to be deleted, found %d entries", len(entries))
+	}
+}
+
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])

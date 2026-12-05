@@ -63,6 +63,7 @@ const (
 	MethodResetNetwork         = "reset_network"
 	MethodExportDiagnostics    = "export_diagnostics"
 	MethodCheckUpdate          = "check_update"
+	MethodDownloadUpdate       = "download_update"
 )
 
 // HandlerFunc processes an EngineRequest and returns an EngineResponse.
@@ -71,6 +72,11 @@ type HandlerFunc func(ctx context.Context, req *enginev1.EngineRequest) *enginev
 // UpdateChecker checks GitHub Releases (or a configured endpoint) for newer app releases.
 type UpdateChecker interface {
 	CheckUpdate(ctx context.Context, includePrerelease bool) (*enginev1.CheckUpdateResponse, error)
+}
+
+// UpdateDownloader downloads and verifies an available app update installer.
+type UpdateDownloader interface {
+	DownloadUpdate(ctx context.Context, includePrerelease bool, destDir string) (*enginev1.DownloadUpdateResponse, error)
 }
 
 // ServerOption configures the RPC Server.
@@ -101,15 +107,21 @@ func WithUpdateChecker(u UpdateChecker) ServerOption {
 	return func(s *Server) { s.updateChecker = u }
 }
 
+// WithUpdateDownloadDir sets the destination directory for verified update installers.
+func WithUpdateDownloadDir(dir string) ServerOption {
+	return func(s *Server) { s.updateDownloadDir = dir }
+}
+
 // Server exposes length-prefixed binary Protobuf RPC handling over any stream
 // or byte slice, with extensible RegisterHandler hooks for downstream modules.
 type Server struct {
-	actor         *orchestrator.Actor
-	adapter       libxray.Adapter
-	bus           *EventBus
-	features      []string
-	now           func() time.Time
-	updateChecker UpdateChecker
+	actor             *orchestrator.Actor
+	adapter           libxray.Adapter
+	bus               *EventBus
+	features          []string
+	now               func() time.Time
+	updateChecker     UpdateChecker
+	updateDownloadDir string
 
 	mu       sync.RWMutex
 	handlers map[string]HandlerFunc
@@ -208,6 +220,7 @@ func (s *Server) registerCoreHandlers() {
 	s.RegisterHandler(MethodTestRoute, s.requireActor(s.handleTestRoute))
 	s.RegisterHandler(MethodGetTimeline, s.requireActor(s.handleGetTimeline))
 	s.RegisterHandler(MethodCheckUpdate, s.handleCheckUpdate)
+	s.RegisterHandler(MethodDownloadUpdate, s.handleDownloadUpdate)
 }
 
 var methodOneofDesc = (&enginev1.EngineRequest{}).ProtoReflect().Descriptor().Oneofs().ByName("method")
@@ -521,12 +534,38 @@ func (s *Server) handleCheckUpdate(ctx context.Context, req *enginev1.EngineRequ
 	}
 }
 
+func (s *Server) handleDownloadUpdate(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	du := req.GetDownloadUpdate()
+	if du == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "download_update request is required", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	if s.updateChecker == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_UNAVAILABLE, "update checker unavailable", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	downloader, ok := s.updateChecker.(UpdateDownloader)
+	if !ok {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_UNAVAILABLE, "update downloader unavailable", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	res, err := downloader.DownloadUpdate(ctx, du.GetIncludePrerelease(), s.updateDownloadDir)
+	if err != nil {
+		return mapUpdateErrResp(err)
+	}
+	if res == nil {
+		return errResp(enginev1.ErrorCode_ERROR_CODE_INTERNAL, "update downloader returned nil response", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
+	}
+	return &enginev1.EngineResponse{
+		Result: &enginev1.EngineResponse_DownloadUpdate{DownloadUpdate: res},
+	}
+}
+
 func mapUpdateErrResp(err error) *enginev1.EngineResponse {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return errResp(enginev1.ErrorCode_ERROR_CODE_CANCELLED, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	case errors.Is(err, context.DeadlineExceeded):
 		return errResp(enginev1.ErrorCode_ERROR_CODE_TIMEOUT, err.Error(), enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT)
+	case errors.Is(err, update.ErrAlreadyUpToDate):
+		return errResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	case errors.Is(err, update.ErrInvalidMetadata),
 		errors.Is(err, update.ErrMissingSHA256),
 		errors.Is(err, update.ErrInvalidSHA256),
