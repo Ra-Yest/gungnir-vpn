@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -77,7 +77,7 @@ void main() {
     late Map<String, dynamic> fixture;
 
     setUpAll(() {
-      final File f = _resolveRepoFile('.contracts/fixtures/rpc_wire_negative.json');
+      final File f = _resolveRepoFile('testdata/contracts/rpc_wire_negative.json');
       fixture = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
     });
 

@@ -1,4 +1,4 @@
-package store_test
+﻿package store_test
 
 import (
 	"context"
@@ -128,7 +128,7 @@ func TestStoreMigrationsIdempotencyAndVault(t *testing.T) {
 func TestSubscriptionUpsertPreservesFavoriteCachesAndSecretRefs(t *testing.T) {
 	ctx := context.Background()
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "sub_expiry_and_persistence.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "sub_expiry_and_persistence.json"))
 	if err != nil {
 		t.Fatalf("read sub_expiry_and_persistence.json: %v", err)
 	}

@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -68,7 +68,7 @@ void main() {
 
   setUpAll(() {
     final File fsmFile = _resolveRepoFile(
-      '.contracts/fixtures/fsm_transitions_v3_5.json',
+      'testdata/contracts/fsm_transitions_v3_5.json',
     );
     final Map<String, dynamic> fsmJson =
         jsonDecode(fsmFile.readAsStringSync()) as Map<String, dynamic>;

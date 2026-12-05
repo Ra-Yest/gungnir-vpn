@@ -1,4 +1,4 @@
-//go:build windows
+﻿//go:build windows
 
 package ipc
 
@@ -301,7 +301,7 @@ func TestPipeServerSubscribeEventsResponseStrictlyBeforeEvents(t *testing.T) {
 }
 
 func TestPipeServerNegativeContractEventBufferOverflowSeqGap(t *testing.T) {
-	fixturePath := filepath.Join("..", "..", ".contracts", "fixtures", "rpc_wire_negative.json")
+	fixturePath := filepath.Join("..", "..", "testdata", "contracts", "rpc_wire_negative.json")
 	raw, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatalf("read contract fixture: %v", err)

@@ -1,4 +1,4 @@
-//go:build windows
+﻿//go:build windows
 
 package diag
 
@@ -446,7 +446,7 @@ func TestStartDiagnosticsUniqueOpIDsAndConcurrentRestartClose(t *testing.T) {
 
 func loadForbiddenIPCSubstringsFromFixture(t *testing.T) []string {
 	t.Helper()
-	fixturePath := filepath.Join("..", "..", ".contracts", "fixtures", "rpc_wire_negative.json")
+	fixturePath := filepath.Join("..", "..", "testdata", "contracts", "rpc_wire_negative.json")
 	raw, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatalf("read fixture %s: %v", fixturePath, err)

@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
@@ -58,7 +58,7 @@ pb.ConnectionMode safeConnectionMode(pb.ConnectionMode? value) =>
         : (pb.ConnectionMode.valueOf(value.value) ??
             pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED);
 
-/// Forbidden raw JSON / secret markers per `.contracts/fixtures/rpc_wire_negative.json`.
+/// Forbidden raw JSON / secret markers per `testdata/contracts/rpc_wire_negative.json`.
 ///
 /// The fixture UUID is assembled from segments so `check_secrets.py` does not
 /// report a false-positive hardcoded secret literal in production source.

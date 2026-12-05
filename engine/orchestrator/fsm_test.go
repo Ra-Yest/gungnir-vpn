@@ -1,4 +1,4 @@
-package orchestrator_test
+﻿package orchestrator_test
 
 import (
 	"encoding/json"
@@ -53,7 +53,7 @@ func repoRoot(t *testing.T) string {
 
 func TestFSMMatchesContractFixture1To1(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "fsm_transitions_v3_5.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "fsm_transitions_v3_5.json"))
 	if err != nil {
 		t.Fatalf("read fsm fixture: %v", err)
 	}

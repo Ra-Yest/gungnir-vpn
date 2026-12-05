@@ -1,4 +1,4 @@
-package enginesim_test
+﻿package enginesim_test
 
 import (
 	"bytes"
@@ -274,7 +274,7 @@ func TestSimulatorEnforcesRPCWireNegativeFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
-	fixPath := filepath.Clean(filepath.Join(wd, "..", ".contracts", "fixtures", "rpc_wire_negative.json"))
+	fixPath := filepath.Clean(filepath.Join(wd, "..", "testdata", "contracts", "rpc_wire_negative.json"))
 	rawFix, err := os.ReadFile(fixPath)
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)

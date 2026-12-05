@@ -1,4 +1,4 @@
-package api_test
+﻿package api_test
 
 import (
 	"bytes"
@@ -68,7 +68,7 @@ func pascalToUpperSnake(name string) string {
 
 func TestFSMStatesMatchContractFixture(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "fsm_transitions_v3_5.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "fsm_transitions_v3_5.json"))
 	if err != nil {
 		t.Fatalf("read fsm fixture: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestReasonsCatalogSyncedAndMatchesProto(t *testing.T) {
 
 func TestNoForbiddenRawJSONFieldsInProto(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "rpc_wire_negative.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "rpc_wire_negative.json"))
 	if err != nil {
 		t.Fatalf("read rpc_wire_negative.json: %v", err)
 	}

@@ -1,4 +1,4 @@
-//go:build windows
+﻿//go:build windows
 
 package ipc
 
@@ -228,7 +228,7 @@ type zeroTrustCase struct {
 }
 
 func TestNegativeContractFixtureRPCWireNegative(t *testing.T) {
-	fixturePath := filepath.Join("..", "..", ".contracts", "fixtures", "rpc_wire_negative.json")
+	fixturePath := filepath.Join("..", "..", "testdata", "contracts", "rpc_wire_negative.json")
 	raw, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatalf("read contract fixture %s: %v", fixturePath, err)

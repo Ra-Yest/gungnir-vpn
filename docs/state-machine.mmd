@@ -1,0 +1,53 @@
+%% Code generated from engine/orchestrator/fsm.go; DO NOT EDIT.
+stateDiagram-v2
+    [*] --> Idle
+    state "Any Active/Non-Idle State" as Any
+
+    Idle --> Starting : TR-01 Connect [has_last_good]
+    Idle --> Probing : TR-02 Connect [no_last_good]
+    Probing --> Starting : TR-03 CandidateSelected
+    Starting --> ConnectedUnverified : TR-04 CoreStarted
+    ConnectedUnverified --> ConnectedVerified : TR-05 Phase2Passed
+    Verifying --> ConnectedVerified : TR-05 Phase2Passed
+    ConnectedUnverified --> Degraded : TR-06 ChannelDegraded [stall_16kb_or_confirmed_dead_pipe_or_probe_failed]
+    ConnectedVerified --> Degraded : TR-06 ChannelDegraded [stall_16kb_or_confirmed_dead_pipe_or_probe_failed]
+    Degraded --> Switching : TR-07 SwitchNode [has_live_candidate]
+    Switching --> ConnectedUnverified : TR-08 SwitchCompleted
+    Degraded --> Quarantine : TR-09 NoLiveCandidates
+    Quarantine --> Failover : TR-10 InitiateFailover
+    Failover --> Starting : TR-11 CandidateSelected
+    ConnectedVerified --> Applying : TR-12 ApplySettings [live_rules_mode_or_mtu_change]
+    ConnectedUnverified --> Applying : TR-12 ApplySettings [live_rules_mode_or_mtu_change]
+    Degraded --> Applying : TR-12 ApplySettings [live_rules_mode_or_mtu_change]
+    Applying --> Verifying : TR-13 ApplySubmitted
+    Applying --> Rollback : TR-14 ApplyTimeout15s [from_applying]
+    Verifying --> Rollback : TR-14 ApplyTimeout15s [from_applying]
+    Rollback --> Verifying : TR-15 RollbackRestored
+    Any --> Offline : TR-16 NetworkLost3s [not_idle_and_not_stopping]
+    Any --> Suspended : TR-17 OsSuspend [not_idle]
+    Any --> Switching : TR-18 NetChanged [active_or_offline_or_suspended]
+    Switching --> Verifying : TR-19 NetSwitchReady
+    Any --> Attention : TR-20 AttentionRequired [reason_in(SUB_STUB,HWID_LIMIT,SUB_EXPIRED,SUB_QUOTA,PERM_VPN_DENIED,REVOKED_BY_SYSTEM)]
+    Starting --> Fault : TR-21 CoreStartFailed [consecutive_failures >= 3]
+    Verifying --> Fault : TR-21 CoreStartFailed [consecutive_failures >= 3]
+    Probing --> Stopping : TR-22 Disconnect
+    Starting --> Stopping : TR-22 Disconnect
+    ConnectedUnverified --> Stopping : TR-22 Disconnect
+    ConnectedVerified --> Stopping : TR-22 Disconnect
+    Applying --> Stopping : TR-22 Disconnect
+    Rollback --> Stopping : TR-22 Disconnect
+    Verifying --> Stopping : TR-22 Disconnect
+    Degraded --> Stopping : TR-22 Disconnect
+    Switching --> Stopping : TR-22 Disconnect
+    Quarantine --> Stopping : TR-22 Disconnect
+    Failover --> Stopping : TR-22 Disconnect
+    Offline --> Stopping : TR-22 Disconnect
+    Suspended --> Stopping : TR-22 Disconnect
+    Stopping --> Idle : TR-23 CoreStopped
+    Attention --> Idle : TR-24 UserResetOrReconnect
+    Fault --> Idle : TR-24 UserResetOrReconnect
+
+    %% Explicit Forbidden Transitions:
+    %% FORBIDDEN: Idle --> ConnectedVerified (Must pass through Starting and ConnectedUnverified (Phase 2 verification))
+    %% FORBIDDEN: Attention --> Starting (Attention stops automatic retries; must return via explicit user action)
+    %% FORBIDDEN: ConnectedVerified --> Fault (Live channel degradation goes through Degraded/Switching, not immediate Fault)

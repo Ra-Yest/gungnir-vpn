@@ -1,4 +1,4 @@
-package enginesim
+﻿package enginesim
 
 import (
 	"embed"
@@ -368,7 +368,7 @@ type fsmFixtureDoc struct {
 }
 
 // ValidateScenarioAgainstFixture cross-checks every transition in sc directly
-// against the raw JSON of .contracts/fixtures/fsm_transitions_v3_5.json.
+// against the raw JSON of testdata/contracts/fsm_transitions_v3_5.json.
 func ValidateScenarioAgainstFixture(sc *Scenario, fixtureJSON []byte) error {
 	if err := ValidateScenarioFSM(sc); err != nil {
 		return err

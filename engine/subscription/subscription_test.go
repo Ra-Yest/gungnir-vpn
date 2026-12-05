@@ -1,4 +1,4 @@
-package subscription_test
+﻿package subscription_test
 
 import (
 	"context"
@@ -120,7 +120,7 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read real-sub-01-b64.txt: %v", err)
 	}
-	expectedBytes, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "sub_real_expected.json"))
+	expectedBytes, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "sub_real_expected.json"))
 	if err != nil {
 		t.Fatalf("read sub_real_expected.json: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestParseRealSubFixtureAndReorderingIdempotency(t *testing.T) {
 
 func TestJSONArrayClassificationAndRuleDeduplication(t *testing.T) {
 	root := repoRoot(t)
-	expectedBytes, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "sub_real_expected.json"))
+	expectedBytes, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "sub_real_expected.json"))
 	if err != nil {
 		t.Fatalf("read sub_real_expected.json: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestJSONArrayClassificationAndRuleDeduplication(t *testing.T) {
 
 func TestHWIDValidationAndHTTP404Cases(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "sub_hwid_404.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "sub_hwid_404.json"))
 	if err != nil {
 		t.Fatalf("read sub_hwid_404.json: %v", err)
 	}
@@ -408,7 +408,7 @@ func TestHWIDValidationAndHTTP404Cases(t *testing.T) {
 
 func TestExpiryContractCasesIgnoreSkewedLocalClock(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, ".contracts", "fixtures", "sub_expiry_and_persistence.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "testdata", "contracts", "sub_expiry_and_persistence.json"))
 	if err != nil {
 		t.Fatalf("read sub_expiry_and_persistence.json: %v", err)
 	}

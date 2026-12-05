@@ -1,4 +1,4 @@
-package enginesim_test
+﻿package enginesim_test
 
 import (
 	"os"
@@ -15,7 +15,7 @@ func fsmFixtureBytes(t *testing.T) []byte {
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
-	path := filepath.Clean(filepath.Join(wd, "..", ".contracts", "fixtures", "fsm_transitions_v3_5.json"))
+	path := filepath.Clean(filepath.Join(wd, "..", "testdata", "contracts", "fsm_transitions_v3_5.json"))
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read fsm fixture %s: %v", path, err)

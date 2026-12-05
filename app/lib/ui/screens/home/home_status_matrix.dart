@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../../core/theme/tokens.dart';
@@ -38,7 +38,7 @@ enum HomeOrbVisualKind {
 }
 
 /// Canonical UI presentation resolved for every [pb.ConnectionState] in
-/// `.contracts/fixtures/fsm_transitions_v3_5.json`.
+/// `testdata/contracts/fsm_transitions_v3_5.json`.
 @immutable
 class HomeStatusPresentation {
   const HomeStatusPresentation({
@@ -69,7 +69,7 @@ class HomeStatusPresentation {
 }
 
 /// Canonical list of all 17 FSM states defined in
-/// `.contracts/fixtures/fsm_transitions_v3_5.json`.
+/// `testdata/contracts/fsm_transitions_v3_5.json`.
 const List<pb.ConnectionState> kCanonicalFsmStates = <pb.ConnectionState>[
   pb.ConnectionState.CONNECTION_STATE_IDLE,
   pb.ConnectionState.CONNECTION_STATE_PROBING,

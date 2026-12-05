@@ -1,4 +1,4 @@
-package rpc_test
+﻿package rpc_test
 
 import (
 	"bytes"
@@ -58,7 +58,7 @@ func newTestServer(t *testing.T, bus *rpc.EventBus) (*rpc.Server, *orchestrator.
 
 func TestRpcWireNegativeContract(t *testing.T) {
 	wd, _ := os.Getwd()
-	fixPath := filepath.Clean(filepath.Join(wd, "..", "..", ".contracts", "fixtures", "rpc_wire_negative.json"))
+	fixPath := filepath.Clean(filepath.Join(wd, "..", "..", "testdata", "contracts", "rpc_wire_negative.json"))
 	rawFix, err := os.ReadFile(fixPath)
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)

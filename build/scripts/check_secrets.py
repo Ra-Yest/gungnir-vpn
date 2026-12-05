@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Secret leak scanner for source files, configs, and diagnostic exports."""
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
 )
 
 EXCLUDED_REL_PREFIXES: tuple[tuple[str, ...], ...] = (
-    (".contracts", "fixtures"),
+    ("testdata", "contracts"),
     ("testdata", "fixtures"),
     ("app", "build"),
     ("android", "build"),

@@ -1,4 +1,4 @@
-"""Unit tests for build/scripts/check_secrets.py."""
+﻿"""Unit tests for build/scripts/check_secrets.py."""
 
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ class CheckSecretsTests(unittest.TestCase):
                 'const masked = "pbk=MASKED_PARAM_01_000000"\n',
                 encoding="utf-8",
             )
-            (root / ".contracts/fixtures").mkdir(parents=True)
-            (root / ".contracts/fixtures/sub.json").write_text(
+            (root / "testdata/contracts").mkdir(parents=True)
+            (root / "testdata/contracts/sub.json").write_text(
                 '{"uuid": "123e4567-e89b-12d3-a456-426614174000"}',
                 encoding="utf-8",
             )

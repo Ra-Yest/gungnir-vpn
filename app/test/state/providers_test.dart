@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
@@ -28,7 +28,7 @@ void main() {
     test('subscriptionProvider preserves <24h non-expired and total=0 unlimited per fixture',
         () async {
       final File fixtureFile = _resolveRepoFile(
-        '.contracts/fixtures/sub_expiry_and_persistence.json',
+        'testdata/contracts/sub_expiry_and_persistence.json',
       );
       final Map<String, dynamic> fixture =
           jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;

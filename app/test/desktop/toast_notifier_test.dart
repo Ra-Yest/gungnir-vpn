@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -370,7 +370,7 @@ void main() {
     test('honors C-SUB-EXPIRY-VAL for <24h, boundary expiry, 3d, and total=0 unlimited',
         () async {
       final File fixtureFile = _resolveRepoFile(
-        '.contracts/fixtures/sub_expiry_and_persistence.json',
+        'testdata/contracts/sub_expiry_and_persistence.json',
       );
       final Map<String, dynamic> fixture =
           jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
