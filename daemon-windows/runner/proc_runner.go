@@ -3,10 +3,10 @@
 package runner
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -18,7 +18,9 @@ import (
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/diag"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -26,7 +28,7 @@ const (
 	defaultStartupGracePeriod = 200 * time.Millisecond
 	defaultProbeReadyWait     = 2 * time.Second
 	probeReadyPollStep        = 20 * time.Millisecond
-	maxStderrBytes            = 16 * 1024
+	maxOutputTailBytes        = 4 * 1024
 )
 
 // ProcRunnerConfig configures ProcRunner for executing bin/xray.exe under a Windows Job Object.
@@ -280,7 +282,10 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 
 	cmd := exec.Command(exePath, args...)
 	cmd.Dir = filepath.Dir(exePath)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP,
+	}
 	if len(cfg.Env) > 0 {
 		env := os.Environ()
 		for k, v := range cfg.Env {
@@ -288,8 +293,10 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 		}
 		cmd.Env = env
 	}
-	stderrBuf := &cappedBuffer{max: maxStderrBytes}
+	stderrBuf := &ringBuffer{max: maxOutputTailBytes}
+	stdoutBuf := &ringBuffer{max: maxOutputTailBytes}
 	cmd.Stderr = stderrBuf
+	cmd.Stdout = stdoutBuf
 
 	if err := cmd.Start(); err != nil {
 		if ownedJob != nil {
@@ -335,7 +342,7 @@ func (r *ProcRunner) Start(ctx context.Context, cfg orchestrator.CoreStartConfig
 	r.lastArgs = append([]string(nil), args...)
 	r.mu.Unlock()
 
-	go r.watchProcess(cmd, ownedJob, configPath, errorPath, stderrBuf, exitCh, waitDone)
+	go r.watchProcess(cmd, ownedJob, configPath, errorPath, stderrBuf, stdoutBuf, exitCh, waitDone)
 
 	grace := r.cfg.StartupGracePeriod
 	if grace == 0 {
@@ -428,7 +435,8 @@ func (r *ProcRunner) watchProcess(
 	ownedJob *JobObject,
 	configPath string,
 	errorPath string,
-	stderrBuf *cappedBuffer,
+	stderrBuf *ringBuffer,
+	stdoutBuf *ringBuffer,
 	exitCh chan orchestrator.CoreExitInfo,
 	waitDone chan struct{},
 ) {
@@ -463,9 +471,18 @@ func (r *ProcRunner) watchProcess(
 	}
 	raw, reason, detail, _ := orchestrator.ParseErrorFile(errorPath)
 	if detail == "" {
-		detail = strings.TrimSpace(stderrBuf.String())
-		if detail != "" {
-			reason = orchestrator.ClassifyCoreError(detail)
+		stderrTail := strings.TrimSpace(stderrBuf.String())
+		stdoutTail := strings.TrimSpace(stdoutBuf.String())
+		rawTail := combineOutputTails(stderrTail, stdoutTail, maxOutputTailBytes)
+		if rawTail != "" {
+			maskedTail := diag.MaskSecrets(rawTail)
+			detail = maskedTail
+			reason = orchestrator.ClassifyCoreError(maskedTail)
+			if exitCode != 0 {
+				log.Printf("runner: xray exited (code %d) with empty error-file; output tail: %s", exitCode, maskedTail)
+			}
+		} else if exitCode != 0 {
+			log.Printf("runner: xray exited (code %d) with empty error-file and empty stdout/stderr", exitCode)
 		}
 	}
 	if reason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
@@ -489,7 +506,9 @@ func (r *ProcRunner) watchProcess(
 	}
 }
 
-// Stop terminates the active xray.exe process idempotently and waits for cleanup.
+// Stop terminates the active xray.exe process idempotently, attempting a
+// graceful CTRL_BREAK_EVENT shutdown first (bounded by StopTimeout) so Xray can
+// close the Wintun adapter and WFP filters before falling back to force-kill.
 func (r *ProcRunner) Stop(ctx context.Context) error {
 	r.mu.Lock()
 	if !r.running || r.cmd == nil {
@@ -502,12 +521,6 @@ func (r *ProcRunner) Stop(ctx context.Context) error {
 	waitDone := r.waitDone
 	r.mu.Unlock()
 
-	if ownedJob != nil {
-		_ = ownedJob.Close()
-	} else if cmd.Process != nil {
-		_ = cmd.Process.Kill()
-	}
-
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -515,6 +528,42 @@ func (r *ProcRunner) Stop(ctx context.Context) error {
 	if timeout <= 0 {
 		timeout = defaultStopTimeout
 	}
+
+	gracefulSent := false
+	if cmd.Process != nil && cmd.Process.Pid > 0 {
+		if err := windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(cmd.Process.Pid)); err == nil {
+			gracefulSent = true
+		}
+	}
+
+	if gracefulSent && waitDone != nil {
+		graceTimer := time.NewTimer(timeout)
+		select {
+		case <-waitDone:
+			graceTimer.Stop()
+			if ownedJob != nil {
+				_ = ownedJob.Close()
+			}
+			return nil
+		case <-ctx.Done():
+			graceTimer.Stop()
+			forceTerminateCore(ownedJob, cmd)
+			select {
+			case <-waitDone:
+			case <-time.After(time.Second):
+			}
+			return ctx.Err()
+		case <-graceTimer.C:
+			log.Printf("runner: graceful stop timed out after %s; force-terminating xray.exe (pid=%d)", timeout, cmd.Process.Pid)
+		}
+	}
+
+	forceTerminateCore(ownedJob, cmd)
+
+	if waitDone == nil {
+		return nil
+	}
+
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 
@@ -531,6 +580,14 @@ func (r *ProcRunner) Stop(ctx context.Context) error {
 			_ = cmd.Process.Kill()
 		}
 		return errors.New("runner: timed out waiting for xray process exit")
+	}
+}
+
+func forceTerminateCore(ownedJob *JobObject, cmd *exec.Cmd) {
+	if ownedJob != nil {
+		_ = ownedJob.Close()
+	} else if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Kill()
 	}
 }
 
@@ -576,28 +633,100 @@ func preCreateErrorFile(path string) error {
 	return f.Close()
 }
 
-type cappedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-	max int
-}
+func combineOutputTails(stderrTail, stdoutTail string, maxBytes int) string {
+	switch {
+	case stderrTail == "" && stdoutTail == "":
+		return ""
+	case stderrTail == "":
+		if maxBytes > 0 && len(stdoutTail) > maxBytes {
+			return stdoutTail[len(stdoutTail)-maxBytes:]
+		}
+		return stdoutTail
+	case stdoutTail == "":
+		if maxBytes > 0 && len(stderrTail) > maxBytes {
+			return stderrTail[len(stderrTail)-maxBytes:]
+		}
+		return stderrTail
+	}
 
-func (b *cappedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.buf.Len() < b.max {
-		rem := b.max - b.buf.Len()
-		if len(p) > rem {
-			_, _ = b.buf.Write(p[:rem])
-		} else {
-			_, _ = b.buf.Write(p)
+	if maxBytes <= 0 || len(stdoutTail)+1+len(stderrTail) <= maxBytes {
+		return stdoutTail + "\n" + stderrTail
+	}
+
+	// Preserve the tail of both streams when their combined size exceeds maxBytes.
+	half := maxBytes / 2
+	if len(stderrTail) <= half {
+		rem := maxBytes - len(stderrTail) - 1
+		if rem > 0 && len(stdoutTail) > rem {
+			stdoutTail = stdoutTail[len(stdoutTail)-rem:]
+		}
+	} else if len(stdoutTail) <= half {
+		rem := maxBytes - len(stdoutTail) - 1
+		if rem > 0 && len(stderrTail) > rem {
+			stderrTail = stderrTail[len(stderrTail)-rem:]
+		}
+	} else {
+		stdoutTail = stdoutTail[len(stdoutTail)-half:]
+		rem := maxBytes - len(stdoutTail) - 1
+		if rem > 0 && len(stderrTail) > rem {
+			stderrTail = stderrTail[len(stderrTail)-rem:]
 		}
 	}
+	return stdoutTail + "\n" + stderrTail
+}
+
+// ringBuffer is a thread-safe fixed-capacity byte ring buffer that retains the
+// last max bytes written to it.
+type ringBuffer struct {
+	mu   sync.Mutex
+	buf  []byte
+	max  int
+	head int
+	full bool
+}
+
+func (b *ringBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.max <= 0 || len(p) == 0 {
+		return len(p), nil
+	}
+	if b.buf == nil {
+		b.buf = make([]byte, b.max)
+	}
+	if len(p) >= b.max {
+		copy(b.buf, p[len(p)-b.max:])
+		b.head = 0
+		b.full = true
+		return len(p), nil
+	}
+	n := len(p)
+	first := b.max - b.head
+	if first > n {
+		first = n
+	}
+	copy(b.buf[b.head:], p[:first])
+	if first < n {
+		copy(b.buf[0:], p[first:])
+	}
+	if !b.full && b.head+n >= b.max {
+		b.full = true
+	}
+	b.head = (b.head + n) % b.max
 	return len(p), nil
 }
 
-func (b *cappedBuffer) String() string {
+func (b *ringBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.String()
+	if b.buf == nil {
+		return ""
+	}
+	if !b.full {
+		return string(b.buf[:b.head])
+	}
+	out := make([]byte, b.max)
+	n := copy(out, b.buf[b.head:])
+	copy(out[n:], b.buf[:b.head])
+	return string(out)
 }

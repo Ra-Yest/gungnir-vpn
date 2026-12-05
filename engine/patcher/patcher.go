@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -53,6 +55,7 @@ type PatchOptions struct {
 	TunDNS                 string
 	AutoOutboundsInterface string
 	ZapretDir              string
+	GeoDir                 string
 	HybridDomains          []string
 	HybridIPs              []string
 	ExcludePorts           []int
@@ -178,6 +181,13 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 	// api (Rule 0) -> user rules (Rule 14) -> mode rules (Rule 9 + TUN port 53) -> provider rules.
 	if err := patchRouting(cfg, opts, directTag, blockTag, dnsOutTag, primaryTarget, isBalancerTarget); err != nil {
 		return nil, err
+	}
+
+	// Strip geosite:/geoip: references when geosite.dat/geoip.dat are absent so
+	// xray.exe does not crash at startup with exit status 23.
+	hasGeosite, hasGeoip := resolveGeoAssetAvailability(opts.GeoDir)
+	if !hasGeosite || !hasGeoip {
+		sanitizeMissingGeoReferences(cfg, opts.BootstrapDNS, hasGeosite, hasGeoip)
 	}
 
 	// Rule 15 & Rule 11: Validate the FULL (untrimmed) patched config.
@@ -809,6 +819,117 @@ func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[strin
 	}
 
 	return out, nil
+}
+
+func resolveGeoAssetAvailability(geoDir string) (hasGeosite, hasGeoip bool) {
+	dir := strings.TrimSpace(geoDir)
+	if dir == "" {
+		return false, false
+	}
+	if info, err := os.Stat(filepath.Join(dir, "geosite.dat")); err == nil && !info.IsDir() {
+		hasGeosite = true
+	}
+	if info, err := os.Stat(filepath.Join(dir, "geoip.dat")); err == nil && !info.IsDir() {
+		hasGeoip = true
+	}
+	return hasGeosite, hasGeoip
+}
+
+func sanitizeMissingGeoReferences(cfg map[string]any, bootstrapDNS string, hasGeosite, hasGeoip bool) {
+	if routing, ok := cfg["routing"].(map[string]any); ok && routing != nil {
+		if rawRules, ok := routing["rules"].([]any); ok {
+			kept := make([]any, 0, len(rawRules))
+			for _, item := range rawRules {
+				r, ok := item.(map[string]any)
+				if !ok {
+					kept = append(kept, item)
+					continue
+				}
+				if !hasGeosite {
+					if rawDom, hasDom := r["domain"].([]any); hasDom {
+						filtered := filterOutGeoPrefix(rawDom, "geosite:")
+						if len(filtered) == 0 {
+							log.Printf("patcher: dropping routing rule whose domain list relied solely on geosite: without geosite.dat")
+							continue
+						}
+						r["domain"] = filtered
+					}
+				}
+				if !hasGeoip {
+					if rawIP, hasIP := r["ip"].([]any); hasIP {
+						filtered := filterOutGeoPrefix(rawIP, "geoip:")
+						if len(filtered) == 0 {
+							log.Printf("patcher: dropping routing rule whose ip list relied solely on geoip: without geoip.dat")
+							continue
+						}
+						r["ip"] = filtered
+					}
+				}
+				kept = append(kept, r)
+			}
+			routing["rules"] = kept
+		}
+	}
+
+	if dnsMap, ok := cfg["dns"].(map[string]any); ok && dnsMap != nil {
+		if !hasGeosite {
+			if hosts, ok := dnsMap["hosts"].(map[string]any); ok {
+				for k := range hosts {
+					if strings.HasPrefix(strings.ToLower(strings.TrimSpace(k)), "geosite:") {
+						delete(hosts, k)
+					}
+				}
+			}
+		}
+		if rawServers, ok := dnsMap["servers"].([]any); ok {
+			kept := make([]any, 0, len(rawServers))
+			for _, item := range rawServers {
+				srv, ok := item.(map[string]any)
+				if !ok {
+					kept = append(kept, item)
+					continue
+				}
+				if !hasGeosite {
+					if rawDom, hasDom := srv["domains"].([]any); hasDom {
+						filtered := filterOutGeoPrefix(rawDom, "geosite:")
+						if len(filtered) == 0 {
+							log.Printf("patcher: dropping conditional dns server whose domains relied solely on geosite: without geosite.dat")
+							continue
+						}
+						srv["domains"] = filtered
+					}
+				}
+				if !hasGeoip {
+					if rawExp, hasExp := srv["expectIPs"].([]any); hasExp {
+						filtered := filterOutGeoPrefix(rawExp, "geoip:")
+						if len(filtered) == 0 {
+							delete(srv, "expectIPs")
+						} else {
+							srv["expectIPs"] = filtered
+						}
+					}
+				}
+				kept = append(kept, srv)
+			}
+			if len(kept) == 0 {
+				kept = []any{normalizeBootstrapDNS(bootstrapDNS)}
+			}
+			dnsMap["servers"] = kept
+		}
+	}
+}
+
+func filterOutGeoPrefix(items []any, prefix string) []any {
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), prefix) {
+				continue
+			}
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func sanitizeAppRules(rules *enginev1.RulesConfig) []any {

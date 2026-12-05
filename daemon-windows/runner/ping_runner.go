@@ -221,8 +221,9 @@ func (r *PingRunner) runBatchProcess(ctx context.Context, exePath string, req li
 	cmd := exec.Command(exePath, "run", "-config", cfgPath)
 	cmd.Dir = filepath.Dir(exePath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	stderrBuf := &cappedBuffer{max: maxStderrBytes}
+	stderrBuf := &ringBuffer{max: maxOutputTailBytes}
 	cmd.Stderr = stderrBuf
+	cmd.Stdout = stderrBuf
 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("ping: start xray: %w", err)
@@ -263,7 +264,7 @@ func (r *PingRunner) runBatchProcess(ctx context.Context, exePath string, req li
 	return results, nil
 }
 
-func waitPortsListening(ctx context.Context, specs []pingEndpointSpec, waitDone <-chan error, stderrBuf *cappedBuffer) error {
+func waitPortsListening(ctx context.Context, specs []pingEndpointSpec, waitDone <-chan error, stderrBuf *ringBuffer) error {
 	deadline := time.Now().Add(pingStartupWaitTimeout)
 	for {
 		select {
