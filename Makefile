@@ -21,6 +21,7 @@ check-wcag:
 
 test-scripts:
 	$(PYTHON) -m unittest discover -s build/scripts/tests -v
+	$(PYTHON) -m unittest build/installer/test_installer.py api/tools/test_gen_reasons.py -v
 
 test-go:
 	$(PYTHON) build/scripts/gate_go.py

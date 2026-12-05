@@ -10,6 +10,17 @@ bool hasControlChars(String value) {
   return false;
 }
 
+/// Returns `true` when [value] starts with `-` (after trimming) or contains
+/// whitespace followed by `-` (` -` or `\t-`), matching `containsRawCLIFlags`
+/// in `daemon-windows/ipc/validator.go` while allowing Punycode (`xn--...`).
+bool hasRawCliFlags(String value) {
+  final String trimmed = value.trim();
+  if (trimmed.startsWith('-')) {
+    return true;
+  }
+  return value.contains(' -') || value.contains('\t-');
+}
+
 /// Returns `true` when [value] contains any shell metacharacter disallowed by
 /// `daemon-windows/ipc/validator.go`.
 bool hasShellMetaChars(String value) {

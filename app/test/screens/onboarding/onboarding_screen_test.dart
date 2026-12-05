@@ -97,6 +97,12 @@ void main() {
       expect(parseSubscriptionImportInput(''), isNull);
       expect(parseSubscriptionImportInput('ftp://example.com/sub'), isNull);
       expect(parseSubscriptionImportInput('not a valid link'), isNull);
+      expect(parseSubscriptionImportInput('happ://open'), isNull);
+      expect(parseSubscriptionImportInput('happ://add/not-an-http-url'), isNull);
+      expect(
+        parseSubscriptionImportInput('v2raytun://import?url=ftp://example.com'),
+        isNull,
+      );
     });
 
     testWidgets(

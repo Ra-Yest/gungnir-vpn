@@ -78,7 +78,9 @@ SubscriptionImportInput? parseSubscriptionImportInput(String raw) {
   if (plainHttpIdx > 0) {
     final String candidate = trimmed.substring(plainHttpIdx);
     final Uri? nested = Uri.tryParse(candidate);
-    if (nested != null && nested.host.trim().isNotEmpty) {
+    if (nested != null &&
+        (nested.scheme == 'https' || nested.scheme == 'http') &&
+        nested.host.trim().isNotEmpty) {
       return SubscriptionImportInput(
         resolvedUrl: candidate,
         originalInput: trimmed,
@@ -88,14 +90,5 @@ SubscriptionImportInput? parseSubscriptionImportInput(String raw) {
     }
   }
 
-  if (uri.host.trim().isEmpty && uri.path.trim().isEmpty) {
-    return null;
-  }
-
-  return SubscriptionImportInput(
-    resolvedUrl: trimmed,
-    originalInput: trimmed,
-    scheme: scheme,
-    isDeepLink: true,
-  );
+  return null;
 }

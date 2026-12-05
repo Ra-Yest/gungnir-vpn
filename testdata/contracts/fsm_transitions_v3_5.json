@@ -191,7 +191,7 @@
       "event": "NetChanged",
       "guard": "active_or_offline_or_suspended",
       "to": "Switching",
-      "action": "Clear quarantine and reset OverrideBalancerTarget (empty target), enable 30s soft start, update lte/wifi costs"
+      "action": "Clear quarantine and reset OverrideBalancerTarget (empty target), enable 30s soft start"
     },
     {
       "id": "TR-19",

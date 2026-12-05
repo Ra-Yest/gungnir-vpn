@@ -424,7 +424,7 @@ var Transitions = []TransitionSpec{
 		Event:  EventNetChanged,
 		Guard:  "active_or_offline_or_suspended",
 		To:     StateSwitching,
-		Action: "Clear quarantine and reset OverrideBalancerTarget (empty target), enable 30s soft start, update lte/wifi costs",
+		Action: "Clear quarantine and reset OverrideBalancerTarget (empty target), enable 30s soft start",
 		check: func(from State, _ GuardContext) bool {
 			return IsActiveState(from) || from == StateOffline || from == StateSuspended
 		},

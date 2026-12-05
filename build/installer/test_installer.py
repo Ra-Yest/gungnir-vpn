@@ -3,13 +3,17 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import stage_payload
-
 INSTALLER_DIR = Path(__file__).resolve().parent
+if str(INSTALLER_DIR) not in sys.path:
+    sys.path.insert(0, str(INSTALLER_DIR))
+
+import stage_payload  # noqa: E402
+
 ISS_PATH = INSTALLER_DIR / "gungnir-vpn.iss"
 
 

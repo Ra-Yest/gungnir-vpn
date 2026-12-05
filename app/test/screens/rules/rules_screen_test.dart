@@ -74,6 +74,16 @@ Widget _buildRulesHarness({
 }
 
 void main() {
+  group('isValidDomainOrCidrRule', () {
+    test('allows Punycode domains and rejects raw CLI flags', () {
+      expect(isValidDomainOrCidrRule('xn--e1afmkfd.xn--p1ai'), isTrue);
+      expect(isValidDomainOrCidrRule('sub.xn--b1agh1afp.com'), isTrue);
+      expect(isValidDomainOrCidrRule('-flag'), isFalse);
+      expect(isValidDomainOrCidrRule('--bad-flag'), isFalse);
+      expect(isValidDomainOrCidrRule('example.com --flag'), isFalse);
+    });
+  });
+
   group('RulesScreen', () {
     testWidgets('Apps tab adds Windows .exe and directory paths, supports pickers, presets, search, and rejects invalid paths', (
       WidgetTester tester,

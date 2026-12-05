@@ -16,6 +16,7 @@ import 'package:gungnir_vpn/l10n/app_localizations_ru.dart';
 import 'package:gungnir_vpn/state/providers.dart';
 import 'package:gungnir_vpn/ui/components/components.dart';
 import 'package:gungnir_vpn/ui/screens/home/home.dart';
+import 'package:gungnir_vpn/ui/screens/subscription/subscription.dart';
 
 import '../../components/test_harness.dart';
 
@@ -442,7 +443,7 @@ void main() {
       expect(client.toggleFavoriteCalls, 1);
     });
 
-    testWidgets('HomeSubscriptionSheet catches RPC failure on refresh and surfaces error', (
+    testWidgets('SubscriptionSheet catches RPC failure on refresh and surfaces error', (
       WidgetTester tester,
     ) async {
       const Size size = Size(420, 760);
@@ -462,7 +463,7 @@ void main() {
 
       await tester.tap(find.byKey(HomeScreen.profileChipKey));
       await tester.pumpAndSettle();
-      expect(find.byType(HomeSubscriptionSheet), findsOneWidget);
+      expect(find.byType(SubscriptionSheet), findsOneWidget);
 
       client.failRefreshSubscription = true;
       await tester.tap(find.text('Обновить'));
@@ -471,7 +472,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(client.refreshSubscriptionCalls, 1);
       final ProviderContainer container = ProviderScope.containerOf(
-        tester.element(find.byType(HomeSubscriptionSheet)),
+        tester.element(find.byType(SubscriptionSheet)),
       );
       expect(container.read(subscriptionProvider).errorMessage, isNotEmpty);
       expect(find.textContaining('Ошибка:'), findsOneWidget);

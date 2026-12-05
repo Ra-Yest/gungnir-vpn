@@ -48,8 +48,7 @@ bool isValidDomainOrCidrRule(String raw) {
       trimmed.contains('\t') ||
       trimmed.contains('..') ||
       trimmed.contains(r'\') ||
-      trimmed.startsWith('-') ||
-      trimmed.contains('--') ||
+      hasRawCliFlags(trimmed) ||
       hasShellMetaChars(trimmed)) {
     return false;
   }

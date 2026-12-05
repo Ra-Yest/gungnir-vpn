@@ -23,8 +23,7 @@ bool isValidBootstrapDns(String raw) {
     return true;
   }
   if (hasControlChars(trimmed) ||
-      trimmed.startsWith('-') ||
-      trimmed.contains('--') ||
+      hasRawCliFlags(trimmed) ||
       hasShellMetaChars(trimmed)) {
     return false;
   }

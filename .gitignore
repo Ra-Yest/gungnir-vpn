@@ -1,5 +1,3 @@
-# AFK Orchestrator runtime state (MUST stay ignored)
-.pipeline/
 *.local.yaml
 
 # Python caches & virtualenvs
@@ -25,6 +23,7 @@ secrets/
 
 # Go build outputs
 dist/
+build/installer/dist/
 /*.exe
 bin/*.exe
 bin/*.dll

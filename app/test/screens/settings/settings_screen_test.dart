@@ -128,6 +128,19 @@ Widget _buildSettingsHarness({
 }
 
 void main() {
+  group('isValidBootstrapDns', () {
+    test('allows Punycode DoH/DoT URLs and rejects raw CLI flags', () {
+      expect(
+        isValidBootstrapDns('https://xn--e1afmkfd.xn--p1ai/dns-query'),
+        isTrue,
+      );
+      expect(isValidBootstrapDns('tls://xn--e1afmkfd.xn--p1ai'), isTrue);
+      expect(isValidBootstrapDns('-flag'), isFalse);
+      expect(isValidBootstrapDns('--bad-flag'), isFalse);
+      expect(isValidBootstrapDns('https://dns.google --flag'), isFalse);
+    });
+  });
+
   group('SettingsScreen', () {
     testWidgets('locks HWID reset when alwaysHwidEnabled is true', (
       WidgetTester tester,

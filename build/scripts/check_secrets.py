@@ -12,7 +12,6 @@ from pathlib import Path
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
     {
         ".git",
-        ".pipeline",
         ".dart_tool",
         "__pycache__",
         ".venv",

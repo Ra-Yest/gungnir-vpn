@@ -61,7 +61,6 @@
         "classification": "single",
         "remarks_trimmed": "🇪🇺Авто-выбор | WI-FI/LTE",
         "country_code": "EU",
-        "network_tags": ["wifi", "lte"],
         "node": {
           "protocol": "vless",
           "address": "node-01.example.invalid",
@@ -79,7 +78,6 @@
         "classification": "single",
         "remarks_trimmed": "🇩🇪Germany #1 | WI-FI",
         "country_code": "DE",
-        "network_tags": ["wifi"],
         "node": {
           "protocol": "vless",
           "address": "node-03.example.invalid",
@@ -97,7 +95,6 @@
         "classification": "single",
         "remarks_trimmed": "🇳🇱Netherlands   | WI-FI",
         "country_code": "NL",
-        "network_tags": ["wifi"],
         "node": {
           "protocol": "vless",
           "address": "node-09.example.invalid",
@@ -114,7 +111,6 @@
         "classification": "single",
         "remarks_trimmed": "🇳🇱Netherlands  | WI-FI",
         "country_code": "NL",
-        "network_tags": ["wifi"],
         "node": {
           "protocol": "vless",
           "address": "node-09.example.invalid",
@@ -131,7 +127,6 @@
         "classification": "single",
         "remarks_trimmed": "🇳🇱Netherlands | LTE",
         "country_code": "NL",
-        "network_tags": ["lte"],
         "node": {
           "protocol": "vless",
           "address": "node-28.example.invalid",
@@ -149,7 +144,6 @@
         "classification": "single",
         "remarks_trimmed": "🇪🇪 Estonia | XHTTP",
         "country_code": "EE",
-        "network_tags": [],
         "node": {
           "protocol": "vless",
           "address": "node-21.example.invalid",
@@ -167,7 +161,6 @@
         "classification": "single",
         "remarks_trimmed": "🇪🇪 Estonia | gRPC REALITY",
         "country_code": "EE",
-        "network_tags": [],
         "node": {
           "protocol": "vless",
           "address": "node-21.example.invalid",
@@ -184,7 +177,6 @@
         "classification": "single",
         "remarks_trimmed": "🇪🇪 Estonia | gRPC TLS",
         "country_code": "EE",
-        "network_tags": [],
         "node": {
           "protocol": "vless",
           "address": "node-21.example.invalid",

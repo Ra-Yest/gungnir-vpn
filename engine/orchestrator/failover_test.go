@@ -357,7 +357,7 @@ func TestWatchdogSignalsWiredIntoActor_Stall16KB_OverrideHold_Drift_Expiry_And_N
 		t.Fatalf("expected OverrideBalancerTarget cleared with empty target on expiry, got %+v", overrides)
 	}
 
-	// Re-pin by degrading lte-de -> wifi-de, then verify NetChanged clears override + updates lte/wifi costs!
+	// Re-pin by degrading lte-de -> wifi-de, then verify NetChanged clears override without modifying provider balancer costs.
 	if err := actor.HandleWatchdogSignal(context.Background(), watchdog.Signal{
 		Kind:        watchdog.SignalDegraded,
 		EntryID:     poolEntryID,
