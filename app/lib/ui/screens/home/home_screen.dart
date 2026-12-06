@@ -930,6 +930,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   directDownBytesPerSec: connState.speed.directDownBps.toInt(),
                   directUpBytesPerSec: connState.speed.directUpBps.toInt(),
                   vpnActive: isTunnelActive,
+                  vpnSamples: connState.speedHistory.vpnSamples,
+                  directSamples: connState.speedHistory.directSamples,
                 ),
 
                 if (hasActiveSubscription && sub != null) ...<Widget>[

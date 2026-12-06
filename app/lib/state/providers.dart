@@ -10,6 +10,7 @@ import 'connection_notifier.dart';
 import 'diagnostics_timeline_notifier.dart';
 import 'servers_notifier.dart';
 import 'settings_rules_notifier.dart';
+import 'speed_history.dart';
 import 'subscription_notifier.dart';
 import 'zapret_notifier.dart';
 
@@ -17,6 +18,7 @@ export 'connection_notifier.dart';
 export 'diagnostics_timeline_notifier.dart';
 export 'servers_notifier.dart';
 export 'settings_rules_notifier.dart';
+export 'speed_history.dart';
 export 'subscription_notifier.dart';
 export 'zapret_notifier.dart';
 
@@ -64,6 +66,13 @@ final NotifierProvider<ConnectionNotifier, ConnectionViewState>
     connectionProvider =
     NotifierProvider<ConnectionNotifier, ConnectionViewState>(
   ConnectionNotifier.new,
+);
+
+/// Rolling 60-sample speed history for the VPN and Direct sparklines.
+final Provider<SpeedHistory> speedHistoryProvider = Provider<SpeedHistory>(
+  (Ref ref) => ref.watch(
+    connectionProvider.select((ConnectionViewState s) => s.speedHistory),
+  ),
 );
 
 /// Server list, selection, favorites, search/filter, and batch ping state.

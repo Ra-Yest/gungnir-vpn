@@ -15,6 +15,7 @@ class ConnectionViewState {
   ConnectionViewState({
     pb.EngineStatus? status,
     pb.SpeedEvent? speed,
+    this.speedHistory = SpeedHistory.empty,
     this.announce,
     this.dismissedAnnounceHashes = const <String>{},
     this.inlineNoticeReason,
@@ -33,6 +34,7 @@ class ConnectionViewState {
 
   final pb.EngineStatus status;
   final pb.SpeedEvent speed;
+  final SpeedHistory speedHistory;
   final pb.AnnounceEvent? announce;
   final Set<String> dismissedAnnounceHashes;
   final pb.ReasonCode? inlineNoticeReason;
@@ -58,6 +60,7 @@ class ConnectionViewState {
   ConnectionViewState copyWith({
     pb.EngineStatus? status,
     pb.SpeedEvent? speed,
+    SpeedHistory? speedHistory,
     pb.AnnounceEvent? announce,
     bool clearAnnounce = false,
     Set<String>? dismissedAnnounceHashes,
@@ -73,6 +76,7 @@ class ConnectionViewState {
     return ConnectionViewState(
       status: status ?? this.status,
       speed: speed ?? this.speed,
+      speedHistory: speedHistory ?? this.speedHistory,
       announce: clearAnnounce ? null : (announce ?? this.announce),
       dismissedAnnounceHashes:
           dismissedAnnounceHashes ?? this.dismissedAnnounceHashes,
@@ -94,6 +98,7 @@ class ConnectionViewState {
         (other is ConnectionViewState &&
             other.status == status &&
             other.speed == speed &&
+            other.speedHistory == speedHistory &&
             other.announce == announce &&
             setEquals(other.dismissedAnnounceHashes, dismissedAnnounceHashes) &&
             other.inlineNoticeReason == inlineNoticeReason &&
@@ -108,6 +113,7 @@ class ConnectionViewState {
   int get hashCode => Object.hash(
         status,
         speed,
+        speedHistory,
         announce,
         Object.hashAllUnordered(dismissedAnnounceHashes),
         inlineNoticeReason,
@@ -176,8 +182,9 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
                 : safeReasonCode(sc.reasonCode);
         final bool isInlineNotice =
             ref.read(reasonsRepositoryProvider).isInlineNoticeReason(safeReason);
-        state = state.copyWith(
-          status: nextStatus,
+        state = _withStatusTransition(
+          state,
+          nextStatus: nextStatus,
           inlineNoticeReason: isInlineNotice ? safeReason : null,
           clearInlineNoticeReason: !isInlineNotice,
           currentSeq: event.seq > Int64.ZERO ? event.seq : state.currentSeq,
@@ -186,8 +193,10 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         break;
 
       case pb.EngineEvent_Payload.speed:
+        final pb.SpeedEvent nextSpeed = event.speed.deepCopy();
         state = state.copyWith(
-          speed: event.speed.deepCopy(),
+          speed: nextSpeed,
+          speedHistory: state.speedHistory.recordEvent(nextSpeed),
           currentSeq: event.seq > Int64.ZERO ? event.seq : state.currentSeq,
         );
         break;
@@ -236,6 +245,38 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     }
   }
 
+  static bool _isInactiveSpeedState(pb.ConnectionState connectionState) {
+    return connectionState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_STOPPING ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_OFFLINE;
+  }
+
+  ConnectionViewState _withStatusTransition(
+    ConnectionViewState current, {
+    required pb.EngineStatus nextStatus,
+    bool resetSpeedOnInactive = true,
+    pb.AnnounceEvent? announce,
+    pb.ReasonCode? inlineNoticeReason,
+    bool clearInlineNoticeReason = false,
+    bool? isLoading,
+    bool clearErrorMessage = false,
+    Int64? currentSeq,
+  }) {
+    final bool resetSpeed =
+        resetSpeedOnInactive && _isInactiveSpeedState(nextStatus.state);
+    return current.copyWith(
+      status: nextStatus,
+      speed: resetSpeed ? pb.SpeedEvent() : null,
+      speedHistory: resetSpeed ? current.speedHistory.cleared() : null,
+      announce: announce,
+      inlineNoticeReason: inlineNoticeReason,
+      clearInlineNoticeReason: clearInlineNoticeReason,
+      isLoading: isLoading,
+      clearErrorMessage: clearErrorMessage,
+      currentSeq: currentSeq,
+    );
+  }
+
   pb.EngineStatus _sanitizeStatus(pb.EngineStatus raw) {
     final pb.EngineStatus copy = raw.deepCopy();
     copy.state = safeConnectionState(copy.state);
@@ -259,8 +300,10 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     final pb.ReasonCode statusReason = safeReasonCode(nextStatus.reasonCode);
     final bool isInlineNotice =
         ref.read(reasonsRepositoryProvider).isInlineNoticeReason(statusReason);
-    state = state.copyWith(
-      status: nextStatus,
+    state = _withStatusTransition(
+      state,
+      nextStatus: nextStatus,
+      resetSpeedOnInactive: snap.hasStatus(),
       announce: nextAnnounce,
       inlineNoticeReason:
           snap.hasStatus() && isInlineNotice ? statusReason : null,
@@ -334,8 +377,9 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         ),
       );
       if (resp.hasStatus()) {
-        state = state.copyWith(
-          status: _sanitizeStatus(resp.status),
+        state = _withStatusTransition(
+          state,
+          nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
         );
       } else {
@@ -356,8 +400,9 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     try {
       final pb.DisconnectResponse resp = await client.disconnect();
       if (resp.hasStatus()) {
-        state = state.copyWith(
-          status: _sanitizeStatus(resp.status),
+        state = _withStatusTransition(
+          state,
+          nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
         );
       } else {
@@ -378,8 +423,9 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     try {
       final pb.ResetErrorResponse resp = await client.resetError();
       if (resp.hasStatus()) {
-        state = state.copyWith(
-          status: _sanitizeStatus(resp.status),
+        state = _withStatusTransition(
+          state,
+          nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
           clearInlineNoticeReason: true,
         );
