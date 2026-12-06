@@ -1019,6 +1019,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (isConnected) ...<Widget>[
               LeakCard(
                 exitIp: status.exitIp,
+                countryCode: status.exitCountryCode,
                 countryFlag: countryCodeToFlag(status.exitCountryCode),
                 countryName: status.exitCountryCode,
                 previousExitIp: status.previousExitIp,

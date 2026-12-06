@@ -7,7 +7,7 @@ import 'package:tray_manager/tray_manager.dart';
 import '../../data/engine_client/engine_client.dart';
 import '../../domain/reason_entry.dart';
 import '../../l10n/app_localizations.dart';
-import '../../ui/components/format_utils.dart';
+import '../../ui/components/components.dart';
 import '../../ui/screens/home/home_status_matrix.dart';
 
 /// Four canonical tray icon colors per TDD v3.5 §6.5.9.
@@ -217,8 +217,8 @@ String buildTrayTooltip({
     reasonEntry: reasonEntry,
   );
   final String serverName = activeServer != null && activeServer.remarks.isNotEmpty
-      ? activeServer.remarks.trim()
-      : status.activeOutboundTag.trim();
+      ? stripFlagEmojis(activeServer.remarks)
+      : stripFlagEmojis(status.activeOutboundTag);
 
   String raw;
   if (connState == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
@@ -413,8 +413,8 @@ class TrayController with TrayListener {
     final List<MenuItem> serverItems = <MenuItem>[
       MenuItem.checkbox(
         key: pool != null ? '$keyServerPrefix${pool.entryId}' : keyServerAuto,
-        label: pool != null && pool.remarks.isNotEmpty
-            ? '${_l10n.nodeAutoLabel} · ${pool.remarks}'
+        label: pool != null
+            ? formatPoolTitle(pool.remarks, autoLabel: _l10n.nodeAutoLabel)
             : _l10n.nodeAutoLabel,
         checked: autoSelected,
         disabled: autoDisabled,
@@ -425,7 +425,7 @@ class TrayController with TrayListener {
     if (selection.topServers.isNotEmpty) {
       serverItems.add(MenuItem.separator());
       for (final pb.ServerSummary srv in selection.topServers) {
-        final String display = formatServerDisplayLabel(srv);
+        final String display = formatServerDisplayLabel(srv, asciiCode: true);
         final String label = srv.latencyMs > 0
             ? '$display · ${_l10n.latencyMs(srv.latencyMs)}'
             : display;

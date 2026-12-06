@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/tokens.dart';
 import '../../l10n/app_localizations.dart';
+import 'country_flag.dart';
 import 'latency_chip.dart';
 
 /// Compact selector chip showing the active server flag, name, and latency.
@@ -9,6 +10,7 @@ class NodeChip extends StatelessWidget {
   const NodeChip({
     super.key,
     required this.name,
+    this.countryCode,
     this.countryFlag,
     this.latencyMs,
     this.isAuto = false,
@@ -16,6 +18,7 @@ class NodeChip extends StatelessWidget {
   });
 
   final String name;
+  final String? countryCode;
   final String? countryFlag;
   final int? latencyMs;
   final bool isAuto;
@@ -27,8 +30,15 @@ class NodeChip extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    final String displayLabel =
-        isAuto ? '${l10n.nodeAutoLabel} · $name' : name;
+    final String? resolvedCode = resolveCountryCode(
+      countryCode: countryCode,
+      countryFlag: countryFlag,
+      remarks: name,
+    );
+    final String cleanName = stripFlagEmojis(name);
+    final String displayLabel = isAuto
+        ? formatPoolTitle(cleanName, autoLabel: l10n.nodeAutoLabel)
+        : (cleanName.isNotEmpty ? cleanName : name);
 
     return Semantics(
       button: onTap != null,
@@ -58,20 +68,13 @@ class NodeChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  if (countryFlag != null && countryFlag!.isNotEmpty) ...<Widget>[
-                    Text(
-                      countryFlag!,
-                      style: textTheme.bodyLarge,
-                    ),
-                    const SizedBox(width: AppTokens.space8),
-                  ] else ...<Widget>[
-                    Icon(
-                      Icons.public,
-                      size: 18,
-                      color: palette.textDim,
-                    ),
-                    const SizedBox(width: AppTokens.space8),
-                  ],
+                  CountryFlag(
+                    countryCode: resolvedCode,
+                    countryFlag: countryFlag,
+                    size: 18,
+                    fallbackIcon: isAuto ? Icons.auto_awesome : Icons.public,
+                  ),
+                  const SizedBox(width: AppTokens.space8),
                   Flexible(
                     child: Text(
                       displayLabel,

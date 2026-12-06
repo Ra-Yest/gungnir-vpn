@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/tokens.dart';
 import '../../l10n/app_localizations.dart';
+import 'country_flag.dart';
 import 'format_utils.dart';
 
 /// Displays exit point and DNS leak verification results while respecting
@@ -10,6 +11,7 @@ class LeakCard extends StatelessWidget {
   const LeakCard({
     super.key,
     this.exitIp,
+    this.countryCode,
     this.countryFlag,
     this.countryName,
     this.previousExitIp,
@@ -20,6 +22,7 @@ class LeakCard extends StatelessWidget {
   });
 
   final String? exitIp;
+  final String? countryCode;
   final String? countryFlag;
   final String? countryName;
   final String? previousExitIp;
@@ -39,9 +42,16 @@ class LeakCard extends StatelessWidget {
             ? (streamerMode ? maskIpAddress(exitIp!) : exitIp!)
             : '';
 
+    final String? resolvedCode = resolveCountryCode(
+      countryCode: countryCode,
+      countryFlag: countryFlag,
+      remarks: countryName,
+    );
+    final String cleanCountryName =
+        countryName != null ? stripFlagEmojis(countryName!) : '';
+
     final String locationPart = <String>[
-      if (countryFlag != null && countryFlag!.isNotEmpty) countryFlag!,
-      if (countryName != null && countryName!.isNotEmpty) countryName!,
+      if (cleanCountryName.isNotEmpty) cleanCountryName,
       if (formattedExitIp.isNotEmpty) formattedExitIp,
     ].join(' ');
 
@@ -106,15 +116,41 @@ class LeakCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppTokens.space8),
-            Text(
-              formattedPreviousIp != null
-                  ? '$exitLine (${l10n.leakPreviousIp(formattedPreviousIp)})'
-                  : exitLine,
-              style: AppTokens.tabularFigures(
-                (textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                  color: palette.text,
-                ),
-              ),
+            Builder(
+              builder: (BuildContext context) {
+                final String fullExitText = formattedPreviousIp != null
+                    ? '$exitLine (${l10n.leakPreviousIp(formattedPreviousIp)})'
+                    : exitLine;
+                final TextStyle exitStyle = AppTokens.tabularFigures(
+                  (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                    color: palette.text,
+                  ),
+                );
+                if (resolvedCode != null && locationPart.isNotEmpty) {
+                  return Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              right: AppTokens.space4,
+                            ),
+                            child: CountryFlag(
+                              countryCode: resolvedCode,
+                              size: 16,
+                              showFallbackIcon: false,
+                            ),
+                          ),
+                        ),
+                        TextSpan(text: fullExitText),
+                      ],
+                    ),
+                    style: exitStyle,
+                  );
+                }
+                return Text(fullExitText, style: exitStyle);
+              },
             ),
             if (dnsResolver != null && dnsResolver!.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppTokens.space4),

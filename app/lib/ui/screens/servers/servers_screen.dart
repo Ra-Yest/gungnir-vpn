@@ -222,113 +222,139 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppTokens.space16,
-              AppTokens.space16,
-              AppTokens.space16,
+              AppTokens.space12,
+              AppTokens.space8,
+              AppTokens.space12,
               AppTokens.space8,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space8,
-                    children: <Widget>[
-                      Column(
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Text(
-                            l10n.navServers,
-                            style: textTheme.headlineSmall
-                                ?.copyWith(color: palette.text),
-                          ),
-                          const SizedBox(height: AppTokens.space4),
-                          Wrap(
-                            spacing: AppTokens.space8,
-                            runSpacing: AppTokens.space4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
                             children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  l10n.navServers,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.titleLarge
+                                      ?.copyWith(color: palette.text),
+                                ),
+                              ),
+                              const SizedBox(width: AppTokens.space8),
                               Text(
                                 l10n.serversCount(nonStubTotal),
                                 style: textTheme.bodySmall
                                     ?.copyWith(color: palette.textDim),
                               ),
-                              if (netSummary.isNotEmpty)
-                                Text(
-                                  l10n.serversPingCachedHint(netSummary),
-                                  style: textTheme.bodySmall
-                                      ?.copyWith(color: palette.info),
-                                ),
-                              if (isTunnelActive && serversState.isPinging)
-                                Text(
-                                  l10n.serversPingActiveTunnelHint,
-                                  style: textTheme.bodySmall
-                                      ?.copyWith(color: palette.accentText),
-                                ),
                             ],
                           ),
-                        ],
-                      ),
-                      Wrap(
-                        spacing: AppTokens.space4,
-                        runSpacing: AppTokens.space4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          if (hasActiveSubscription)
-                            OutlinedButton.icon(
-                              key: ServersScreen.subscriptionButtonKey,
-                              onPressed: () => SubscriptionSheet.show(context),
-                              icon: const Icon(
-                                Icons.credit_card_outlined,
-                                size: 18,
-                              ),
-                              label: Text(l10n.homeSubscriptionSheetTitle),
-                            )
-                          else
-                            FilledButton.icon(
-                              key: ServersScreen.addSubscriptionHeaderButtonKey,
-                              onPressed: () => _openOnboarding(context),
-                              icon: const Icon(Icons.add_link, size: 18),
-                              label: Text(l10n.actionAddSubscription),
-                            ),
-                          IconButton(
-                            key: ServersScreen.refreshButtonKey,
-                            onPressed:
-                                serversState.isLoading ? null : _refreshAll,
-                            tooltip: l10n.actionRefresh,
-                            constraints: const BoxConstraints(
-                              minWidth: AppTokens.minTouchTarget,
-                              minHeight: AppTokens.minTouchTarget,
-                            ),
-                            icon: Icon(Icons.refresh, color: palette.textDim),
-                          ),
-                          if (serversState.isPinging)
-                            OutlinedButton.icon(
-                              key: ServersScreen.cancelPingButtonKey,
-                              onPressed: _cancelPing,
-                              icon: const Icon(Icons.close, size: 18),
-                              label: Text(l10n.actionCancel),
-                            )
-                          else
-                            OutlinedButton.icon(
-                              key: ServersScreen.pingButtonKey,
-                              onPressed: serversState.servers.isEmpty
-                                  ? null
-                                  : _triggerPing,
-                              icon: const Icon(Icons.network_check, size: 18),
-                              label: Text(l10n.serversPingAll),
+                          if (isTunnelActive && serversState.isPinging)
+                            Text(
+                              l10n.serversPingActiveTunnelHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall
+                                  ?.copyWith(color: palette.accentText),
                             ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    if (hasActiveSubscription)
+                      IconButton(
+                        key: ServersScreen.subscriptionButtonKey,
+                        onPressed: () => SubscriptionSheet.show(context),
+                        tooltip: l10n.homeSubscriptionSheetTitle,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Icons.credit_card_outlined,
+                          size: 20,
+                          color: palette.textDim,
+                        ),
+                      )
+                    else
+                      IconButton(
+                        key: ServersScreen.addSubscriptionHeaderButtonKey,
+                        onPressed: () => _openOnboarding(context),
+                        tooltip: l10n.actionAddSubscription,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Icons.add_link,
+                          size: 20,
+                          color: palette.accent,
+                        ),
+                      ),
+                    IconButton(
+                      key: ServersScreen.refreshButtonKey,
+                      onPressed: serversState.isLoading ? null : _refreshAll,
+                      tooltip: l10n.actionRefresh,
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 40,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        Icons.refresh,
+                        size: 20,
+                        color: palette.textDim,
+                      ),
+                    ),
+                    if (serversState.isPinging)
+                      IconButton(
+                        key: ServersScreen.cancelPingButtonKey,
+                        onPressed: _cancelPing,
+                        tooltip: l10n.actionCancel,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Icons.close,
+                          size: 20,
+                          color: palette.danger,
+                        ),
+                      )
+                    else
+                      IconButton(
+                        key: ServersScreen.pingButtonKey,
+                        onPressed:
+                            serversState.servers.isEmpty ? null : _triggerPing,
+                        tooltip: netSummary.isNotEmpty
+                            ? '${l10n.serversPingAll} (${l10n.serversPingCachedHint(netSummary)})'
+                            : l10n.serversPingAll,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Icons.network_check,
+                          size: 20,
+                          color: palette.textDim,
+                        ),
+                      ),
+                  ],
                 ),
                 if (serversState.isPinging) ...<Widget>[
-                  const SizedBox(height: AppTokens.space8),
+                  const SizedBox(height: AppTokens.space4),
                   Row(
                     children: <Widget>[
                       Expanded(
@@ -361,83 +387,104 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                     ],
                   ),
                 ],
-                const SizedBox(height: AppTokens.space12),
-                TextField(
-                  key: ServersScreen.searchFieldKey,
-                  controller: _searchController,
-                  onChanged: (String value) {
-                    ref.read(serversProvider.notifier).setSearchQuery(value);
-                  },
-                  style: textTheme.bodyMedium?.copyWith(color: palette.text),
-                  decoration: InputDecoration(
-                    hintText: l10n.serversSearchHint,
-                    hintStyle:
-                        textTheme.bodyMedium?.copyWith(color: palette.textDim),
-                    prefixIcon: Icon(Icons.search, color: palette.textDim),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              ref
-                                  .read(serversProvider.notifier)
-                                  .setSearchQuery('');
-                            },
-                            tooltip: l10n.actionClose,
-                            icon: Icon(Icons.clear, color: palette.textDim),
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: palette.surface,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: AppTokens.space12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                      borderSide: BorderSide(
-                        color: palette.outline,
-                        width: AppTokens.outlineWidth,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                      borderSide: BorderSide(
-                        color: palette.outline,
-                        width: AppTokens.outlineWidth,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                      borderSide: BorderSide(
-                        color: palette.accent,
-                        width: AppTokens.outlineWidth,
-                      ),
-                    ),
-                  ),
-                ),
                 const SizedBox(height: AppTokens.space8),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: <Widget>[
-                    _FilterToggleChip(
-                      key: ServersScreen.filterAllKey,
-                      label: l10n.serversFilterAll,
-                      selected: !serversState.favoritesOnly,
-                      onTap: () => ref
-                          .read(serversProvider.notifier)
-                          .setFavoritesOnly(false),
-                    ),
-                    _FilterToggleChip(
-                      key: ServersScreen.filterFavoritesKey,
-                      label: l10n.serversFilterFavorites,
-                      selected: serversState.favoritesOnly,
-                      icon: Icons.star_outline,
-                      onTap: () => ref
-                          .read(serversProvider.notifier)
-                          .setFavoritesOnly(true),
-                    ),
-                  ],
+                SizedBox(
+                  height: 38,
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          key: ServersScreen.searchFieldKey,
+                          controller: _searchController,
+                          onChanged: (String value) {
+                            ref
+                                .read(serversProvider.notifier)
+                                .setSearchQuery(value);
+                          },
+                          style: textTheme.bodyMedium
+                              ?.copyWith(color: palette.text),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: l10n.serversSearchHint,
+                            hintStyle: textTheme.bodySmall
+                                ?.copyWith(color: palette.textDim),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              size: 18,
+                              color: palette.textDim,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      ref
+                                          .read(serversProvider.notifier)
+                                          .setSearchQuery('');
+                                    },
+                                    tooltip: l10n.actionClose,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    icon: Icon(
+                                      Icons.clear,
+                                      size: 16,
+                                      color: palette.textDim,
+                                    ),
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: palette.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space8,
+                              vertical: AppTokens.space8,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppTokens.space12),
+                              borderSide: BorderSide(
+                                color: palette.outline,
+                                width: AppTokens.outlineWidth,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppTokens.space12),
+                              borderSide: BorderSide(
+                                color: palette.outline,
+                                width: AppTokens.outlineWidth,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppTokens.space12),
+                              borderSide: BorderSide(
+                                color: palette.accent,
+                                width: AppTokens.outlineWidth,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppTokens.space8),
+                      _CompactFilterToggle(
+                        favoritesOnly: serversState.favoritesOnly,
+                        allLabel: l10n.serversFilterAll,
+                        favoritesLabel: l10n.serversFilterFavorites,
+                        onSelectAll: () => ref
+                            .read(serversProvider.notifier)
+                            .setFavoritesOnly(false),
+                        onSelectFavorites: () => ref
+                            .read(serversProvider.notifier)
+                            .setFavoritesOnly(true),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -592,17 +639,17 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
+        AppTokens.space12,
+        AppTokens.space4,
+        AppTokens.space12,
         AppTokens.space16,
-        AppTokens.space8,
-        AppTokens.space16,
-        AppTokens.space24,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
         if (sections.pinnedPools.isNotEmpty) ...<Widget>[
           _SectionHeader(title: l10n.serversPinnedAutoSection),
-          const SizedBox(height: AppTokens.space8),
+          const SizedBox(height: AppTokens.space4),
           for (final pb.ServerSummary pool in sections.pinnedPools) ...<Widget>[
             _buildServerCard(
               keyPrefix: 'server-pool',
@@ -612,13 +659,13 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
               isTunnelActive: isTunnelActive,
               isPinnedPool: true,
             ),
-            const SizedBox(height: AppTokens.space8),
+            const SizedBox(height: 6),
           ],
-          const SizedBox(height: AppTokens.space8),
+          const SizedBox(height: AppTokens.space4),
         ],
         if (sections.recentServers.isNotEmpty) ...<Widget>[
           _SectionHeader(title: l10n.serversRecentSection),
-          const SizedBox(height: AppTokens.space8),
+          const SizedBox(height: AppTokens.space4),
           for (final pb.ServerSummary srv in sections.recentServers) ...<Widget>[
             _buildServerCard(
               keyPrefix: 'server-recent',
@@ -627,20 +674,20 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
               streamerMode: streamerMode,
               isTunnelActive: isTunnelActive,
             ),
-            const SizedBox(height: AppTokens.space8),
+            const SizedBox(height: 6),
           ],
-          const SizedBox(height: AppTokens.space8),
+          const SizedBox(height: AppTokens.space4),
         ],
         if (sections.useCountryGrouping) ...<Widget>[
           for (final CountryServerGroup group in sections.countryGroups) ...<Widget>[
             _CountryGroupHeader(
-              flag: group.flag,
               countryCode: group.countryCode.isNotEmpty
                   ? group.countryCode
                   : l10n.serversCountryOther,
+              hasCountryCode: group.countryCode.isNotEmpty,
               count: group.servers.length,
             ),
-            const SizedBox(height: AppTokens.space8),
+            const SizedBox(height: AppTokens.space4),
             for (final pb.ServerSummary srv in group.servers) ...<Widget>[
               _buildServerCard(
                 keyPrefix: 'server-item',
@@ -649,13 +696,13 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                 streamerMode: streamerMode,
                 isTunnelActive: isTunnelActive,
               ),
-              const SizedBox(height: AppTokens.space8),
+              const SizedBox(height: 6),
             ],
-            const SizedBox(height: AppTokens.space8),
+            const SizedBox(height: AppTokens.space4),
           ],
         ] else if (sections.regularServers.isNotEmpty) ...<Widget>[
           _SectionHeader(title: l10n.serversAllSection),
-          const SizedBox(height: AppTokens.space8),
+          const SizedBox(height: AppTokens.space4),
           for (final pb.ServerSummary srv in sections.regularServers) ...<Widget>[
             _buildServerCard(
               keyPrefix: 'server-item',
@@ -664,7 +711,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
               streamerMode: streamerMode,
               isTunnelActive: isTunnelActive,
             ),
-            const SizedBox(height: AppTokens.space8),
+            const SizedBox(height: 6),
           ],
         ],
         if (sections.stubServers.isNotEmpty) ...<Widget>[
@@ -737,24 +784,31 @@ class _SectionHeader extends StatelessWidget {
 
 class _CountryGroupHeader extends StatelessWidget {
   const _CountryGroupHeader({
-    required this.flag,
     required this.countryCode,
+    required this.hasCountryCode,
     required this.count,
   });
 
-  final String flag;
   final String countryCode;
+  final bool hasCountryCode;
   final int count;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final String label = flag.isNotEmpty ? '$flag $countryCode' : countryCode;
     return Row(
       children: <Widget>[
+        if (hasCountryCode) ...<Widget>[
+          CountryFlag(
+            countryCode: countryCode,
+            size: 18,
+            showFallbackIcon: false,
+          ),
+          const SizedBox(width: AppTokens.space8),
+        ],
         Text(
-          label,
+          countryCode,
           style: textTheme.labelLarge?.copyWith(color: palette.text),
         ),
         const SizedBox(width: AppTokens.space8),
@@ -770,71 +824,105 @@ class _CountryGroupHeader extends StatelessWidget {
   }
 }
 
-class _FilterToggleChip extends StatelessWidget {
-  const _FilterToggleChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
+class _CompactFilterToggle extends StatelessWidget {
+  const _CompactFilterToggle({
+    required this.favoritesOnly,
+    required this.allLabel,
+    required this.favoritesLabel,
+    required this.onSelectAll,
+    required this.onSelectFavorites,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
+  final bool favoritesOnly;
+  final String allLabel;
+  final String favoritesLabel;
+  final VoidCallback onSelectAll;
+  final VoidCallback onSelectFavorites;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: Material(
-        color: selected ? palette.surfaceHi : palette.surface,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? palette.accent : palette.outline,
-            width: AppTokens.outlineWidth,
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppTokens.space12),
+        border: Border.all(
+          color: palette.outline,
+          width: AppTokens.outlineWidth,
         ),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const StadiumBorder(),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: AppTokens.minTouchTarget,
-              minHeight: AppTokens.minTouchTarget,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space16,
-                vertical: AppTokens.space8,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            button: true,
+            selected: !favoritesOnly,
+            label: allLabel,
+            child: InkWell(
+              key: ServersScreen.filterAllKey,
+              onTap: onSelectAll,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(AppTokens.space12),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (icon != null) ...<Widget>[
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: selected ? palette.accentText : palette.textDim,
-                    ),
-                    const SizedBox(width: AppTokens.space8),
-                  ],
-                  Text(
-                    label,
-                    style: textTheme.labelLarge?.copyWith(
-                      color: selected ? palette.accentText : palette.textDim,
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: !favoritesOnly ? palette.surfaceHi : Colors.transparent,
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(AppTokens.space12),
+                  ),
+                ),
+                child: Text(
+                  allLabel,
+                  style: textTheme.labelMedium?.copyWith(
+                    color: !favoritesOnly ? palette.accentText : palette.textDim,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: AppTokens.outlineWidth,
+            height: 22,
+            color: palette.outline,
+          ),
+          Tooltip(
+            message: favoritesLabel,
+            child: Semantics(
+              button: true,
+              selected: favoritesOnly,
+              label: favoritesLabel,
+              child: InkWell(
+                key: ServersScreen.filterFavoritesKey,
+                onTap: onSelectFavorites,
+                borderRadius: const BorderRadius.horizontal(
+                  right: Radius.circular(AppTokens.space12),
+                ),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: favoritesOnly ? palette.surfaceHi : Colors.transparent,
+                    borderRadius: const BorderRadius.horizontal(
+                      right: Radius.circular(AppTokens.space12),
                     ),
                   ),
-                ],
+                  child: Icon(
+                    favoritesOnly ? Icons.star : Icons.star_border,
+                    size: 18,
+                    color: favoritesOnly ? palette.warn : palette.textDim,
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

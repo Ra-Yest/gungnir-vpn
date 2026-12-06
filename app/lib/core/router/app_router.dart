@@ -470,63 +470,85 @@ class _CompactTopNav extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space8,
+          horizontal: AppTokens.space4,
           vertical: AppTokens.space4,
         ),
-        child: Wrap(
-          spacing: AppTokens.space4,
-          runSpacing: AppTokens.space4,
+        child: Row(
           children: List<Widget>.generate(items.length, (int index) {
             final _NavItem item = items[index];
             final bool isSelected = index == selectedIndex;
             final Color fg = isSelected ? palette.accentText : palette.textDim;
-            return Semantics(
-              button: true,
-              selected: isSelected,
-              label: item.label,
-              child: InkWell(
-                onTap: () => onSelected(index),
-                borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                child: AnimatedContainer(
-                  duration: AppTokens.resolveMotionDuration(
-                    context,
-                    AppTokens.durationFast,
-                  ),
-                  curve: AppTokens.curveDefault,
-                  constraints: const BoxConstraints(
-                    minWidth: AppTokens.minTouchTarget,
-                    minHeight: AppTokens.minTouchTarget,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space12,
-                    vertical: AppTokens.space8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? palette.surfaceHi : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                    border: isSelected
-                        ? Border.all(
-                            color: palette.outline,
-                            width: AppTokens.outlineWidth,
-                          )
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        isSelected ? item.selectedIcon : item.icon,
-                        size: 18,
-                        color: fg,
-                      ),
-                      const SizedBox(width: AppTokens.space8),
-                      Text(
-                        item.label,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: isSelected ? palette.text : palette.textDim,
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Tooltip(
+                  message: item.label,
+                  child: Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: item.label,
+                    child: InkWell(
+                      onTap: () => onSelected(index),
+                      borderRadius: BorderRadius.circular(AppTokens.space12),
+                      child: AnimatedContainer(
+                        duration: AppTokens.resolveMotionDuration(
+                          context,
+                          AppTokens.durationFast,
+                        ),
+                        curve: AppTokens.curveDefault,
+                        constraints: const BoxConstraints(
+                          minWidth: AppTokens.minTouchTarget,
+                          minHeight: AppTokens.minTouchTarget,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTokens.space4,
+                          vertical: AppTokens.space4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? palette.surfaceHi
+                              : Colors.transparent,
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.space12),
+                          border: isSelected
+                              ? Border.all(
+                                  color: palette.outline,
+                                  width: AppTokens.outlineWidth,
+                                )
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(
+                              isSelected ? item.selectedIcon : item.icon,
+                              size: 18,
+                              color: fg,
                             ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      fontSize: 11,
+                                      height: 1.1,
+                                      color: isSelected
+                                          ? palette.text
+                                          : palette.textDim,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

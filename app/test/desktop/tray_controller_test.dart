@@ -219,6 +219,38 @@ void main() {
         isTrue,
       );
 
+      // Verify raw Regional Indicator flag emojis are stripped and replaced with
+      // clean ASCII [CC] tags in native Windows tray menus, and Auto pool
+      // does not duplicate "Авто · ".
+      final Menu emojiMenu = controller.buildContextMenu(
+        status: pb.EngineStatus(
+          state: pb.ConnectionState.CONNECTION_STATE_IDLE,
+        ),
+        servers: <pb.ServerSummary>[
+          _server(
+            id: 'pool-eu',
+            remarks: '🇪🇺Авто-выбор',
+            serverClass: pb.ServerClass.SERVER_CLASS_POOL,
+          ),
+          pb.ServerSummary(
+            entryId: 'srv-de',
+            remarks: '🇩🇪 Germany',
+            countryCode: 'DE',
+            latencyMs: 35,
+          ),
+        ],
+        currentMode: pb.ConnectionMode.CONNECTION_MODE_VPN,
+      );
+      final List<MenuItem> emojiItems = emojiMenu
+          .getMenuItem(TrayController.keyServersSubmenu)!
+          .submenu!
+          .items!
+          .where((MenuItem m) => m.type == 'checkbox')
+          .toList(growable: false);
+      expect(emojiItems[0].label, 'Авто-выбор');
+      expect(emojiItems[1].label, contains('[DE] Germany'));
+      expect(emojiItems[1].label, isNot(contains('🇩🇪')));
+
       final MenuItem modeSubmenu =
           menu.getMenuItem(TrayController.keyModeSubmenu)!;
       expect(

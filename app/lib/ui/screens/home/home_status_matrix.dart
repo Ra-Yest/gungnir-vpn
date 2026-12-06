@@ -4,7 +4,7 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import '../../../core/theme/tokens.dart';
 import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../components/format_utils.dart';
+import '../../components/components.dart';
 
 /// Primary CTA action semantics mapped from the canonical FSM state matrix.
 enum HomePrimaryActionKind {
@@ -119,13 +119,33 @@ String clampProfileTitle(String? rawTitle, {required String fallback, int maxCha
   return '${chars.take(maxChars - 1)}…';
 }
 
-/// Formats a server label with optional flag emoji for status subtitles.
-String formatServerDisplayLabel(pb.ServerSummary server) {
-  final String code = server.geoCountryCode.isNotEmpty
-      ? server.geoCountryCode
-      : server.countryCode;
+/// Formats a server label with optional flag emoji (or `[CC]` ASCII prefix
+/// for native Windows tray menus) for status subtitles.
+String formatServerDisplayLabel(
+  pb.ServerSummary server, {
+  bool asciiCode = false,
+}) {
+  final String? code = resolveCountryCode(
+    countryCode: server.geoCountryCode.isNotEmpty
+        ? server.geoCountryCode
+        : server.countryCode,
+    remarks: server.remarks,
+  );
+  final String name = stripFlagEmojis(server.remarks);
+  if (asciiCode) {
+    if (code != null && name.isNotEmpty) {
+      if (name.toUpperCase().startsWith('[$code]') ||
+          name.toUpperCase().startsWith('$code ')) {
+        return name;
+      }
+      return '[$code] $name';
+    }
+    if (name.isNotEmpty) {
+      return name;
+    }
+    return code != null ? '[$code]' : '';
+  }
   final String flag = countryCodeToFlag(code);
-  final String name = server.remarks.trim();
   if (flag.isNotEmpty && name.isNotEmpty) {
     return '$flag $name';
   }

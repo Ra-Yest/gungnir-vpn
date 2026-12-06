@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/tokens.dart';
 import '../../l10n/app_localizations.dart';
+import 'country_flag.dart';
 import 'format_utils.dart';
 
 /// Displays the primary FSM status title and geo/latency/exit-IP subtitle.
@@ -13,6 +14,7 @@ class StatusHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitleOverride,
+    this.countryCode,
     this.countryFlag,
     this.locationName,
     this.latencyMs,
@@ -25,6 +27,7 @@ class StatusHeader extends StatelessWidget {
 
   final String title;
   final String? subtitleOverride;
+  final String? countryCode;
   final String? countryFlag;
   final String? locationName;
   final int? latencyMs;
@@ -40,19 +43,49 @@ class StatusHeader extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
+    final String? resolvedCode = resolveCountryCode(
+      countryCode: countryCode,
+      countryFlag: countryFlag,
+      remarks: locationName,
+    );
+    final bool showFlag =
+        (subtitleOverride == null || subtitleOverride!.isEmpty) &&
+            resolvedCode != null;
     final String subtitle = _buildSubtitle(l10n);
     final bool hasIpToggle =
         onToggleStreamerMode != null && exitIp != null && exitIp!.isNotEmpty;
 
-    final Widget subtitleText = Text(
-      subtitle,
-      style: AppTokens.tabularFigures(
-        (textTheme.bodyMedium ?? const TextStyle()).copyWith(
-          color: palette.textDim,
-        ),
+    final TextStyle subtitleStyle = AppTokens.tabularFigures(
+      (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+        color: palette.textDim,
       ),
-      textAlign: TextAlign.center,
     );
+    final Widget subtitleText = showFlag
+        ? Text.rich(
+            TextSpan(
+              children: <InlineSpan>[
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: AppTokens.space4),
+                    child: CountryFlag(
+                      countryCode: resolvedCode,
+                      size: 16,
+                      showFallbackIcon: false,
+                    ),
+                  ),
+                ),
+                TextSpan(text: subtitle),
+              ],
+            ),
+            style: subtitleStyle,
+            textAlign: TextAlign.center,
+          )
+        : Text(
+            subtitle,
+            style: subtitleStyle,
+            textAlign: TextAlign.center,
+          );
 
     return Semantics(
       liveRegion: true,
@@ -129,12 +162,11 @@ class StatusHeader extends StatelessWidget {
       return subtitleOverride!;
     }
     final List<String> parts = <String>[];
-    final String loc = <String>[
-      if (countryFlag != null && countryFlag!.isNotEmpty) countryFlag!,
-      if (locationName != null && locationName!.isNotEmpty) locationName!,
-    ].join(' ');
-    if (loc.isNotEmpty) {
-      parts.add(loc);
+    final String cleanLoc = locationName != null
+        ? stripFlagEmojis(locationName!)
+        : '';
+    if (cleanLoc.isNotEmpty) {
+      parts.add(cleanLoc);
     }
     if (latencyMs != null && latencyMs! > 0) {
       parts.add(l10n.latencyMs(latencyMs!));

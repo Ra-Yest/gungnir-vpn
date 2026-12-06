@@ -8,7 +8,6 @@ import '../../../core/theme/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
-import 'home_status_matrix.dart';
 
 /// Right-column Servers panel shown alongside Home when viewport width >= 900 px
 /// per TDD v3.5 §6.2 & §6.5.1.
@@ -139,15 +138,23 @@ class HomeServersPanel extends ConsumerWidget {
                       itemBuilder: (BuildContext context, int index) {
                         final pb.ServerSummary srv = servers[index];
                         final bool isSelected = srv.entryId == activeEntryId;
-                        final String flag = countryCodeToFlag(
-                          srv.geoCountryCode.isNotEmpty
+                        final String? resolvedCode = resolveCountryCode(
+                          countryCode: srv.geoCountryCode.isNotEmpty
                               ? srv.geoCountryCode
                               : srv.countryCode,
+                          remarks: srv.remarks,
                         );
-                        final String title = srv.serverClass ==
-                                pb.ServerClass.SERVER_CLASS_POOL
-                            ? '${l10n.nodeAutoLabel} · ${srv.remarks}'
-                            : srv.remarks;
+                        final bool isPool = srv.serverClass ==
+                            pb.ServerClass.SERVER_CLASS_POOL;
+                        final String cleanRemarks = stripFlagEmojis(srv.remarks);
+                        final String title = isPool
+                            ? formatPoolTitle(
+                                srv.remarks,
+                                autoLabel: l10n.nodeAutoLabel,
+                              )
+                            : (cleanRemarks.isNotEmpty
+                                ? cleanRemarks
+                                : srv.entryId);
 
                         return Material(
                           color: isSelected
@@ -184,20 +191,18 @@ class HomeServersPanel extends ConsumerWidget {
                                 ),
                                 child: Row(
                                   children: <Widget>[
-                                    if (flag.isNotEmpty) ...<Widget>[
-                                      Text(
-                                        flag,
-                                        style: textTheme.titleMedium,
-                                      ),
-                                      const SizedBox(width: AppTokens.space8),
-                                    ] else ...<Widget>[
+                                    if (isPool && resolvedCode == null)
                                       Icon(
-                                        Icons.public,
+                                        Icons.auto_awesome,
                                         size: 18,
-                                        color: palette.textDim,
+                                        color: palette.accent,
+                                      )
+                                    else
+                                      CountryFlag(
+                                        countryCode: resolvedCode,
+                                        size: 18,
                                       ),
-                                      const SizedBox(width: AppTokens.space8),
-                                    ],
+                                    const SizedBox(width: AppTokens.space8),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:

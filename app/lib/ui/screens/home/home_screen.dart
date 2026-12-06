@@ -651,15 +651,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final bool isAddSubscriptionPrimaryAction = !hasActiveSubscription &&
         presentation.primaryButtonAction == HomePrimaryActionKind.connect;
 
-    final String activeCountryCode = status.exitCountryCode.isNotEmpty
-        ? status.exitCountryCode
-        : (activeServer?.geoCountryCode.isNotEmpty == true
-            ? activeServer!.geoCountryCode
-            : (activeServer?.countryCode ?? ''));
-    final String activeFlag = countryCodeToFlag(activeCountryCode);
+    final String? activeCountryCode = resolveCountryCode(
+      countryCode: status.exitCountryCode.isNotEmpty
+          ? status.exitCountryCode
+          : (activeServer?.geoCountryCode.isNotEmpty == true
+              ? activeServer!.geoCountryCode
+              : activeServer?.countryCode),
+      remarks: activeServer?.remarks,
+    );
     final String activeLocation = activeServer?.remarks.isNotEmpty == true
-        ? activeServer!.remarks
-        : activeCountryCode;
+        ? stripFlagEmojis(activeServer!.remarks)
+        : (activeCountryCode ?? '');
     final int? activeLatency = status.activeLatencyMs > 0
         ? status.activeLatencyMs
         : (activeServer != null && activeServer.latencyMs > 0
@@ -734,7 +736,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   titleColor: presentation.titleColor,
                   subtitleOverride:
                       isVerified ? null : presentation.subtitle,
-                  countryFlag: isVerified ? activeFlag : null,
+                  countryCode: isVerified ? activeCountryCode : null,
                   locationName: isVerified ? activeLocation : null,
                   latencyMs: isVerified ? activeLatency : null,
                   exitIp: isVerified ? status.exitIp : null,
@@ -774,8 +776,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     name: activeServer != null && activeServer.remarks.isNotEmpty
                         ? activeServer.remarks
                         : l10n.homeNoServerSelected,
-                    countryFlag: activeServer != null
-                        ? countryCodeToFlag(activeServer.countryCode)
+                    countryCode: activeServer != null
+                        ? resolveCountryCode(
+                            countryCode: activeServer.geoCountryCode.isNotEmpty
+                                ? activeServer.geoCountryCode
+                                : activeServer.countryCode,
+                            remarks: activeServer.remarks,
+                          )
                         : null,
                     latencyMs: activeServer != null && activeServer.latencyMs > 0
                         ? activeServer.latencyMs

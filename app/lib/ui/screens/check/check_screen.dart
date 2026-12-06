@@ -802,6 +802,7 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
         LeakCard(
           key: CheckScreen.leakCardKey,
           exitIp: status.exitIp.isEmpty ? null : status.exitIp,
+          countryCode: countryCode.isEmpty ? null : countryCode,
           countryFlag: countryFlag.isEmpty ? null : countryFlag,
           countryName: countryCode.isEmpty ? null : countryCode,
           previousExitIp:

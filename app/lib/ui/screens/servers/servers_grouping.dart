@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../components/components.dart';
 import '../home/home.dart';
 
 /// Threshold above which non-stub servers are grouped by country (`TDD §6.5.2`).
@@ -52,10 +53,13 @@ class ServersViewSections {
 
 /// Resolves the effective ISO alpha-2 country code for a server entry.
 String resolveServerCountryCode(pb.ServerSummary server) {
-  if (server.geoCountryCode.trim().isNotEmpty) {
-    return server.geoCountryCode.trim().toUpperCase();
-  }
-  return server.countryCode.trim().toUpperCase();
+  return resolveCountryCode(
+        countryCode: server.geoCountryCode.trim().isNotEmpty
+            ? server.geoCountryCode
+            : server.countryCode,
+        remarks: server.remarks,
+      ) ??
+      '';
 }
 
 /// Splits [filteredServers] into pinned Auto pools, Recent servers,

@@ -4,12 +4,11 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import '../../../core/theme/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../components/components.dart';
-import '../home/home.dart';
 import 'servers_grouping.dart';
 
-/// Server entry card displaying country flag, remarks, `meta.serverDescription`,
-/// `LatencyChip`, cached geo exit IP (respecting Streamer Mode),
-/// and favorite toggle button (`TDD §6.5.2`).
+/// Compact 2-line server entry card displaying `CountryFlag`, cleaned remarks,
+/// combined subtitle (`description · N узлов · geo/IP`), `LatencyChip`,
+/// and favorite toggle button.
 class ServerListCard extends StatelessWidget {
   const ServerListCard({
     super.key,
@@ -37,13 +36,11 @@ class ServerListCard extends StatelessWidget {
     final bool isStub = server.serverClass == pb.ServerClass.SERVER_CLASS_STUB;
     final bool isPool = server.serverClass == pb.ServerClass.SERVER_CLASS_POOL;
     final String effectiveCountry = resolveServerCountryCode(server);
-    final String flag = countryCodeToFlag(effectiveCountry);
+    final String cleanRemarks = stripFlagEmojis(server.remarks);
 
-    final String title = isPool && server.remarks.isNotEmpty
-        ? '${l10n.nodeAutoLabel} · ${server.remarks}'
-        : (server.remarks.isNotEmpty
-            ? server.remarks
-            : (isPool ? l10n.nodeAutoLabel : server.entryId));
+    final String title = isPool
+        ? formatPoolTitle(server.remarks, autoLabel: l10n.nodeAutoLabel)
+        : (cleanRemarks.isNotEmpty ? cleanRemarks : server.entryId);
 
     final String? formattedExitIp = server.exitIp.trim().isNotEmpty
         ? (streamerMode ? maskIpAddress(server.exitIp) : server.exitIp.trim())
@@ -52,12 +49,18 @@ class ServerListCard extends StatelessWidget {
     final String geoCode = server.geoCountryCode.trim().isNotEmpty
         ? server.geoCountryCode.trim().toUpperCase()
         : '';
-    final String geoFlag = countryCodeToFlag(geoCode);
-    final String geoLine = <String>[
-      if (geoFlag.isNotEmpty) geoFlag,
+    final String geoSummary = <String>[
       if (geoCode.isNotEmpty) geoCode,
       if (formattedExitIp != null) formattedExitIp,
     ].join(' ');
+
+    final String subtitle = <String>[
+      if (server.description.trim().isNotEmpty) server.description.trim(),
+      if (isPool && server.nodeCount > 0)
+        l10n.serversNodeCount(server.nodeCount),
+      if (isStub) l10n.serversStubBadge,
+      if (geoSummary.isNotEmpty) geoSummary,
+    ].join(' · ');
 
     return Material(
       color: isSelected ? palette.surfaceHi : palette.surface,
@@ -74,162 +77,87 @@ class ServerListCard extends StatelessWidget {
       child: InkWell(
         onTap: isStub ? null : onTap,
         hoverColor: palette.surfaceHi,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppTokens.minTouchTarget,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space12,
+            vertical: AppTokens.space8,
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space12,
-              vertical: AppTokens.space12,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Row(
+          child: Row(
+            children: <Widget>[
+              if (isPool && effectiveCountry.isEmpty)
+                Icon(
+                  Icons.auto_awesome,
+                  size: 18,
+                  color: palette.accent,
+                )
+              else
+                CountryFlag(
+                  countryCode: effectiveCountry,
+                  size: 20,
+                  fallbackIcon: isStub ? Icons.block_outlined : Icons.public,
+                ),
+              const SizedBox(width: AppTokens.space8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    if (isPool)
-                      Icon(
-                        Icons.auto_awesome,
-                        size: 20,
-                        color: palette.accent,
-                      )
-                    else if (flag.isNotEmpty)
-                      Text(flag, style: textTheme.titleMedium)
-                    else
-                      Icon(
-                        isStub ? Icons.block_outlined : Icons.public,
-                        size: 20,
-                        color: palette.textDim,
-                      ),
-                    const SizedBox(width: AppTokens.space12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyLarge?.copyWith(
-                              color: isStub ? palette.textDim : palette.text,
-                              fontWeight: isSelected || isPool
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                          ),
-                          if (server.description.trim().isNotEmpty) ...<Widget>[
-                            const SizedBox(height: AppTokens.space4),
-                            Text(
-                              server.description.trim(),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: palette.textDim,
-                              ),
-                            ),
-                          ],
-                        ],
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: isStub ? palette.textDim : palette.text,
+                        fontWeight: isSelected || isPool
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(width: AppTokens.space8),
-                    if (!isStub)
-                      LatencyChip(
-                        latencyMs:
-                            server.latencyMs > 0 ? server.latencyMs : null,
-                      ),
-                    if (!isStub && onToggleFavorite != null) ...<Widget>[
-                      const SizedBox(width: AppTokens.space4),
-                      IconButton(
-                        onPressed: onToggleFavorite,
-                        tooltip: server.isFavorite
-                            ? l10n.serversRemoveFavoriteTooltip
-                            : l10n.serversAddFavoriteTooltip,
-                        constraints: const BoxConstraints(
-                          minWidth: AppTokens.minTouchTarget,
-                          minHeight: AppTokens.minTouchTarget,
-                        ),
-                        icon: Icon(
-                          server.isFavorite ? Icons.star : Icons.star_border,
-                          size: 20,
-                          color:
-                              server.isFavorite ? palette.warn : palette.textDim,
+                    if (subtitle.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTokens.tabularFigures(
+                          (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                            color: isStub
+                                ? palette.warnText
+                                : palette.textDim,
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
-                if (geoLine.isNotEmpty ||
-                    (isPool && server.nodeCount > 0) ||
-                    isStub) ...<Widget>[
-                  const SizedBox(height: AppTokens.space8),
-                  Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      if (isStub)
-                        _MetaTagChip(
-                          label: l10n.serversStubBadge,
-                          fgColor: palette.warnText,
-                        ),
-                      if (isPool && server.nodeCount > 0)
-                        _MetaTagChip(
-                          label: l10n.serversNodeCount(server.nodeCount),
-                          fgColor: palette.accentText,
-                        ),
-                      if (geoLine.isNotEmpty)
-                        Text(
-                          '$geoLine · ${l10n.geoAttributionNote}',
-                          style: AppTokens.tabularFigures(
-                            (textTheme.bodySmall ?? const TextStyle())
-                                .copyWith(color: palette.textDim),
-                          ),
-                        ),
-                    ],
+              ),
+              const SizedBox(width: AppTokens.space8),
+              if (!isStub)
+                LatencyChip(
+                  latencyMs: server.latencyMs > 0 ? server.latencyMs : null,
+                  compact: true,
+                ),
+              if (!isStub && onToggleFavorite != null) ...<Widget>[
+                const SizedBox(width: AppTokens.space4),
+                IconButton(
+                  onPressed: onToggleFavorite,
+                  tooltip: server.isFavorite
+                      ? l10n.serversRemoveFavoriteTooltip
+                      : l10n.serversAddFavoriteTooltip,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
                   ),
-                ],
+                  icon: Icon(
+                    server.isFavorite ? Icons.star : Icons.star_border,
+                    size: 18,
+                    color: server.isFavorite ? palette.warn : palette.textDim,
+                  ),
+                ),
               ],
-            ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaTagChip extends StatelessWidget {
-  const _MetaTagChip({
-    required this.label,
-    required this.fgColor,
-  });
-
-  final String label;
-  final Color fgColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    final TextTheme textTheme = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.bg,
-        borderRadius: BorderRadius.circular(AppTokens.radiusFull),
-        border: Border.all(
-          color: palette.outline,
-          width: AppTokens.outlineWidth,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space8,
-          vertical: AppTokens.space4,
-        ),
-        child: Text(
-          label,
-          style: textTheme.labelMedium?.copyWith(color: fgColor),
         ),
       ),
     );
