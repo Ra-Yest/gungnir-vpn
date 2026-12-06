@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,7 @@ import 'data/engine_client/pipe_engine_client.dart';
 import 'data/engine_client/sim_engine_client.dart';
 import 'l10n/app_localizations.dart';
 import 'state/providers.dart';
+import 'ui/screens/flyout/flyout.dart';
 
 const bool _useSimClient = bool.fromEnvironment('GUNGNIR_USE_SIM');
 
@@ -74,15 +76,20 @@ Future<void> main([List<String> args = const <String>[]]) async {
 
   final bool startMinimized = args.contains('--minimized');
   final EngineClient client = createDefaultEngineClient();
+  Future<void> Function()? openMainWindowAction;
   final ProviderContainer container = ProviderContainer(
     overrides: <Override>[
       engineClientProvider.overrideWithValue(client),
+      openMainWindowProvider.overrideWithValue(() async {
+        await openMainWindowAction?.call();
+      }),
     ],
   );
 
   DesktopShellCoordinator? desktopShell;
   if (Platform.isWindows) {
     desktopShell = DesktopShellCoordinator(container: container);
+    openMainWindowAction = desktopShell.showMainWindow;
     await desktopShell.initialize(startMinimized: startMinimized);
   }
 
@@ -97,22 +104,31 @@ Future<void> main([List<String> args = const <String>[]]) async {
   runApp(
     UncontrolledProviderScope(
       container: container,
-      child: const GungnirApp(),
+      child: GungnirApp(
+        onOpenMainWindow: desktopShell == null
+            ? null
+            : () => unawaited(desktopShell!.showMainWindow()),
+      ),
     ),
   );
 }
 
 /// Root Flutter widget configured with the v1.0 Dark theme, Russian l10n,
-/// and injectable [AppScreenBuilders] router (defaulting to real screens).
+/// single-window `main` ↔ `flyout` switching, and injectable [AppScreenBuilders]
+/// router (defaulting to real screens).
 class GungnirApp extends StatefulWidget {
   const GungnirApp({
     super.key,
     this.builders = const AppScreenBuilders.production(),
     this.router,
+    this.windowModeListenable,
+    this.onOpenMainWindow,
   });
 
   final AppScreenBuilders builders;
   final GoRouter? router;
+  final ValueListenable<WindowMode>? windowModeListenable;
+  final VoidCallback? onOpenMainWindow;
 
   @override
   State<GungnirApp> createState() => _GungnirAppState();
@@ -146,9 +162,30 @@ class _GungnirAppState extends State<GungnirApp> {
     super.dispose();
   }
 
+  ProviderContainer? _tryProviderContainer(BuildContext context) {
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildFlyoutOverlay() {
+    return Overlay(
+      initialEntries: <OverlayEntry>[
+        OverlayEntry(
+          builder: (BuildContext _) => TrayFlyoutView(
+            onOpenMainWindow: widget.onOpenMainWindow,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final GoRouter effectiveRouter = widget.router ?? _ownedRouter!;
+    final bool hasProviderScope = _tryProviderContainer(context) != null;
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -161,6 +198,32 @@ class _GungnirAppState extends State<GungnirApp> {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       routerConfig: effectiveRouter,
+      builder: (BuildContext context, Widget? child) {
+        final Widget mainChild = child ?? const SizedBox.shrink();
+        final ValueListenable<WindowMode>? listenable =
+            widget.windowModeListenable;
+        if (listenable != null) {
+          return ValueListenableBuilder<WindowMode>(
+            valueListenable: listenable,
+            builder: (BuildContext _, WindowMode mode, Widget? __) {
+              return mode == WindowMode.flyout
+                  ? _buildFlyoutOverlay()
+                  : mainChild;
+            },
+          );
+        }
+        if (hasProviderScope) {
+          return Consumer(
+            builder: (BuildContext _, WidgetRef ref, Widget? __) {
+              final WindowMode mode = ref.watch(windowModeProvider);
+              return mode == WindowMode.flyout
+                  ? _buildFlyoutOverlay()
+                  : mainChild;
+            },
+          );
+        }
+        return mainChild;
+      },
     );
   }
 }

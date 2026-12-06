@@ -73,6 +73,8 @@ abstract final class AppTokens {
   static const double wideSplitPanelWidth = 360.0;
   static const Size defaultWindowSize = Size(420, 760);
   static const Size minWindowSize = Size(380, 640);
+  static const Size flyoutWindowSize = Size(320, 420);
+  static const double flyoutScreenMargin = 10.0;
 
   // --- Motion & Reduce-Motion Helpers ---
 

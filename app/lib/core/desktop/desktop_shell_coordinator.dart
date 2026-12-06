@@ -49,12 +49,18 @@ class DesktopShellCoordinator {
           ? true
           : container.read(settingsProvider).settings.minimizeToTray,
       onExitUi: onExitUi ?? _defaultExitUi,
+      onModeChanged: (WindowMode mode) {
+        if (!_disposed) {
+          container.read(windowModeProvider.notifier).setMode(mode);
+        }
+      },
+      clock: clock,
     );
     _tray = TrayController(
       adapter: trayAdapter,
       l10n: _l10n,
-      onToggleWindow: _window.toggleVisibility,
-      onShowWindow: _window.showWindow,
+      onToggleWindow: _window.toggleFlyout,
+      onShowWindow: _window.showMainWindow,
       onConnect: _connectFromTrayOrHotkey,
       onAutoConnect: _autoConnectFromTray,
       onDisconnect: _disconnectFromTrayOrHotkey,
@@ -106,6 +112,12 @@ class DesktopShellCoordinator {
 
   @visibleForTesting
   DesktopToastNotifier get toastNotifier => _toasts;
+
+  /// Restores and focuses the full `main` application window.
+  Future<void> showMainWindow() => _window.showMainWindow();
+
+  /// Opens the compact `320x420` tray `flyout` window.
+  Future<void> showFlyout() => _window.showFlyout();
 
   Future<void> _defaultExitUi() async {
     await dispose();

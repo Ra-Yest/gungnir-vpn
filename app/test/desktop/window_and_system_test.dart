@@ -15,11 +15,20 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
   bool visible = true;
   bool minimized = false;
   bool maximized = false;
+  bool resizable = true;
+  bool alwaysOnTop = false;
+  bool skipTaskbar = false;
+  bool frameless = false;
+  TitleBarStyle titleBarStyle = TitleBarStyle.normal;
   Rect bounds = const Rect.fromLTWH(100, 120, 420, 760);
+  Rect? workArea = const Rect.fromLTRB(0, 0, 1920, 1040);
   Size? minimumSize;
   int showCalls = 0;
   int focusCalls = 0;
   int hideCalls = 0;
+  int unmaximizeCalls = 0;
+  int restoreCalls = 0;
+  int centerCalls = 0;
   int destroyCalls = 0;
   final List<WindowListener> listeners = <WindowListener>[];
 
@@ -95,6 +104,60 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
     visible = false;
     hideCalls++;
   }
+
+  @override
+  Future<void> setMinimumSize(Size size) async {
+    minimumSize = size;
+  }
+
+  @override
+  Future<void> setResizable(bool nextResizable) async {
+    resizable = nextResizable;
+  }
+
+  @override
+  Future<void> setAlwaysOnTop(bool nextAlwaysOnTop) async {
+    alwaysOnTop = nextAlwaysOnTop;
+  }
+
+  @override
+  Future<void> setSkipTaskbar(bool nextSkipTaskbar) async {
+    skipTaskbar = nextSkipTaskbar;
+  }
+
+  @override
+  Future<void> setAsFrameless() async {
+    frameless = true;
+  }
+
+  @override
+  Future<void> setTitleBarStyle(TitleBarStyle style) async {
+    titleBarStyle = style;
+    frameless = false;
+  }
+
+  @override
+  Future<void> unmaximize() async {
+    maximized = false;
+    unmaximizeCalls++;
+  }
+
+  @override
+  Future<void> restore() async {
+    minimized = false;
+    restoreCalls++;
+  }
+
+  @override
+  Future<void> center() async {
+    centerCalls++;
+  }
+
+  @override
+  double getDevicePixelRatio() => 1.0;
+
+  @override
+  Rect? getPrimaryWorkArea() => workArea;
 
   @override
   Future<void> destroy() async {
@@ -238,6 +301,166 @@ void main() {
       expect(exitUiCalls, 1);
 
       shell.dispose();
+    });
+
+    test(
+        'WindowMode main <-> flyout switches single window, preserves main bounds, positions inside workArea, and restores main chrome',
+        () async {
+      final Directory tmpDir =
+          await Directory.systemTemp.createTemp('gungnir_flyout_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+      final File boundsFile =
+          File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
+
+      final _FakeWindowAdapter adapter = _FakeWindowAdapter();
+      adapter.workArea = const Rect.fromLTRB(0, 0, 1920, 1032);
+      final List<WindowMode> modeHistory = <WindowMode>[];
+
+      final WindowShellController shell = WindowShellController(
+        adapter: adapter,
+        boundsStore: WindowBoundsStore(file: boundsFile),
+        onModeChanged: modeHistory.add,
+        saveDebounce: const Duration(milliseconds: 10),
+      );
+
+      await shell.initialize(title: 'Gungnir VPN');
+      adapter.bounds = const Rect.fromLTWH(240, 160, 540, 780);
+
+      // Left-click / showFlyout while main is open switches to 320x420 flyout
+      // and saves main bounds first.
+      await shell.toggleFlyout();
+
+      expect(shell.mode, WindowMode.flyout);
+      expect(modeHistory, <WindowMode>[WindowMode.flyout]);
+      expect(adapter.visible, isTrue);
+      expect(adapter.frameless, isTrue);
+      expect(adapter.resizable, isFalse);
+      expect(adapter.alwaysOnTop, isTrue);
+      expect(adapter.skipTaskbar, isTrue);
+      expect(adapter.minimumSize, AppTokens.flyoutWindowSize);
+      expect(adapter.bounds.size, AppTokens.flyoutWindowSize);
+      expect(
+        adapter.bounds.left,
+        1920 - AppTokens.flyoutWindowSize.width - AppTokens.flyoutScreenMargin,
+      );
+      expect(
+        adapter.bounds.top,
+        1032 - AppTokens.flyoutWindowSize.height - AppTokens.flyoutScreenMargin,
+      );
+      expect(
+        await WindowBoundsStore(file: boundsFile).load(),
+        const DesktopWindowBounds(x: 240, y: 160, width: 540, height: 780),
+      );
+
+      // Moving/closing while in flyout must never overwrite main bounds with 320x420.
+      shell.onWindowMoved();
+      shell.onWindowResized();
+      await shell.persistBoundsNow();
+      expect(
+        await WindowBoundsStore(file: boundsFile).load(),
+        const DesktopWindowBounds(x: 240, y: 160, width: 540, height: 780),
+      );
+
+      // Second tray left-click while flyout is visible hides it.
+      await shell.toggleFlyout();
+      expect(adapter.visible, isFalse);
+      expect(shell.mode, WindowMode.flyout);
+
+      // Show main window restores standard chrome, flags, min size, and saved bounds.
+      await shell.showMainWindow();
+      expect(shell.mode, WindowMode.main);
+      expect(modeHistory, <WindowMode>[WindowMode.flyout, WindowMode.main]);
+      expect(adapter.visible, isTrue);
+      expect(adapter.frameless, isFalse);
+      expect(adapter.titleBarStyle, TitleBarStyle.normal);
+      expect(adapter.resizable, isTrue);
+      expect(adapter.alwaysOnTop, isFalse);
+      expect(adapter.skipTaskbar, isFalse);
+      expect(adapter.minimumSize, AppTokens.minWindowSize);
+      expect(adapter.bounds, const Rect.fromLTWH(240, 160, 540, 780));
+
+      shell.dispose();
+    });
+
+    test(
+        'onWindowBlur hides flyout and enforces 250ms tray-click debounce without hiding main window',
+        () async {
+      final Directory tmpDir =
+          await Directory.systemTemp.createTemp('gungnir_blur_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+      final File boundsFile =
+          File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
+
+      DateTime now = DateTime.utc(2026, 12, 6, 12, 0, 0);
+      final _FakeWindowAdapter adapter = _FakeWindowAdapter();
+
+      final WindowShellController shell = WindowShellController(
+        adapter: adapter,
+        boundsStore: WindowBoundsStore(file: boundsFile),
+        clock: () => now,
+        flyoutBlurHideDebounce: const Duration(milliseconds: 250),
+      );
+
+      await shell.initialize(title: 'Gungnir VPN');
+      // Blur in main mode does NOT hide main window.
+      shell.onWindowBlur();
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.visible, isTrue);
+      expect(adapter.hideCalls, 0);
+
+      // Switch to flyout mode.
+      await shell.showFlyout();
+      expect(adapter.visible, isTrue);
+      expect(shell.mode, WindowMode.flyout);
+
+      // Losing focus hides flyout automatically.
+      shell.onWindowBlur();
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.visible, isFalse);
+      expect(adapter.hideCalls, 1);
+
+      // Tray left-click within 100 ms (< 250 ms debounce) must NOT reopen flyout.
+      now = now.add(const Duration(milliseconds: 100));
+      await shell.toggleFlyout();
+      expect(adapter.visible, isFalse);
+
+      // Explicit showMainWindow is NOT blocked by blur debounce.
+      await shell.showMainWindow();
+      expect(adapter.visible, isTrue);
+      expect(shell.mode, WindowMode.main);
+
+      // Enter flyout again, blur-hide, then click after >= 250 ms reopens flyout.
+      await shell.showFlyout();
+      expect(adapter.visible, isTrue);
+      shell.onWindowBlur();
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.visible, isFalse);
+
+      now = now.add(const Duration(milliseconds: 260));
+      await shell.toggleFlyout();
+      expect(adapter.visible, isTrue);
+      expect(shell.mode, WindowMode.flyout);
+
+      shell.dispose();
+    });
+
+    test('computeFlyoutBounds respects custom workArea and margin bounds', () {
+      // Bottom taskbar work area
+      final Rect r1 = computeFlyoutBounds(
+        const Rect.fromLTRB(0, 0, 1920, 1040),
+      );
+      expect(r1, const Rect.fromLTWH(1590, 610, 320, 420));
+
+      // Top/left taskbar offset work area
+      final Rect r2 = computeFlyoutBounds(
+        const Rect.fromLTRB(64, 48, 1280, 720),
+        margin: 12,
+      );
+      expect(r2, const Rect.fromLTWH(948, 288, 320, 420));
+
+      // Null fallback
+      final Rect r3 = computeFlyoutBounds(null);
+      expect(r3.size, AppTokens.flyoutWindowSize);
     });
   });
 

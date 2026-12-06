@@ -12,11 +12,13 @@ class HomeModeSwitcher extends StatelessWidget {
     required this.mode,
     required this.onChanged,
     this.enabled = true,
+    this.compact = false,
   });
 
   final pb.ConnectionMode mode;
   final ValueChanged<pb.ConnectionMode> onChanged;
   final bool enabled;
+  final bool compact;
 
   pb.ConnectionMode get _normalizedMode {
     switch (mode) {
@@ -43,14 +45,27 @@ class HomeModeSwitcher extends StatelessWidget {
       child: SegmentedButton<pb.ConnectionMode>(
         showSelectedIcon: false,
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll<Size>(
-            Size(AppTokens.minTouchTarget, AppTokens.minTouchTarget),
+          minimumSize: WidgetStatePropertyAll<Size>(
+            compact
+                ? const Size(40, 34)
+                : const Size(AppTokens.minTouchTarget, AppTokens.minTouchTarget),
           ),
-          padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-            EdgeInsets.symmetric(
-              horizontal: AppTokens.space12,
-              vertical: AppTokens.space8,
-            ),
+          tapTargetSize: compact
+              ? MaterialTapTargetSize.shrinkWrap
+              : MaterialTapTargetSize.padded,
+          visualDensity: compact
+              ? VisualDensity.compact
+              : VisualDensity.standard,
+          padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+            compact
+                ? const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space8,
+                    vertical: AppTokens.space4,
+                  )
+                : const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                    vertical: AppTokens.space8,
+                  ),
           ),
           backgroundColor: WidgetStateProperty.resolveWith<Color>(
             (Set<WidgetState> states) {
@@ -83,21 +98,37 @@ class HomeModeSwitcher extends StatelessWidget {
             ),
           ),
           textStyle: WidgetStatePropertyAll<TextStyle>(
-            textTheme.labelLarge ?? const TextStyle(),
+            (compact ? textTheme.labelMedium : textTheme.labelLarge) ??
+                const TextStyle(),
           ),
         ),
         segments: <ButtonSegment<pb.ConnectionMode>>[
           ButtonSegment<pb.ConnectionMode>(
             value: pb.ConnectionMode.CONNECTION_MODE_VPN,
-            label: Text(l10n.modeVpn),
+            label: Text(
+              l10n.modeVpn,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           ButtonSegment<pb.ConnectionMode>(
             value: pb.ConnectionMode.CONNECTION_MODE_ZAPRET,
-            label: Text(l10n.modeZapret),
+            label: Text(
+              l10n.modeZapret,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           ButtonSegment<pb.ConnectionMode>(
             value: pb.ConnectionMode.CONNECTION_MODE_HYBRID,
-            label: Text(l10n.modeHybrid),
+            label: Text(
+              l10n.modeHybrid,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
         selected: <pb.ConnectionMode>{current},

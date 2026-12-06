@@ -1543,4 +1543,31 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get trayRestartService => 'Перезапустить службу';
+
+  @override
+  String get flyoutExpandTooltip => 'Открыть полностью';
+
+  @override
+  String get flyoutQuickServersTitle => 'Быстрый выбор';
+
+  @override
+  String get flyoutBadgeOnline => 'В сети';
+
+  @override
+  String get flyoutBadgeConnecting => 'Запуск';
+
+  @override
+  String get flyoutBadgeDegraded => 'Нестабильно';
+
+  @override
+  String get flyoutBadgeAttention => 'Внимание';
+
+  @override
+  String get flyoutBadgeFault => 'Сбой';
+
+  @override
+  String get flyoutBadgeOffline => 'Офлайн';
+
+  @override
+  String get flyoutBadgeOff => 'Выключен';
 }

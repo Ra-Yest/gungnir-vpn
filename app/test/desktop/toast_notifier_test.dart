@@ -286,6 +286,39 @@ class _StubWindowAdapter implements WindowPlatformAdapter {
   }
 
   @override
+  Future<void> setMinimumSize(Size size) async {}
+
+  @override
+  Future<void> setResizable(bool resizable) async {}
+
+  @override
+  Future<void> setAlwaysOnTop(bool alwaysOnTop) async {}
+
+  @override
+  Future<void> setSkipTaskbar(bool skipTaskbar) async {}
+
+  @override
+  Future<void> setAsFrameless() async {}
+
+  @override
+  Future<void> setTitleBarStyle(TitleBarStyle style) async {}
+
+  @override
+  Future<void> unmaximize() async {}
+
+  @override
+  Future<void> restore() async {}
+
+  @override
+  Future<void> center() async {}
+
+  @override
+  double getDevicePixelRatio() => 1.0;
+
+  @override
+  Rect? getPrimaryWorkArea() => const Rect.fromLTWH(0, 0, 1920, 1040);
+
+  @override
   Future<void> destroy() async {}
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../core/desktop/window_bounds_store.dart';
 import '../data/engine_client/engine_client.dart';
 import '../data/engine_client/sim_engine_client.dart';
 import '../data/reasons/reasons_repository.dart';
@@ -132,4 +133,33 @@ final NotifierProvider<OnboardingDismissedNotifier, bool>
     onboardingDismissedProvider =
     NotifierProvider<OnboardingDismissedNotifier, bool>(
   OnboardingDismissedNotifier.new,
+);
+
+/// Single-window display mode (`main` ↔ `flyout`) for the Windows desktop UI.
+class WindowModeNotifier extends Notifier<WindowMode> {
+  @override
+  WindowMode build() => WindowMode.main;
+
+  /// Updates the active [WindowMode].
+  void setMode(WindowMode mode) {
+    if (state != mode) {
+      state = mode;
+    }
+  }
+}
+
+/// Active desktop window mode (`main` vs `flyout`).
+final NotifierProvider<WindowModeNotifier, WindowMode> windowModeProvider =
+    NotifierProvider<WindowModeNotifier, WindowMode>(
+  WindowModeNotifier.new,
+);
+
+/// Action invoked by the flyout UI to expand back to the full `main` window.
+///
+/// Overridden in `main.dart` on Windows to call [DesktopShellCoordinator.showMainWindow].
+final Provider<Future<void> Function()> openMainWindowProvider =
+    Provider<Future<void> Function()>(
+  (Ref ref) => () async {
+    ref.read(windowModeProvider.notifier).setMode(WindowMode.main);
+  },
 );

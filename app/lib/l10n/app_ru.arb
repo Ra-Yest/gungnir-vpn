@@ -2061,5 +2061,41 @@
   "trayRestartService": "Перезапустить службу",
   "@trayRestartService": {
     "description": "Tray context menu item to restart the Windows daemon service"
+  },
+  "flyoutExpandTooltip": "Открыть полностью",
+  "@flyoutExpandTooltip": {
+    "description": "Tooltip for expand button in the tray flyout header"
+  },
+  "flyoutQuickServersTitle": "Быстрый выбор",
+  "@flyoutQuickServersTitle": {
+    "description": "Section title above the quick server list in the tray flyout"
+  },
+  "flyoutBadgeOnline": "В сети",
+  "@flyoutBadgeOnline": {
+    "description": "Short status badge in tray flyout when tunnel is connected"
+  },
+  "flyoutBadgeConnecting": "Запуск",
+  "@flyoutBadgeConnecting": {
+    "description": "Short status badge in tray flyout during connect or switch"
+  },
+  "flyoutBadgeDegraded": "Нестабильно",
+  "@flyoutBadgeDegraded": {
+    "description": "Short status badge in tray flyout when connection is degraded"
+  },
+  "flyoutBadgeAttention": "Внимание",
+  "@flyoutBadgeAttention": {
+    "description": "Short status badge in tray flyout for Attention state"
+  },
+  "flyoutBadgeFault": "Сбой",
+  "@flyoutBadgeFault": {
+    "description": "Short status badge in tray flyout for Fault state"
+  },
+  "flyoutBadgeOffline": "Офлайн",
+  "@flyoutBadgeOffline": {
+    "description": "Short status badge in tray flyout when offline or suspended"
+  },
+  "flyoutBadgeOff": "Выключен",
+  "@flyoutBadgeOff": {
+    "description": "Short status badge in tray flyout when VPN is idle"
   }
 }

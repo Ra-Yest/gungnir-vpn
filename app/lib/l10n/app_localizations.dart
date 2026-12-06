@@ -2655,6 +2655,60 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Перезапустить службу'**
   String get trayRestartService;
+
+  /// Tooltip for expand button in the tray flyout header
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть полностью'**
+  String get flyoutExpandTooltip;
+
+  /// Section title above the quick server list in the tray flyout
+  ///
+  /// In ru, this message translates to:
+  /// **'Быстрый выбор'**
+  String get flyoutQuickServersTitle;
+
+  /// Short status badge in tray flyout when tunnel is connected
+  ///
+  /// In ru, this message translates to:
+  /// **'В сети'**
+  String get flyoutBadgeOnline;
+
+  /// Short status badge in tray flyout during connect or switch
+  ///
+  /// In ru, this message translates to:
+  /// **'Запуск'**
+  String get flyoutBadgeConnecting;
+
+  /// Short status badge in tray flyout when connection is degraded
+  ///
+  /// In ru, this message translates to:
+  /// **'Нестабильно'**
+  String get flyoutBadgeDegraded;
+
+  /// Short status badge in tray flyout for Attention state
+  ///
+  /// In ru, this message translates to:
+  /// **'Внимание'**
+  String get flyoutBadgeAttention;
+
+  /// Short status badge in tray flyout for Fault state
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбой'**
+  String get flyoutBadgeFault;
+
+  /// Short status badge in tray flyout when offline or suspended
+  ///
+  /// In ru, this message translates to:
+  /// **'Офлайн'**
+  String get flyoutBadgeOffline;
+
+  /// Short status badge in tray flyout when VPN is idle
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключен'**
+  String get flyoutBadgeOff;
 }
 
 class _AppLocalizationsDelegate
