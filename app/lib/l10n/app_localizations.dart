@@ -2709,6 +2709,30 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Выключен'**
   String get flyoutBadgeOff;
+
+  /// Theme mode selector label in Settings -> General
+  ///
+  /// In ru, this message translates to:
+  /// **'Тема оформления'**
+  String get settingsThemeTitle;
+
+  /// System theme mode option in Settings -> General
+  ///
+  /// In ru, this message translates to:
+  /// **'Системная'**
+  String get settingsThemeSystem;
+
+  /// Dark theme mode option in Settings -> General
+  ///
+  /// In ru, this message translates to:
+  /// **'Тёмная'**
+  String get settingsThemeDark;
+
+  /// Light theme mode option in Settings -> General
+  ///
+  /// In ru, this message translates to:
+  /// **'Светлая'**
+  String get settingsThemeLight;
 }
 
 class _AppLocalizationsDelegate

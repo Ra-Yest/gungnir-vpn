@@ -7,7 +7,10 @@ abstract final class AppTheme {
   /// Returns the v1.0 Dark [ThemeData].
   static ThemeData dark() => fromPalette(AppPalette.dark);
 
-  /// Builds a [ThemeData] from any [AppPalette] (enabling v1.1 Light theme).
+  /// Returns the v1.1 Light [ThemeData].
+  static ThemeData light() => fromPalette(AppPalette.light);
+
+  /// Builds a [ThemeData] from any [AppPalette] (Dark v1.0 / Light v1.1).
   static ThemeData fromPalette(AppPalette palette) {
     final ColorScheme colorScheme = ColorScheme(
       brightness: palette.brightness,

@@ -81,6 +81,57 @@ void main() {
       }
     });
 
+    test('matches exact Light v1.1 hex palette and passes WCAG 2.1 contrast thresholds', () {
+      expect(AppTokens.lightBg, const Color(0xFFF6F8FA));
+      expect(AppTokens.lightSurface, const Color(0xFFFFFFFF));
+      expect(AppTokens.lightSurfaceHi, const Color(0xFFEEF2F6));
+      expect(AppTokens.lightOutline, const Color(0xFFD0D7DE));
+      expect(AppTokens.lightText, const Color(0xFF111827));
+      expect(AppTokens.lightTextDim, const Color(0xFF526071));
+      expect(AppTokens.lightAccent, const Color(0xFF0D9470));
+      expect(AppTokens.lightAccentFill, const Color(0xFF0A7A5A));
+      expect(AppTokens.lightAccentText, const Color(0xFF0A7A5A));
+      expect(AppTokens.lightWarn, const Color(0xFFB86E00));
+      expect(AppTokens.lightWarnText, const Color(0xFF8F5200));
+      expect(AppTokens.lightDanger, const Color(0xFFC62828));
+      expect(AppTokens.lightInfo, const Color(0xFF1B64C8));
+
+      const List<Color> surfaces = <Color>[
+        AppTokens.lightBg,
+        AppTokens.lightSurface,
+        AppTokens.lightSurfaceHi,
+      ];
+      const List<Color> normalText = <Color>[
+        AppTokens.lightText,
+        AppTokens.lightTextDim,
+        AppTokens.lightAccentText,
+        AppTokens.lightWarnText,
+        AppTokens.lightDanger,
+        AppTokens.lightInfo,
+      ];
+      const List<Color> iconLarge = <Color>[
+        AppTokens.lightAccent,
+        AppTokens.lightWarn,
+        AppTokens.lightDanger,
+        AppTokens.lightInfo,
+      ];
+
+      for (final Color fg in normalText) {
+        for (final Color bg in surfaces) {
+          expect(_contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
+        }
+      }
+      expect(
+        _contrastRatio(AppTokens.lightBg, AppTokens.lightAccentFill),
+        greaterThanOrEqualTo(4.5),
+      );
+      for (final Color fg in iconLarge) {
+        for (final Color bg in surfaces) {
+          expect(_contrastRatio(fg, bg), greaterThanOrEqualTo(3.0));
+        }
+      }
+    });
+
     test('defines 4px grid, radii 16/24, zero shadows, tabularFigures, and motion helpers', () {
       expect(AppTokens.grid, 4.0);
       expect(AppTokens.space4, 4.0);
@@ -144,6 +195,27 @@ void main() {
       );
       expect(lightCandidate.brightness, Brightness.light);
       expect(ext.lerp(lightCandidate, 1.0).brightness, Brightness.light);
+    });
+
+    test('light theme uses exact Light palette with zero elevation', () {
+      final ThemeData theme = AppTheme.light();
+      expect(theme.brightness, Brightness.light);
+      expect(theme.scaffoldBackgroundColor, AppTokens.lightBg);
+      expect(theme.cardTheme.elevation, 0);
+      expect(theme.cardTheme.color, AppTokens.lightSurface);
+      expect(theme.shadowColor, Colors.transparent);
+
+      final AppPalette? ext = theme.extension<AppPalette>();
+      expect(ext, isNotNull);
+      expect(ext!.brightness, Brightness.light);
+      expect(ext.bg, AppTokens.lightBg);
+      expect(ext.surface, AppTokens.lightSurface);
+      expect(ext.surfaceHi, AppTokens.lightSurfaceHi);
+      expect(ext.outline, AppTokens.lightOutline);
+      expect(ext.text, AppTokens.lightText);
+      expect(ext.textDim, AppTokens.lightTextDim);
+      expect(ext.accentText, AppTokens.lightAccentText);
+      expect(ext.warnText, AppTokens.lightWarnText);
     });
   });
 

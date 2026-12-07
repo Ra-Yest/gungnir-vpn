@@ -80,11 +80,14 @@ Future<void> main([List<String> args = const <String>[]]) async {
   final ProviderContainer container = ProviderContainer(
     overrides: <Override>[
       engineClientProvider.overrideWithValue(client),
+      themeModeStoreProvider.overrideWithValue(FileThemeModeStore()),
       openMainWindowProvider.overrideWithValue(() async {
         await openMainWindowAction?.call();
       }),
     ],
   );
+
+  await container.read(themeModeProvider.notifier).load();
 
   DesktopShellCoordinator? desktopShell;
   if (Platform.isWindows) {
@@ -113,7 +116,7 @@ Future<void> main([List<String> args = const <String>[]]) async {
   );
 }
 
-/// Root Flutter widget configured with the v1.0 Dark theme, Russian l10n,
+/// Root Flutter widget configured with Dark/Light/System theming, Russian l10n,
 /// single-window `main` ↔ `flyout` switching, and injectable [AppScreenBuilders]
 /// router (defaulting to real screens).
 class GungnirApp extends StatefulWidget {
@@ -182,18 +185,18 @@ class _GungnirAppState extends State<GungnirApp> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final GoRouter effectiveRouter = widget.router ?? _ownedRouter!;
-    final bool hasProviderScope = _tryProviderContainer(context) != null;
-
+  Widget _buildMaterialApp({
+    required GoRouter effectiveRouter,
+    required bool hasProviderScope,
+    required ThemeMode themeMode,
+  }) {
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (BuildContext context) =>
           AppLocalizations.of(context).appTitle,
-      theme: AppTheme.dark(),
+      theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.dark,
+      themeMode: themeMode,
       locale: const Locale('ru'),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -224,6 +227,31 @@ class _GungnirAppState extends State<GungnirApp> {
         }
         return mainChild;
       },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final GoRouter effectiveRouter = widget.router ?? _ownedRouter!;
+    final bool hasProviderScope = _tryProviderContainer(context) != null;
+
+    if (hasProviderScope) {
+      return Consumer(
+        builder: (BuildContext _, WidgetRef ref, Widget? __) {
+          final ThemeMode themeMode = ref.watch(themeModeProvider);
+          return _buildMaterialApp(
+            effectiveRouter: effectiveRouter,
+            hasProviderScope: true,
+            themeMode: themeMode,
+          );
+        },
+      );
+    }
+
+    return _buildMaterialApp(
+      effectiveRouter: effectiveRouter,
+      hasProviderScope: false,
+      themeMode: ThemeMode.dark,
     );
   }
 }

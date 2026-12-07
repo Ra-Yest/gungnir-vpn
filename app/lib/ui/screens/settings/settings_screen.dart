@@ -54,6 +54,10 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-autoconnect-launch');
   static const Key minimizeToTraySwitchKey =
       ValueKey<String>('settings-minimize-tray');
+  static const Key themeSystemChipKey =
+      ValueKey<String>('settings-theme-system');
+  static const Key themeDarkChipKey = ValueKey<String>('settings-theme-dark');
+  static const Key themeLightChipKey = ValueKey<String>('settings-theme-light');
   static const Key globalHotkeyFieldKey =
       ValueKey<String>('settings-global-hotkey-field');
   static const Key globalHotkeySaveKey =
@@ -450,7 +454,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ],
           const SizedBox(height: AppTokens.space12),
-          _buildGeneralSection(l10n, settings),
+          _buildGeneralSection(l10n, palette, textTheme, settings),
           const SizedBox(height: AppTokens.space12),
           _buildConnectionSection(
             l10n,
@@ -498,13 +502,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildGeneralSection(AppLocalizations l10n, pb.Settings settings) {
+  Widget _buildGeneralSection(
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+    pb.Settings settings,
+  ) {
+    final ThemeMode activeThemeMode = ref.watch(themeModeProvider);
+    final List<(Key, String, ThemeMode)> themeChoices =
+        <(Key, String, ThemeMode)>[
+      (
+        SettingsScreen.themeSystemChipKey,
+        l10n.settingsThemeSystem,
+        ThemeMode.system,
+      ),
+      (
+        SettingsScreen.themeDarkChipKey,
+        l10n.settingsThemeDark,
+        ThemeMode.dark,
+      ),
+      (
+        SettingsScreen.themeLightChipKey,
+        l10n.settingsThemeLight,
+        ThemeMode.light,
+      ),
+    ];
+
     return SectionCard(
       key: SettingsScreen.generalSectionKey,
       title: l10n.settingsSectionGeneral,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Text(
+            l10n.settingsThemeTitle,
+            style: textTheme.labelLarge?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: <Widget>[
+              for (final (Key chipKey, String label, ThemeMode mode)
+                  in themeChoices)
+                ChoiceChip(
+                  key: chipKey,
+                  label: Text(label),
+                  selected: activeThemeMode == mode,
+                  onSelected: (_) => unawaited(
+                    ref.read(themeModeProvider.notifier).setThemeMode(mode),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space12),
           SwitchListTile(
             key: SettingsScreen.autoconnectBootSwitchKey,
             contentPadding: EdgeInsets.zero,

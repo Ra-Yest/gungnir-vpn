@@ -286,6 +286,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(wizardBtn);
+        await tester.pumpAndSettle();
         await tester.tap(wizardBtn);
         await tester.pumpAndSettle();
         expect(find.byType(OnboardingScreen), findsOneWidget);

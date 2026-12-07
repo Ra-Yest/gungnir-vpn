@@ -1570,4 +1570,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get flyoutBadgeOff => 'Выключен';
+
+  @override
+  String get settingsThemeTitle => 'Тема оформления';
+
+  @override
+  String get settingsThemeSystem => 'Системная';
+
+  @override
+  String get settingsThemeDark => 'Тёмная';
+
+  @override
+  String get settingsThemeLight => 'Светлая';
 }

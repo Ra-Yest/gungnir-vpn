@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
@@ -12,6 +13,7 @@ import 'servers_notifier.dart';
 import 'settings_rules_notifier.dart';
 import 'speed_history.dart';
 import 'subscription_notifier.dart';
+import 'theme_mode_notifier.dart';
 import 'zapret_notifier.dart';
 
 export 'connection_notifier.dart';
@@ -20,6 +22,7 @@ export 'servers_notifier.dart';
 export 'settings_rules_notifier.dart';
 export 'speed_history.dart';
 export 'subscription_notifier.dart';
+export 'theme_mode_notifier.dart';
 export 'zapret_notifier.dart';
 
 /// Active [EngineClient] backing the entire Flutter UI.
@@ -171,4 +174,19 @@ final Provider<Future<void> Function()> openMainWindowProvider =
   (Ref ref) => () async {
     ref.read(windowModeProvider.notifier).setMode(WindowMode.main);
   },
+);
+
+/// Local storage backing [themeModeProvider].
+///
+/// Defaults to an in-memory store for widget/unit tests and is overridden in
+/// `main.dart` with [FileThemeModeStore] to persist under `%LOCALAPPDATA%\GungnirVPN`.
+final Provider<ThemeModeStore> themeModeStoreProvider =
+    Provider<ThemeModeStore>(
+  (Ref ref) => InMemoryThemeModeStore(),
+);
+
+/// Active Flutter UI [ThemeMode] (`ThemeMode.dark` by default).
+final NotifierProvider<ThemeModeNotifier, ThemeMode> themeModeProvider =
+    NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
 );

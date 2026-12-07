@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Canonical TDD v3.5 Section 6.3 design tokens for Gungnir VPN (Dark v1.0).
+/// Canonical design tokens for Gungnir VPN (Dark v1.0 & Light v1.1).
 ///
 /// Colors are declared as top-level static constants so automated WCAG 2.1
 /// verification (`build/scripts/check_wcag.py`) can parse and audit every
-/// foreground/surface contrast pair directly from source.
+/// foreground/surface contrast pair directly from source for both palettes.
 abstract final class AppTokens {
   // --- Dark v1.0 Color Palette (TDD v3.5 §6.3) ---
 
@@ -46,6 +46,47 @@ abstract final class AppTokens {
 
   /// Informational accent (`#5AA2FF`).
   static const Color info = Color(0xFF5AA2FF);
+
+  // --- Light v1.1 Color Palette ---
+
+  /// Primary screen background (`#F6F8FA`).
+  static const Color lightBg = Color(0xFFF6F8FA);
+
+  /// Card and panel surface (`#FFFFFF`).
+  static const Color lightSurface = Color(0xFFFFFFFF);
+
+  /// Elevated / hovered / pressed surface (`#EEF2F6`).
+  static const Color lightSurfaceHi = Color(0xFFEEF2F6);
+
+  /// 1 px card and divider outline (`#D0D7DE`).
+  static const Color lightOutline = Color(0xFFD0D7DE);
+
+  /// Primary text (`#111827`).
+  static const Color lightText = Color(0xFF111827);
+
+  /// Secondary text and captions (`#526071`).
+  static const Color lightTextDim = Color(0xFF526071);
+
+  /// Active VPN indicator for graphics and icons (`#0D9470`, >= 3.4:1 on surfaces).
+  static const Color lightAccent = Color(0xFF0D9470);
+
+  /// Accent button fill (`#0A7A5A`, paired with `lightBg` text = 5.0:1).
+  static const Color lightAccentFill = Color(0xFF0A7A5A);
+
+  /// Accent text on light surfaces (>= 4.7:1) (`#0A7A5A`).
+  static const Color lightAccentText = Color(0xFF0A7A5A);
+
+  /// Warning / Degraded indicator for graphics and icons (`#B86E00`, >= 3.5:1).
+  static const Color lightWarn = Color(0xFFB86E00);
+
+  /// Warning text on light surfaces (>= 5.5:1) (`#8F5200`).
+  static const Color lightWarnText = Color(0xFF8F5200);
+
+  /// Error / Attention / Fault indicator and text (`#C62828`, >= 5.0:1).
+  static const Color lightDanger = Color(0xFFC62828);
+
+  /// Informational accent and text (`#1B64C8`, >= 5.0:1).
+  static const Color lightInfo = Color(0xFF1B64C8);
 
   // --- 4 px Grid & Spacing ---
 
@@ -171,6 +212,24 @@ class AppPalette extends ThemeExtension<AppPalette> {
     warnText: AppTokens.warnText,
     danger: AppTokens.danger,
     info: AppTokens.info,
+  );
+
+  /// Canonical Light palette for v1.1.
+  static const AppPalette light = AppPalette(
+    brightness: Brightness.light,
+    bg: AppTokens.lightBg,
+    surface: AppTokens.lightSurface,
+    surfaceHi: AppTokens.lightSurfaceHi,
+    outline: AppTokens.lightOutline,
+    text: AppTokens.lightText,
+    textDim: AppTokens.lightTextDim,
+    accent: AppTokens.lightAccent,
+    accentFill: AppTokens.lightAccentFill,
+    accentText: AppTokens.lightAccentText,
+    warn: AppTokens.lightWarn,
+    warnText: AppTokens.lightWarnText,
+    danger: AppTokens.lightDanger,
+    info: AppTokens.lightInfo,
   );
 
   /// Retrieves the active [AppPalette] from [BuildContext], defaulting to [dark].

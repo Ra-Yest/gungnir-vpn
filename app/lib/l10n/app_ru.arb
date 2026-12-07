@@ -2097,5 +2097,21 @@
   "flyoutBadgeOff": "Выключен",
   "@flyoutBadgeOff": {
     "description": "Short status badge in tray flyout when VPN is idle"
+  },
+  "settingsThemeTitle": "Тема оформления",
+  "@settingsThemeTitle": {
+    "description": "Theme mode selector label in Settings -> General"
+  },
+  "settingsThemeSystem": "Системная",
+  "@settingsThemeSystem": {
+    "description": "System theme mode option in Settings -> General"
+  },
+  "settingsThemeDark": "Тёмная",
+  "@settingsThemeDark": {
+    "description": "Dark theme mode option in Settings -> General"
+  },
+  "settingsThemeLight": "Светлая",
+  "@settingsThemeLight": {
+    "description": "Light theme mode option in Settings -> General"
   }
 }
