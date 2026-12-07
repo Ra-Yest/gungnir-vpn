@@ -306,6 +306,8 @@ class _StubWindowAdapter implements WindowPlatformAdapter {
   @override
   Future<void> setMinimumSize(Size size) async {}
   @override
+  Future<void> setMaximumSize(Size size) async {}
+  @override
   Future<void> setResizable(bool resizable) async {}
   @override
   Future<void> setAlwaysOnTop(bool alwaysOnTop) async {}

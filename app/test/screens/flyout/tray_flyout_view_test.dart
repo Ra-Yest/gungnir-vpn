@@ -712,6 +712,20 @@ void main() {
 
       expect(find.byType(TrayFlyoutView), findsOneWidget);
       expect(find.text('MAIN_HOME_MARKER'), findsNothing);
+      expect(
+        tester.getSize(find.byKey(TrayFlyoutView.rootKey)),
+        AppTokens.flyoutWindowSize,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Even if viewport briefly differs (e.g. DPI / resize), flyout fills it
+      // completely instead of rendering a fixed 320x420 box over a larger frame.
+      tester.view.physicalSize = const Size(380, 640);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byKey(TrayFlyoutView.rootKey)),
+        const Size(380, 640),
+      );
       expect(tester.takeException(), isNull);
 
       // Click expand inside flyout -> restores main window mode

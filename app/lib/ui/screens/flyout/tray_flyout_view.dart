@@ -396,144 +396,146 @@ class TrayFlyoutView extends ConsumerWidget {
             ? activeServer.latencyMs
             : null);
 
-    return Material(
-      key: rootKey,
-      color: palette.bg,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.bg,
-          border: Border.all(
-            color: palette.outline,
-            width: AppTokens.outlineWidth,
+    return SizedBox.expand(
+      child: Material(
+        key: rootKey,
+        color: palette.bg,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.bg,
+            border: Border.all(
+              color: palette.outline,
+              width: AppTokens.outlineWidth,
+            ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.space12,
-            vertical: AppTokens.space8,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _FlyoutTopBar(
-                title: headerTitle,
-                badge: badge,
-                expandTooltip: l10n.flyoutExpandTooltip,
-                onExpand: () => _openMain(ref),
-              ),
-              const SizedBox(height: AppTokens.space4),
-              _FlyoutHeroCard(
-                fsmState: fsmState,
-                status: status,
-                speed: connState.speed,
-                presentation: presentation,
-                reasonEntry: reasonEntry,
-                isAlert: isAlert,
-                isVerified: isVerified,
-                isTunnelActive: isTunnelActive,
-                activeCountryCode: activeCountryCode,
-                activeServerName: activeServerName,
-                activeLatency: activeLatency,
-                streamerMode: streamerMode,
-                onOrbTap: presentation.primaryButtonEnabled
-                    ? () => unawaited(
-                          _handlePrimaryAction(
-                            ref,
-                            presentation,
-                            status,
-                            effectiveMode,
-                            activeServer,
-                            hasActiveSubscription,
-                          ),
-                        )
-                    : null,
-                onToggleStreamerMode: status.exitIp.isNotEmpty
-                    ? () => unawaited(_toggleStreamerSafely(ref))
-                    : null,
-                onOpenMainWindow: () => _openMain(ref),
-              ),
-              const SizedBox(height: AppTokens.space8),
-              HomeModeSwitcher(
-                key: modeSwitcherKey,
-                mode: effectiveMode,
-                compact: true,
-                enabled: fsmState != pb.ConnectionState.CONNECTION_STATE_STOPPING,
-                onChanged: (pb.ConnectionMode next) =>
-                    unawaited(_setModeSafely(ref, next)),
-              ),
-              if (hasActiveSubscription) ...<Widget>[
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space12,
+              vertical: AppTokens.space8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _FlyoutTopBar(
+                  title: headerTitle,
+                  badge: badge,
+                  expandTooltip: l10n.flyoutExpandTooltip,
+                  onExpand: () => _openMain(ref),
+                ),
+                const SizedBox(height: AppTokens.space4),
+                _FlyoutHeroCard(
+                  fsmState: fsmState,
+                  status: status,
+                  speed: connState.speed,
+                  presentation: presentation,
+                  reasonEntry: reasonEntry,
+                  isAlert: isAlert,
+                  isVerified: isVerified,
+                  isTunnelActive: isTunnelActive,
+                  activeCountryCode: activeCountryCode,
+                  activeServerName: activeServerName,
+                  activeLatency: activeLatency,
+                  streamerMode: streamerMode,
+                  onOrbTap: presentation.primaryButtonEnabled
+                      ? () => unawaited(
+                            _handlePrimaryAction(
+                              ref,
+                              presentation,
+                              status,
+                              effectiveMode,
+                              activeServer,
+                              hasActiveSubscription,
+                            ),
+                          )
+                      : null,
+                  onToggleStreamerMode: status.exitIp.isNotEmpty
+                      ? () => unawaited(_toggleStreamerSafely(ref))
+                      : null,
+                  onOpenMainWindow: () => _openMain(ref),
+                ),
                 const SizedBox(height: AppTokens.space8),
-                Expanded(
-                  key: serverCardKey,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                      border: Border.all(
-                        color: palette.outline,
-                        width: AppTokens.outlineWidth,
+                HomeModeSwitcher(
+                  key: modeSwitcherKey,
+                  mode: effectiveMode,
+                  compact: true,
+                  enabled: fsmState != pb.ConnectionState.CONNECTION_STATE_STOPPING,
+                  onChanged: (pb.ConnectionMode next) =>
+                      unawaited(_setModeSafely(ref, next)),
+                ),
+                if (hasActiveSubscription) ...<Widget>[
+                  const SizedBox(height: AppTokens.space8),
+                  Expanded(
+                    key: serverCardKey,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+                        border: Border.all(
+                          color: palette.outline,
+                          width: AppTokens.outlineWidth,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppTokens.space12,
-                            AppTokens.space4,
-                            AppTokens.space12,
-                            AppTokens.space4,
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  serverSectionTitle,
-                                  key: serverSectionTitleKey,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: palette.textDim,
-                                    fontWeight: FontWeight.w600,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppTokens.space12,
+                              AppTokens.space4,
+                              AppTokens.space12,
+                              AppTokens.space4,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    serverSectionTitle,
+                                    key: serverSectionTitleKey,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: palette.textDim,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Text(
-                                l10n.serversCount(selection.servers.length),
-                                maxLines: 1,
-                                style: AppTokens.tabularFigures(
-                                  (textTheme.labelSmall ?? const TextStyle())
-                                      .copyWith(color: palette.textDim),
+                                Text(
+                                  l10n.serversCount(selection.servers.length),
+                                  maxLines: 1,
+                                  style: AppTokens.tabularFigures(
+                                    (textTheme.labelSmall ?? const TextStyle())
+                                        .copyWith(color: palette.textDim),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Divider(
-                          height: AppTokens.outlineWidth,
-                          thickness: AppTokens.outlineWidth,
-                          color: palette.outline,
-                        ),
-                        Expanded(
-                          child: _FlyoutServerList(
-                            listKey: serverListKey,
-                            servers: selection.servers,
-                            activeEntryId: activeId,
-                            onSelectServer: (String entryId) => unawaited(
-                              _selectServerSafely(
-                                ref,
-                                entryId,
-                                reconnectIfActive: isActiveOrRollback,
+                          Divider(
+                            height: AppTokens.outlineWidth,
+                            thickness: AppTokens.outlineWidth,
+                            color: palette.outline,
+                          ),
+                          Expanded(
+                            child: _FlyoutServerList(
+                              listKey: serverListKey,
+                              servers: selection.servers,
+                              activeEntryId: activeId,
+                              onSelectServer: (String entryId) => unawaited(
+                                _selectServerSafely(
+                                  ref,
+                                  entryId,
+                                  reconnectIfActive: isActiveOrRollback,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

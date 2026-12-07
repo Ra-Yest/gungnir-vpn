@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:win32/win32.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -241,6 +242,8 @@ abstract class WindowPlatformAdapter {
 
   Future<void> setMinimumSize(Size size);
 
+  Future<void> setMaximumSize(Size size);
+
   Future<void> setResizable(bool resizable);
 
   Future<void> setAlwaysOnTop(bool alwaysOnTop);
@@ -319,6 +322,19 @@ class WindowManagerPlatformAdapter implements WindowPlatformAdapter {
   Future<void> setMinimumSize(Size size) => _windowManager.setMinimumSize(size);
 
   @override
+  Future<void> setMaximumSize(Size size) {
+    // window_manager's Windows C++ SetMaximumSize casts width/height directly
+    // to LONG without checking isFinite, turning double.infinity into INT_MIN
+    // and breaking WM_GETMINMAXINFO. Clamp non-finite bounds to a large safe
+    // logical size so unconstrained main resizing works properly.
+    final Size safeSize = Size(
+      size.width.isFinite ? size.width : 16384.0,
+      size.height.isFinite ? size.height : 16384.0,
+    );
+    return _windowManager.setMaximumSize(safeSize);
+  }
+
+  @override
   Future<void> setResizable(bool resizable) =>
       _windowManager.setResizable(resizable);
 
@@ -376,6 +392,7 @@ class WindowShellController with WindowListener {
     Future<void> Function()? onExitUi,
     ValueChanged<WindowMode>? onModeChanged,
     DateTime Function()? clock,
+    Future<void> Function()? waitForFrame,
     Duration saveDebounce = const Duration(milliseconds: 250),
     Duration flyoutBlurHideDebounce = const Duration(milliseconds: 250),
   })  : _adapter = adapter ?? WindowManagerPlatformAdapter(),
@@ -384,6 +401,7 @@ class WindowShellController with WindowListener {
         _onExitUi = onExitUi,
         _onModeChanged = onModeChanged,
         _clock = clock ?? DateTime.now,
+        _waitForFrameOverride = waitForFrame,
         _saveDebounce = saveDebounce,
         _flyoutBlurHideDebounce = flyoutBlurHideDebounce;
 
@@ -393,6 +411,7 @@ class WindowShellController with WindowListener {
   final Future<void> Function()? _onExitUi;
   final ValueChanged<WindowMode>? _onModeChanged;
   final DateTime Function() _clock;
+  final Future<void> Function()? _waitForFrameOverride;
   final Duration _saveDebounce;
   final Duration _flyoutBlurHideDebounce;
 
@@ -401,6 +420,7 @@ class WindowShellController with WindowListener {
   WindowMode _mode = WindowMode.main;
   DesktopWindowBounds? _mainBounds;
   DateTime? _lastFlyoutBlurHideAt;
+  int _pendingTransitions = 0;
   bool _isTransitioning = false;
   bool _initialized = false;
   bool _isExiting = false;
@@ -410,17 +430,66 @@ class WindowShellController with WindowListener {
 
   DesktopWindowBounds? get mainBounds => _mainBounds;
 
+  @visibleForTesting
+  bool get isTransitioning => _isTransitioning || _pendingTransitions > 0;
+
   Future<T> _runTransition<T>(Future<T> Function() action) {
     final Completer<T> done = Completer<T>();
+    _pendingTransitions++;
     _transitionChain =
         _transitionChain.catchError((Object _) {}).then((_) async {
+      _isTransitioning = true;
       try {
         done.complete(await action());
       } catch (e, st) {
         done.completeError(e, st);
+      } finally {
+        _pendingTransitions--;
+        if (_pendingTransitions == 0) {
+          _isTransitioning = false;
+        }
       }
     });
     return done.future;
+  }
+
+  Future<void> _waitForFrame() async {
+    final Future<void> Function()? override = _waitForFrameOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
+    try {
+      final SchedulerBinding binding = SchedulerBinding.instance;
+      if (binding is! WidgetsFlutterBinding) {
+        return;
+      }
+      if (!binding.framesEnabled) {
+        binding.scheduleForcedFrame();
+      }
+      await binding.endOfFrame.timeout(
+        const Duration(milliseconds: 64),
+        onTimeout: () {},
+      );
+    } catch (_) {
+      // Pure Dart unit tests without an initialized binding.
+    }
+  }
+
+  Future<void> _resetMinimizedOrMaximizedWhileHidden() async {
+    final bool wasMaximized = await _adapter.isMaximized();
+    if (wasMaximized) {
+      await _adapter.unmaximize();
+    }
+    final bool wasMinimized = await _adapter.isMinimized();
+    if (wasMinimized) {
+      await _adapter.restore();
+    }
+    if (wasMaximized || wasMinimized) {
+      // SC_RESTORE uses PostMessage on Windows and can re-show the window;
+      // ensure it stays hidden before resizing/restyling.
+      await _adapter.hide();
+    }
   }
 
   void _setMode(WindowMode next) {
@@ -474,43 +543,47 @@ class WindowShellController with WindowListener {
 
   /// Restores standard `main` window chrome, size constraints, and saved bounds.
   Future<void> showMainWindow() {
-    return _runTransition<void>(() async {
-      if (_disposed || _isExiting) {
-        return;
+    if (_disposed || _isExiting) {
+      return Future<void>.value();
+    }
+    return _runTransition<void>(_showMainWindowInternal);
+  }
+
+  Future<void> _showMainWindowInternal() async {
+    if (_disposed || _isExiting) {
+      return;
+    }
+    _lastFlyoutBlurHideAt = null;
+    if (_mode != WindowMode.main) {
+      await _adapter.hide();
+      await _resetMinimizedOrMaximizedWhileHidden();
+      await _adapter.setMaximumSize(Size.infinite);
+      await _adapter.setResizable(true);
+      await _adapter.setMinimumSize(AppTokens.minWindowSize);
+      await _adapter.setTitleBarStyle(TitleBarStyle.normal);
+      await _adapter.setSkipTaskbar(false);
+      await _adapter.setAlwaysOnTop(false);
+
+      final DesktopWindowBounds target =
+          (_mainBounds ?? DesktopWindowBounds.defaults()).normalized();
+      if (target.hasPosition) {
+        await _adapter.setBounds(
+          null,
+          position: target.position,
+          size: target.size,
+        );
+      } else {
+        await _adapter.setBounds(null, size: target.size);
+        await _adapter.center();
       }
-      _isTransitioning = true;
-      try {
-        _lastFlyoutBlurHideAt = null;
-        if (_mode != WindowMode.main) {
-          _setMode(WindowMode.main);
-          await _adapter.setTitleBarStyle(TitleBarStyle.normal);
-          await _adapter.setResizable(true);
-          await _adapter.setAlwaysOnTop(false);
-          await _adapter.setSkipTaskbar(false);
-          await _adapter.setMinimumSize(AppTokens.minWindowSize);
-          final DesktopWindowBounds target =
-              (_mainBounds ?? DesktopWindowBounds.defaults()).normalized();
-          if (target.hasPosition) {
-            await _adapter.setBounds(
-              null,
-              position: target.position,
-              size: target.size,
-            );
-          } else {
-            await _adapter.setBounds(null, size: target.size);
-            await _adapter.center();
-          }
-        }
-        if (await _adapter.isMinimized()) {
-          await _adapter.restore();
-        }
-        await _adapter.show();
-        await _adapter.focus();
-        await _adapter.setAlwaysOnTop(false);
-      } finally {
-        _isTransitioning = false;
-      }
-    });
+      _setMode(WindowMode.main);
+      await _waitForFrame();
+    } else if (await _adapter.isMinimized()) {
+      await _adapter.restore();
+    }
+    await _adapter.show();
+    await _adapter.focus();
+    await _adapter.setAlwaysOnTop(false);
   }
 
   /// Backward-compatible alias that opens and focuses the `main` window.
@@ -520,53 +593,68 @@ class WindowShellController with WindowListener {
     if (_disposed || _isExiting) {
       return;
     }
-    _isTransitioning = true;
-    try {
-      _lastFlyoutBlurHideAt = null;
-      _saveTimer?.cancel();
-      _saveTimer = null;
+    _lastFlyoutBlurHideAt = null;
+    _saveTimer?.cancel();
+    _saveTimer = null;
 
-      if (_mode == WindowMode.main) {
-        final DesktopWindowBounds? captured = await _captureCurrentBounds();
-        if (captured != null) {
-          _mainBounds = captured;
-          try {
-            await _boundsStore.save(captured);
-          } catch (_) {
-            // Non-fatal: failing to persist bounds must never disrupt UI operation.
-          }
-        }
-        if (await _adapter.isMaximized()) {
-          await _adapter.unmaximize();
-        }
-        if (await _adapter.isMinimized()) {
-          await _adapter.restore();
-        }
-      }
-
-      _setMode(WindowMode.flyout);
-      await _adapter.setMinimumSize(AppTokens.flyoutWindowSize);
-      await _adapter.setResizable(false);
-      await _adapter.setSkipTaskbar(true);
-      await _adapter.setAsFrameless();
-
-      final Rect flyoutRect = computeFlyoutBounds(_adapter.getPrimaryWorkArea());
-      await _adapter.setBounds(flyoutRect);
-      await _adapter.setAlwaysOnTop(true);
-      await _adapter.show();
+    if (_mode == WindowMode.flyout &&
+        await _adapter.isVisible() &&
+        !(await _adapter.isMinimized())) {
       await _adapter.focus();
       await _adapter.setAlwaysOnTop(true);
-    } finally {
-      _isTransitioning = false;
+      return;
     }
+
+    if (_mode == WindowMode.main) {
+      final DesktopWindowBounds? captured = await _captureCurrentBounds();
+      await _adapter.hide();
+      await _resetMinimizedOrMaximizedWhileHidden();
+      if (captured != null) {
+        _mainBounds = captured;
+        try {
+          await _boundsStore.save(captured);
+        } catch (_) {
+          // Non-fatal: failing to persist bounds must never disrupt UI operation.
+        }
+      }
+    } else {
+      await _adapter.hide();
+      await _resetMinimizedOrMaximizedWhileHidden();
+    }
+
+    await _adapter.setMinimumSize(AppTokens.flyoutWindowSize);
+    await _adapter.setMaximumSize(AppTokens.flyoutWindowSize);
+    await _adapter.setResizable(false);
+    await _adapter.setAsFrameless();
+    await _adapter.setSkipTaskbar(true);
+    await _adapter.setAlwaysOnTop(true);
+
+    final Rect flyoutRect = computeFlyoutBounds(_adapter.getPrimaryWorkArea());
+    await _adapter.setBounds(flyoutRect);
+
+    _setMode(WindowMode.flyout);
+    await _waitForFrame();
+
+    await _adapter.show();
+    await _adapter.focus();
+    await _adapter.setAlwaysOnTop(true);
   }
 
   /// Switches the single window into compact `320x420` tray `flyout` mode.
-  Future<void> showFlyout() => _runTransition<void>(_enterFlyoutInternal);
+  Future<void> showFlyout() {
+    if (_disposed || _isExiting) {
+      return Future<void>.value();
+    }
+    return _runTransition<void>(_enterFlyoutInternal);
+  }
 
   /// Handles tray left-click: toggles `flyout` visibility, suppressing
-  /// immediate reopen within [flyoutBlurHideDebounce] after a blur-hide.
+  /// concurrent clicks during an active transition and immediate reopen within
+  /// [flyoutBlurHideDebounce] after a blur-hide.
   Future<void> toggleFlyout() {
+    if (_disposed || _isExiting || isTransitioning) {
+      return Future<void>.value();
+    }
     return _runTransition<void>(() async {
       if (_disposed || _isExiting) {
         return;
@@ -591,16 +679,34 @@ class WindowShellController with WindowListener {
     });
   }
 
-  Future<void> hideWindow() => _adapter.hide();
-
-  Future<void> toggleVisibility() async {
-    final bool visible = await _adapter.isVisible();
-    final bool minimized = await _adapter.isMinimized();
-    if (visible && !minimized) {
-      await hideWindow();
-    } else {
-      await showMainWindow();
+  Future<void> hideWindow() {
+    if (_disposed) {
+      return Future<void>.value();
     }
+    return _runTransition<void>(() async {
+      if (_disposed) {
+        return;
+      }
+      await _adapter.hide();
+    });
+  }
+
+  Future<void> toggleVisibility() {
+    if (_disposed || _isExiting || isTransitioning) {
+      return Future<void>.value();
+    }
+    return _runTransition<void>(() async {
+      if (_disposed || _isExiting) {
+        return;
+      }
+      final bool visible = await _adapter.isVisible();
+      final bool minimized = await _adapter.isMinimized();
+      if (visible && !minimized) {
+        await _adapter.hide();
+      } else {
+        await _showMainWindowInternal();
+      }
+    });
   }
 
   Future<DesktopWindowBounds?> _captureCurrentBounds() async {
@@ -626,6 +732,13 @@ class WindowShellController with WindowListener {
   }
 
   Future<void> persistBoundsNow() async {
+    if (_disposed || isTransitioning) {
+      return;
+    }
+    await _persistBoundsInternal();
+  }
+
+  Future<void> _persistBoundsInternal() async {
     if (_disposed) {
       return;
     }
@@ -646,12 +759,15 @@ class WindowShellController with WindowListener {
   }
 
   void _scheduleSaveBounds() {
-    if (_disposed || _isExiting || _mode != WindowMode.main) {
+    if (_disposed || _isExiting || isTransitioning || _mode != WindowMode.main) {
       return;
     }
     _saveTimer?.cancel();
     _saveTimer = Timer(_saveDebounce, () {
-      if (!_disposed && !_isExiting && _mode == WindowMode.main) {
+      if (!_disposed &&
+          !_isExiting &&
+          !isTransitioning &&
+          _mode == WindowMode.main) {
         unawaited(persistBoundsNow());
       }
     });
@@ -671,7 +787,7 @@ class WindowShellController with WindowListener {
   void onWindowBlur() {
     if (_disposed ||
         _isExiting ||
-        _isTransitioning ||
+        isTransitioning ||
         _mode != WindowMode.flyout) {
       return;
     }
@@ -679,17 +795,19 @@ class WindowShellController with WindowListener {
     unawaited(_handleFlyoutBlur());
   }
 
-  Future<void> _handleFlyoutBlur() async {
-    if (_disposed || _isExiting || _mode != WindowMode.flyout) {
-      return;
-    }
-    try {
-      if (await _adapter.isVisible()) {
-        await _adapter.hide();
+  Future<void> _handleFlyoutBlur() {
+    return _runTransition<void>(() async {
+      if (_disposed || _isExiting || _mode != WindowMode.flyout) {
+        return;
       }
-    } catch (_) {
-      // Non-fatal: ignore transient window handle errors during hide.
-    }
+      try {
+        if (await _adapter.isVisible()) {
+          await _adapter.hide();
+        }
+      } catch (_) {
+        // Non-fatal: ignore transient window handle errors during hide.
+      }
+    });
   }
 
   @override
@@ -700,45 +818,57 @@ class WindowShellController with WindowListener {
     unawaited(_handleWindowClose());
   }
 
-  Future<void> _handleWindowClose() async {
+  Future<void> _handleWindowClose() {
     if (_disposed || _isExiting) {
-      return;
+      return Future<void>.value();
     }
     // Evaluate minimize-to-tray synchronously before any await so callers backed
     // by a ProviderContainer cannot observe post-dispose reads.
     final bool minimizeToTray = _shouldMinimizeToTray();
-    if (minimizeToTray) {
-      final DesktopWindowBounds? bounds = await _captureCurrentBounds();
+    return _runTransition<void>(() async {
       if (_disposed || _isExiting) {
         return;
       }
-      await hideWindow();
-      if (bounds != null && !_disposed) {
-        _mainBounds = bounds;
-        try {
-          await _boundsStore.save(bounds);
-        } catch (_) {
-          // Non-fatal: failing to persist bounds must never disrupt UI operation.
+      if (minimizeToTray) {
+        final DesktopWindowBounds? bounds = await _captureCurrentBounds();
+        if (_disposed || _isExiting) {
+          return;
         }
+        await _adapter.hide();
+        if (bounds != null && !_disposed) {
+          _mainBounds = bounds;
+          try {
+            await _boundsStore.save(bounds);
+          } catch (_) {
+            // Non-fatal: failing to persist bounds must never disrupt UI operation.
+          }
+        }
+        return;
       }
-      return;
-    }
-    await persistBoundsNow();
-    if (_disposed || _isExiting) {
-      return;
-    }
-    await exitUiOnly();
+      await _persistBoundsInternal();
+      if (_disposed || _isExiting) {
+        return;
+      }
+      await _exitUiOnlyInternal();
+    });
   }
 
   /// Exits the UI cleanly without stopping the privileged background service.
-  Future<void> exitUiOnly() async {
+  Future<void> exitUiOnly() {
+    if (_disposed || _isExiting) {
+      return Future<void>.value();
+    }
+    return _runTransition<void>(_exitUiOnlyInternal);
+  }
+
+  Future<void> _exitUiOnlyInternal() async {
     if (_disposed || _isExiting) {
       return;
     }
     _isExiting = true;
     _saveTimer?.cancel();
     _saveTimer = null;
-    await persistBoundsNow();
+    await _persistBoundsInternal();
     await _adapter.setPreventClose(false);
     final Future<void> Function()? exitCallback = _onExitUi;
     if (exitCallback != null) {

@@ -306,6 +306,8 @@ class TrayController with TrayListener {
     required Future<void> Function(pb.ConnectionMode mode) onSelectMode,
     Future<void> Function()? onRestartService,
     required Future<void> Function() onExitUi,
+    DateTime Function()? clock,
+    Duration leftClickDebounce = const Duration(milliseconds: 280),
   })  : _adapter = adapter ?? TrayManagerPlatformAdapter(),
         _l10n = l10n,
         _onToggleWindow = onToggleWindow,
@@ -316,7 +318,9 @@ class TrayController with TrayListener {
         _onSelectServer = onSelectServer,
         _onSelectMode = onSelectMode,
         _onRestartService = onRestartService,
-        _onExitUi = onExitUi;
+        _onExitUi = onExitUi,
+        _clock = clock ?? DateTime.now,
+        _leftClickDebounce = leftClickDebounce;
 
   static const String keyToggleConnection = 'toggle_connection';
   static const String keyServersSubmenu = 'servers_submenu';
@@ -341,8 +345,12 @@ class TrayController with TrayListener {
   final Future<void> Function(pb.ConnectionMode mode) _onSelectMode;
   final Future<void> Function()? _onRestartService;
   final Future<void> Function() _onExitUi;
+  final DateTime Function() _clock;
+  final Duration _leftClickDebounce;
 
   bool _initialized = false;
+  bool _toggleInFlight = false;
+  DateTime? _lastLeftClickAt;
   TrayIconColor? _lastColor;
   String? _lastTooltip;
   String? _lastMenuSignature;
@@ -590,7 +598,23 @@ class TrayController with TrayListener {
 
   @override
   void onTrayIconMouseDown() {
-    unawaited(_onToggleWindow());
+    if (_toggleInFlight) {
+      return;
+    }
+    final DateTime now = _clock();
+    if (_lastLeftClickAt != null) {
+      final Duration elapsed = now.difference(_lastLeftClickAt!);
+      if (elapsed >= Duration.zero && elapsed < _leftClickDebounce) {
+        return;
+      }
+    }
+    _lastLeftClickAt = now;
+    _toggleInFlight = true;
+    unawaited(
+      Future<void>.sync(_onToggleWindow).whenComplete(() {
+        _toggleInFlight = false;
+      }),
+    );
   }
 
   @override

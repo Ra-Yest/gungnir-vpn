@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
@@ -342,6 +343,60 @@ void main() {
       );
       expect(tooltip.length, lessThanOrEqualTo(120));
       expect(tooltip.endsWith('…'), isTrue);
+    });
+
+    test('debounces rapid double left-click on tray icon and ignores in-flight clicks',
+        () async {
+      final _FakeTrayAdapter adapter = _FakeTrayAdapter();
+      DateTime now = DateTime.utc(2026, 12, 7, 12, 0, 0);
+      int toggleCalls = 0;
+      Completer<void>? inFlightToggle;
+
+      final TrayController controller = TrayController(
+        adapter: adapter,
+        l10n: l10n,
+        clock: () => now,
+        leftClickDebounce: const Duration(milliseconds: 280),
+        onToggleWindow: () {
+          toggleCalls++;
+          inFlightToggle = Completer<void>();
+          return inFlightToggle!.future;
+        },
+        onShowWindow: () async {},
+        onConnect: () async {},
+        onDisconnect: () async {},
+        onSelectServer: (_) async {},
+        onSelectMode: (_) async {},
+        onExitUi: () async {},
+      );
+
+      // First click starts transition.
+      controller.onTrayIconMouseDown();
+      expect(toggleCalls, 1);
+
+      // Second click while first is still in flight is ignored even if time advances.
+      now = now.add(const Duration(milliseconds: 500));
+      controller.onTrayIconMouseDown();
+      expect(toggleCalls, 1);
+
+      inFlightToggle!.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      // Rapid click within 280ms of the first click timestamp is debounced.
+      now = DateTime.utc(2026, 12, 7, 12, 0, 0)
+          .add(const Duration(milliseconds: 200));
+      controller.onTrayIconMouseDown();
+      expect(toggleCalls, 1);
+
+      // Click after debounce window passes triggers normally.
+      now = DateTime.utc(2026, 12, 7, 12, 0, 0)
+          .add(const Duration(milliseconds: 300));
+      controller.onTrayIconMouseDown();
+      expect(toggleCalls, 2);
+
+      inFlightToggle!.complete();
+      await Future<void>.delayed(Duration.zero);
+      await controller.dispose();
     });
   });
 }

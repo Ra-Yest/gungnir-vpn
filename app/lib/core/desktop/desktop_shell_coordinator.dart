@@ -68,6 +68,7 @@ class DesktopShellCoordinator {
       onSelectMode: _selectModeFromTray,
       onRestartService: _restartServiceFromTray,
       onExitUi: _window.exitUiOnly,
+      clock: clock,
     );
     _hotkey = GlobalHotkeyController(
       backend: hotkeyBackend,

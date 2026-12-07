@@ -23,6 +23,7 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
   Rect bounds = const Rect.fromLTWH(100, 120, 420, 760);
   Rect? workArea = const Rect.fromLTRB(0, 0, 1920, 1040);
   Size? minimumSize;
+  Size? maximumSize;
   int showCalls = 0;
   int focusCalls = 0;
   int hideCalls = 0;
@@ -30,7 +31,26 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
   int restoreCalls = 0;
   int centerCalls = 0;
   int destroyCalls = 0;
+  int inFlightCalls = 0;
+  int maxConcurrentCalls = 0;
+  Duration? simulatedDelay;
+  final List<String> callLog = <String>[];
   final List<WindowListener> listeners = <WindowListener>[];
+
+  Future<void> _step(String label) async {
+    callLog.add(label);
+    inFlightCalls++;
+    if (inFlightCalls > maxConcurrentCalls) {
+      maxConcurrentCalls = inFlightCalls;
+    }
+    try {
+      if (simulatedDelay != null) {
+        await Future<void>.delayed(simulatedDelay!);
+      }
+    } finally {
+      inFlightCalls--;
+    }
+  }
 
   @override
   void addListener(WindowListener listener) => listeners.add(listener);
@@ -70,6 +90,7 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
 
   @override
   Future<void> setBounds(Rect? nextBounds, {Offset? position, Size? size}) async {
+    await _step('setBounds');
     bounds = Rect.fromLTWH(
       nextBounds?.left ?? position?.dx ?? bounds.left,
       nextBounds?.top ?? position?.dy ?? bounds.top,
@@ -89,6 +110,7 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
 
   @override
   Future<void> show() async {
+    await _step('show');
     visible = true;
     minimized = false;
     showCalls++;
@@ -96,60 +118,77 @@ class _FakeWindowAdapter implements WindowPlatformAdapter {
 
   @override
   Future<void> focus() async {
+    await _step('focus');
     focusCalls++;
   }
 
   @override
   Future<void> hide() async {
+    await _step('hide');
     visible = false;
     hideCalls++;
   }
 
   @override
   Future<void> setMinimumSize(Size size) async {
+    await _step('setMinimumSize');
     minimumSize = size;
   }
 
   @override
+  Future<void> setMaximumSize(Size size) async {
+    await _step('setMaximumSize');
+    maximumSize = size;
+  }
+
+  @override
   Future<void> setResizable(bool nextResizable) async {
+    await _step('setResizable');
     resizable = nextResizable;
   }
 
   @override
   Future<void> setAlwaysOnTop(bool nextAlwaysOnTop) async {
+    await _step('setAlwaysOnTop');
     alwaysOnTop = nextAlwaysOnTop;
   }
 
   @override
   Future<void> setSkipTaskbar(bool nextSkipTaskbar) async {
+    await _step('setSkipTaskbar');
     skipTaskbar = nextSkipTaskbar;
   }
 
   @override
   Future<void> setAsFrameless() async {
+    await _step('setAsFrameless');
     frameless = true;
   }
 
   @override
   Future<void> setTitleBarStyle(TitleBarStyle style) async {
+    await _step('setTitleBarStyle');
     titleBarStyle = style;
     frameless = false;
   }
 
   @override
   Future<void> unmaximize() async {
+    await _step('unmaximize');
     maximized = false;
     unmaximizeCalls++;
   }
 
   @override
   Future<void> restore() async {
+    await _step('restore');
     minimized = false;
     restoreCalls++;
   }
 
   @override
   Future<void> center() async {
+    await _step('center');
     centerCalls++;
   }
 
@@ -338,6 +377,7 @@ void main() {
       expect(adapter.alwaysOnTop, isTrue);
       expect(adapter.skipTaskbar, isTrue);
       expect(adapter.minimumSize, AppTokens.flyoutWindowSize);
+      expect(adapter.maximumSize, AppTokens.flyoutWindowSize);
       expect(adapter.bounds.size, AppTokens.flyoutWindowSize);
       expect(
         adapter.bounds.left,
@@ -377,7 +417,145 @@ void main() {
       expect(adapter.alwaysOnTop, isFalse);
       expect(adapter.skipTaskbar, isFalse);
       expect(adapter.minimumSize, AppTokens.minWindowSize);
+      expect(adapter.maximumSize, Size.infinite);
       expect(adapter.bounds, const Rect.fromLTWH(240, 160, 540, 780));
+
+      shell.dispose();
+    });
+
+    test(
+        'fast double toggleFlyout without awaiting first Future does not run parallel transitions or corrupt mode/bounds',
+        () async {
+      final Directory tmpDir =
+          await Directory.systemTemp.createTemp('gungnir_dblclick_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+      final File boundsFile =
+          File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
+
+      final _FakeWindowAdapter adapter = _FakeWindowAdapter();
+      adapter.workArea = const Rect.fromLTRB(0, 0, 1920, 1040);
+      final List<WindowMode> modeHistory = <WindowMode>[];
+
+      final WindowShellController shell = WindowShellController(
+        adapter: adapter,
+        boundsStore: WindowBoundsStore(file: boundsFile),
+        onModeChanged: modeHistory.add,
+        waitForFrame: () async {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        },
+      );
+
+      await shell.initialize(title: 'Gungnir VPN');
+      adapter.bounds = const Rect.fromLTWH(220, 140, 520, 760);
+      adapter.simulatedDelay = const Duration(milliseconds: 2);
+      adapter.callLog.clear();
+      adapter.maxConcurrentCalls = 0;
+
+      // Fire two toggleFlyout calls back-to-back without awaiting the first.
+      final Future<void> first = shell.toggleFlyout();
+      expect(shell.isTransitioning, isTrue);
+      final Future<void> second = shell.toggleFlyout();
+      await Future.wait<void>(<Future<void>>[first, second]);
+
+      expect(shell.isTransitioning, isFalse);
+      expect(adapter.maxConcurrentCalls, 1);
+      expect(shell.mode, WindowMode.flyout);
+      expect(modeHistory, <WindowMode>[WindowMode.flyout]);
+      expect(adapter.visible, isTrue);
+      expect(adapter.bounds.size, AppTokens.flyoutWindowSize);
+      expect(
+        shell.mainBounds,
+        const DesktopWindowBounds(x: 220, y: 140, width: 520, height: 760),
+      );
+      // Second call must have been ignored while in-flight, so show() ran once.
+      expect(
+        adapter.callLog.where((String e) => e == 'show').length,
+        1,
+      );
+
+      shell.dispose();
+    });
+
+    test(
+        'enforces strict hide -> setMinimumSize -> setBounds -> frame -> show order for main <-> flyout (including minimized main)',
+        () async {
+      final Directory tmpDir =
+          await Directory.systemTemp.createTemp('gungnir_order_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+      final File boundsFile =
+          File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
+
+      final _FakeWindowAdapter adapter = _FakeWindowAdapter();
+      adapter.workArea = const Rect.fromLTRB(0, 0, 1920, 1040);
+      final List<String> timeline = <String>[];
+
+      final WindowShellController shell = WindowShellController(
+        adapter: adapter,
+        boundsStore: WindowBoundsStore(file: boundsFile),
+        onModeChanged: (WindowMode m) => timeline.add('mode:${m.name}'),
+        waitForFrame: () async {
+          timeline.add('waitForFrame');
+        },
+      );
+
+      await shell.initialize(title: 'Gungnir VPN');
+      adapter.bounds = const Rect.fromLTWH(180, 120, 480, 740);
+      // Persist normal bounds, then simulate minimized main window.
+      await shell.persistBoundsNow();
+      adapter.minimized = true;
+      adapter.callLog.clear();
+      timeline.clear();
+
+      await shell.showFlyout();
+
+      final List<String> flyoutCalls = adapter.callLog;
+      final int hideIdx = flyoutCalls.indexOf('hide');
+      final int restoreIdx = flyoutCalls.indexOf('restore');
+      final int minSizeIdx = flyoutCalls.indexOf('setMinimumSize');
+      final int maxSizeIdx = flyoutCalls.indexOf('setMaximumSize');
+      final int framelessIdx = flyoutCalls.indexOf('setAsFrameless');
+      final int boundsIdx = flyoutCalls.indexOf('setBounds');
+      final int showIdx = flyoutCalls.indexOf('show');
+      final int focusIdx = flyoutCalls.indexOf('focus');
+
+      expect(hideIdx, 0);
+      expect(restoreIdx, greaterThan(hideIdx));
+      expect(minSizeIdx, greaterThan(restoreIdx));
+      expect(maxSizeIdx, greaterThan(minSizeIdx));
+      expect(framelessIdx, greaterThan(maxSizeIdx));
+      expect(boundsIdx, greaterThan(framelessIdx));
+      expect(showIdx, greaterThan(boundsIdx));
+      expect(focusIdx, greaterThan(showIdx));
+      expect(timeline, <String>['mode:flyout', 'waitForFrame']);
+      expect(adapter.bounds.size, AppTokens.flyoutWindowSize);
+
+      // Now verify flyout -> main strict order.
+      adapter.callLog.clear();
+      timeline.clear();
+      await shell.showMainWindow();
+
+      final List<String> mainCalls = adapter.callLog;
+      final int mHideIdx = mainCalls.indexOf('hide');
+      final int mMaxSizeIdx = mainCalls.indexOf('setMaximumSize');
+      final int mResizableIdx = mainCalls.indexOf('setResizable');
+      final int mMinSizeIdx = mainCalls.indexOf('setMinimumSize');
+      final int mTitleBarIdx = mainCalls.indexOf('setTitleBarStyle');
+      final int mBoundsIdx = mainCalls.indexOf('setBounds');
+      final int mShowIdx = mainCalls.indexOf('show');
+      final int mFocusIdx = mainCalls.indexOf('focus');
+
+      expect(mHideIdx, 0);
+      expect(mMaxSizeIdx, greaterThan(mHideIdx));
+      expect(mResizableIdx, greaterThan(mMaxSizeIdx));
+      expect(mMinSizeIdx, greaterThan(mResizableIdx));
+      expect(mTitleBarIdx, greaterThan(mMinSizeIdx));
+      expect(mBoundsIdx, greaterThan(mTitleBarIdx));
+      expect(mShowIdx, greaterThan(mBoundsIdx));
+      expect(mFocusIdx, greaterThan(mShowIdx));
+      expect(timeline, <String>['mode:main', 'waitForFrame']);
+      expect(adapter.maximumSize, Size.infinite);
+      expect(adapter.minimumSize, AppTokens.minWindowSize);
+      expect(adapter.bounds, const Rect.fromLTWH(180, 120, 480, 740));
 
       shell.dispose();
     });
@@ -414,10 +592,11 @@ void main() {
       expect(shell.mode, WindowMode.flyout);
 
       // Losing focus hides flyout automatically.
+      final int hideCallsBeforeBlur = adapter.hideCalls;
       shell.onWindowBlur();
       await Future<void>.delayed(Duration.zero);
       expect(adapter.visible, isFalse);
-      expect(adapter.hideCalls, 1);
+      expect(adapter.hideCalls, hideCallsBeforeBlur + 1);
 
       // Tray left-click within 100 ms (< 250 ms debounce) must NOT reopen flyout.
       now = now.add(const Duration(milliseconds: 100));

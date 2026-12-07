@@ -90,6 +90,9 @@ class _TestWindowAdapter implements WindowPlatformAdapter {
   Future<void> setMinimumSize(Size size) async {}
 
   @override
+  Future<void> setMaximumSize(Size size) async {}
+
+  @override
   Future<void> setResizable(bool resizable) async {}
 
   @override
