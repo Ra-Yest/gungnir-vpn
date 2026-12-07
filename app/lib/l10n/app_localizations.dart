@@ -2668,6 +2668,12 @@ abstract class AppLocalizations {
   /// **'Быстрый выбор'**
   String get flyoutQuickServersTitle;
 
+  /// Section title above the favorite servers list in the tray flyout
+  ///
+  /// In ru, this message translates to:
+  /// **'Избранные'**
+  String get flyoutFavoritesTitle;
+
   /// Short status badge in tray flyout when tunnel is connected
   ///
   /// In ru, this message translates to:

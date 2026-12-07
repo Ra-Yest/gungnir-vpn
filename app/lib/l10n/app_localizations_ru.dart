@@ -1551,6 +1551,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get flyoutQuickServersTitle => 'Быстрый выбор';
 
   @override
+  String get flyoutFavoritesTitle => 'Избранные';
+
+  @override
   String get flyoutBadgeOnline => 'В сети';
 
   @override

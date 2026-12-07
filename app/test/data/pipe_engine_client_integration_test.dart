@@ -104,7 +104,7 @@ void main() {
           final pb.HelloResponse hello = await client.connectPipe();
           expect(hello.compatible, isTrue);
           expect(hello.protocolVersion, 1);
-          expect(hello.engineVersion, '1.1.0-sim');
+          expect(hello.engineVersion, '1.1.1-sim');
           expect(hello.libxrayVersion, 'v26.11.9');
 
           final pb.GetSnapshotResponse snap = await client.getSnapshot();

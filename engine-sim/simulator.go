@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	simEngineVersion  = "1.1.0-sim"
+	simEngineVersion  = "1.1.1-sim"
 	simXrayVersion    = "26.11.9-sim"
 	simLibXrayVersion = "v26.11.9"
 )

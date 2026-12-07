@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
-import '../../../core/desktop/tray_controller.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
 import '../../../domain/reason_entry.dart';
@@ -13,6 +12,100 @@ import '../../../state/providers.dart';
 import '../../components/components.dart';
 import '../home/home_mode_switcher.dart';
 import '../home/home_status_matrix.dart';
+
+/// Section kind displayed in the tray flyout server selector.
+enum FlyoutServerSectionKind {
+  favorites,
+  quickFallback,
+}
+
+/// Selected servers and section kind for the compact `320x420` tray flyout.
+@immutable
+class FlyoutServerSelection {
+  const FlyoutServerSelection({
+    required this.kind,
+    required this.servers,
+  });
+
+  final FlyoutServerSectionKind kind;
+  final List<pb.ServerSummary> servers;
+}
+
+/// Selects favorite servers (excluding `STUB`) for the tray flyout, or falls
+/// back to the `Auto` pool (if present) plus up to [fallbackLimit] recent or
+/// first available servers when the user has no favorites.
+FlyoutServerSelection selectFlyoutServers(
+  List<pb.ServerSummary> servers, {
+  String activeEntryId = '',
+  String lastGoodEntryId = '',
+  int fallbackLimit = 3,
+}) {
+  final List<pb.ServerSummary> nonStub = servers
+      .where(
+        (pb.ServerSummary srv) =>
+            srv.serverClass != pb.ServerClass.SERVER_CLASS_STUB &&
+            srv.entryId.trim().isNotEmpty,
+      )
+      .toList(growable: false);
+
+  final List<pb.ServerSummary> favorites = nonStub
+      .where((pb.ServerSummary srv) => srv.isFavorite)
+      .toList(growable: false);
+  if (favorites.isNotEmpty) {
+    return FlyoutServerSelection(
+      kind: FlyoutServerSectionKind.favorites,
+      servers: favorites,
+    );
+  }
+
+  pb.ServerSummary? pool;
+  for (final pb.ServerSummary srv in nonStub) {
+    if (srv.serverClass == pb.ServerClass.SERVER_CLASS_POOL) {
+      pool = srv;
+      break;
+    }
+  }
+
+  final List<pb.ServerSummary> fallbackOthers = <pb.ServerSummary>[];
+  final Set<String> seenIds = <String>{
+    if (pool != null) pool.entryId,
+  };
+  final Map<String, pb.ServerSummary> byId = <String, pb.ServerSummary>{
+    for (final pb.ServerSummary srv in nonStub) srv.entryId: srv,
+  };
+
+  void addFallbackById(String entryId) {
+    if (fallbackOthers.length >= fallbackLimit ||
+        entryId.isEmpty ||
+        seenIds.contains(entryId)) {
+      return;
+    }
+    final pb.ServerSummary? match = byId[entryId];
+    if (match != null) {
+      seenIds.add(entryId);
+      fallbackOthers.add(match);
+    }
+  }
+
+  addFallbackById(activeEntryId);
+  addFallbackById(lastGoodEntryId);
+  for (final pb.ServerSummary srv in nonStub) {
+    if (srv.isLastUsed) {
+      addFallbackById(srv.entryId);
+    }
+  }
+  for (final pb.ServerSummary srv in nonStub) {
+    addFallbackById(srv.entryId);
+  }
+
+  return FlyoutServerSelection(
+    kind: FlyoutServerSectionKind.quickFallback,
+    servers: <pb.ServerSummary>[
+      if (pool != null) pool,
+      ...fallbackOthers,
+    ],
+  );
+}
 
 /// Compact `320x420` Windows system tray flyout rendered in single-window
 /// `WindowMode.flyout` without scrolling the primary layout or overflowing.
@@ -28,6 +121,9 @@ class TrayFlyoutView extends ConsumerWidget {
   static const Key statusBadgeKey = ValueKey<String>('flyout-status-badge');
   static const Key speedRowKey = ValueKey<String>('flyout-speed-row');
   static const Key modeSwitcherKey = ValueKey<String>('flyout-mode-switcher');
+  static const Key serverCardKey = ValueKey<String>('flyout-server-card');
+  static const Key serverSectionTitleKey =
+      ValueKey<String>('flyout-server-section-title');
   static const Key serverListKey = ValueKey<String>('flyout-server-list');
   static const Key alertBoxKey = ValueKey<String>('flyout-alert-box');
   static const Key alertOpenWindowKey =
@@ -179,23 +275,6 @@ class TrayFlyoutView extends ConsumerWidget {
     }
   }
 
-  Future<void> _connectAutoSafely(
-    WidgetRef ref,
-    pb.ConnectionState connState,
-    pb.ConnectionMode effectiveMode,
-  ) async {
-    try {
-      final ConnectionNotifier notifier = ref.read(connectionProvider.notifier);
-      if (connState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
-          connState == pb.ConnectionState.CONNECTION_STATE_FAULT) {
-        await notifier.resetError();
-      }
-      await notifier.connect(mode: effectiveMode, entryId: '');
-    } catch (_) {
-      // ConnectionNotifier captures errors.
-    }
-  }
-
   Future<void> _toggleStreamerSafely(WidgetRef ref) async {
     try {
       await ref.read(streamerModeProvider.notifier).toggle();
@@ -237,9 +316,9 @@ class TrayFlyoutView extends ConsumerWidget {
 
     final bool hasActiveSubscription = subState.hasActiveSubscription;
     final pb.SubscriptionInfo? sub = subState.subscription;
-    final String activeId = status.activeEntryId.isNotEmpty
-        ? status.activeEntryId
-        : serversState.activeEntryId;
+    final String activeId = serversState.activeEntryId.isNotEmpty
+        ? serversState.activeEntryId
+        : status.activeEntryId;
     final pb.ServerSummary? activeServer =
         _findServerById(serversState.servers, activeId) ??
             (serversState.servers.isNotEmpty
@@ -289,14 +368,15 @@ class TrayFlyoutView extends ConsumerWidget {
         fsmState == pb.ConnectionState.CONNECTION_STATE_SWITCHING ||
         fsmState == pb.ConnectionState.CONNECTION_STATE_ROLLBACK;
 
-    final TrayServerSelection selection = selectTopTrayServers(
+    final FlyoutServerSelection selection = selectFlyoutServers(
       serversState.servers,
       activeEntryId: activeId,
-      limit: 12,
+      lastGoodEntryId: serversState.lastGoodEntryId,
     );
-    final pb.ServerSummary? rawPool = selection.autoPool;
-    final pb.ServerSummary? pool =
-        rawPool != null && rawPool.entryId.trim().isNotEmpty ? rawPool : null;
+    final String serverSectionTitle =
+        selection.kind == FlyoutServerSectionKind.favorites
+            ? l10n.flyoutFavoritesTitle
+            : l10n.flyoutQuickServersTitle;
 
     final String? activeCountryCode = resolveCountryCode(
       countryCode: status.exitCountryCode.isNotEmpty
@@ -381,83 +461,78 @@ class TrayFlyoutView extends ConsumerWidget {
                 onChanged: (pb.ConnectionMode next) =>
                     unawaited(_setModeSafely(ref, next)),
               ),
-              const SizedBox(height: AppTokens.space8),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-                    border: Border.all(
-                      color: palette.outline,
-                      width: AppTokens.outlineWidth,
+              if (hasActiveSubscription) ...<Widget>[
+                const SizedBox(height: AppTokens.space8),
+                Expanded(
+                  key: serverCardKey,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+                      border: Border.all(
+                        color: palette.outline,
+                        width: AppTokens.outlineWidth,
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppTokens.space12,
-                          AppTokens.space4,
-                          AppTokens.space12,
-                          AppTokens.space4,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                l10n.flyoutQuickServersTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: palette.textDim,
-                                  fontWeight: FontWeight.w600,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppTokens.space12,
+                            AppTokens.space4,
+                            AppTokens.space12,
+                            AppTokens.space4,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  serverSectionTitle,
+                                  key: serverSectionTitleKey,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: palette.textDim,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ),
-                            Text(
-                              l10n.serversCount(selection.topServers.length +
-                                  (pool != null ? 1 : 0)),
-                              maxLines: 1,
-                              style: AppTokens.tabularFigures(
-                                (textTheme.labelSmall ?? const TextStyle())
-                                    .copyWith(color: palette.textDim),
+                              Text(
+                                l10n.serversCount(selection.servers.length),
+                                maxLines: 1,
+                                style: AppTokens.tabularFigures(
+                                  (textTheme.labelSmall ?? const TextStyle())
+                                      .copyWith(color: palette.textDim),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(
+                          height: AppTokens.outlineWidth,
+                          thickness: AppTokens.outlineWidth,
+                          color: palette.outline,
+                        ),
+                        Expanded(
+                          child: _FlyoutServerList(
+                            listKey: serverListKey,
+                            servers: selection.servers,
+                            activeEntryId: activeId,
+                            onSelectServer: (String entryId) => unawaited(
+                              _selectServerSafely(
+                                ref,
+                                entryId,
+                                reconnectIfActive: isActiveOrRollback,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      Divider(
-                        height: AppTokens.outlineWidth,
-                        thickness: AppTokens.outlineWidth,
-                        color: palette.outline,
-                      ),
-                      Expanded(
-                        child: _FlyoutServerList(
-                          listKey: serverListKey,
-                          pool: pool,
-                          topServers: selection.topServers,
-                          activeEntryId: activeId,
-                          fsmState: fsmState,
-                          isActiveConnection: isActiveOrRollback,
-                          hasActiveSubscription: hasActiveSubscription,
-                          onSelectServer: (String entryId) => unawaited(
-                            _selectServerSafely(
-                              ref,
-                              entryId,
-                              reconnectIfActive: isActiveOrRollback,
-                            ),
                           ),
-                          onAutoConnect: () => unawaited(
-                            _connectAutoSafely(ref, fsmState, effectiveMode),
-                          ),
-                          onOpenMainWindow: () => _openMain(ref),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1032,27 +1107,15 @@ class _FlyoutAlertStrip extends StatelessWidget {
 class _FlyoutServerList extends StatelessWidget {
   const _FlyoutServerList({
     required this.listKey,
-    required this.pool,
-    required this.topServers,
+    required this.servers,
     required this.activeEntryId,
-    required this.fsmState,
-    required this.isActiveConnection,
-    required this.hasActiveSubscription,
     required this.onSelectServer,
-    required this.onAutoConnect,
-    required this.onOpenMainWindow,
   });
 
   final Key listKey;
-  final pb.ServerSummary? pool;
-  final List<pb.ServerSummary> topServers;
+  final List<pb.ServerSummary> servers;
   final String activeEntryId;
-  final pb.ConnectionState fsmState;
-  final bool isActiveConnection;
-  final bool hasActiveSubscription;
   final ValueChanged<String> onSelectServer;
-  final VoidCallback onAutoConnect;
-  final VoidCallback onOpenMainWindow;
 
   @override
   Widget build(BuildContext context) {
@@ -1060,87 +1123,33 @@ class _FlyoutServerList extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    if (pool == null && topServers.isEmpty) {
+    if (servers.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                l10n.serversEmptyTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(color: palette.textDim),
-              ),
-              if (!hasActiveSubscription) ...<Widget>[
-                const SizedBox(height: AppTokens.space4),
-                TextButton(
-                  onPressed: onOpenMainWindow,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 28),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space8,
-                      vertical: 2,
-                    ),
-                  ),
-                  child: Text(l10n.actionAddSubscription),
-                ),
-              ],
-            ],
+          child: Text(
+            l10n.serversEmptyTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(color: palette.textDim),
           ),
         ),
       );
     }
 
-    final bool autoSelected = activeEntryId.isEmpty ||
-        (pool != null && activeEntryId == pool!.entryId);
-    final bool isInactiveForAuto =
-        fsmState == pb.ConnectionState.CONNECTION_STATE_IDLE ||
-            fsmState == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
-            fsmState == pb.ConnectionState.CONNECTION_STATE_FAULT;
-    final bool autoEnabled =
-        pool != null || (isInactiveForAuto && topServers.isNotEmpty);
-
-    final String autoTitle = pool != null
-        ? formatPoolTitle(pool!.remarks, autoLabel: l10n.nodeAutoLabel)
-        : l10n.nodeAutoLabel;
-
-    final int totalCount = 1 + topServers.length;
-
     return ListView.separated(
       key: listKey,
       padding: const EdgeInsets.all(AppTokens.space4),
-      itemCount: totalCount,
+      itemCount: servers.length,
       separatorBuilder: (_, __) => const SizedBox(height: 2),
       itemBuilder: (BuildContext context, int index) {
-        if (index == 0) {
-          return _FlyoutServerRow(
-            key: const ValueKey<String>('flyout-server-auto'),
-            title: autoTitle,
-            countryCode: pool != null
-                ? resolveCountryCode(
-                    countryCode: pool!.geoCountryCode.isNotEmpty
-                        ? pool!.geoCountryCode
-                        : pool!.countryCode,
-                    remarks: pool!.remarks,
-                  )
-                : null,
-            isAuto: true,
-            isSelected: autoSelected,
-            latencyMs: pool != null && pool!.latencyMs > 0
-                ? pool!.latencyMs
-                : null,
-            enabled: autoEnabled,
-            onTap: pool != null
-                ? () => onSelectServer(pool!.entryId)
-                : onAutoConnect,
-          );
-        }
-
-        final pb.ServerSummary srv = topServers[index - 1];
+        final pb.ServerSummary srv = servers[index];
+        final bool isPool =
+            srv.serverClass == pb.ServerClass.SERVER_CLASS_POOL;
         final String cleanName = stripFlagEmojis(srv.remarks);
+        final String title = isPool
+            ? formatPoolTitle(srv.remarks, autoLabel: l10n.nodeAutoLabel)
+            : (cleanName.isNotEmpty ? cleanName : srv.entryId);
         final String? code = resolveCountryCode(
           countryCode: srv.geoCountryCode.isNotEmpty
               ? srv.geoCountryCode
@@ -1149,12 +1158,11 @@ class _FlyoutServerList extends StatelessWidget {
         );
         return _FlyoutServerRow(
           key: ValueKey<String>('flyout-server-${srv.entryId}'),
-          title: cleanName.isNotEmpty ? cleanName : srv.entryId,
+          title: title,
           countryCode: code,
-          isAuto: false,
+          isAuto: isPool,
           isSelected: srv.entryId == activeEntryId,
           latencyMs: srv.latencyMs > 0 ? srv.latencyMs : null,
-          enabled: true,
           onTap: () => onSelectServer(srv.entryId),
         );
       },
@@ -1170,7 +1178,6 @@ class _FlyoutServerRow extends StatelessWidget {
     required this.isAuto,
     required this.isSelected,
     required this.latencyMs,
-    required this.enabled,
     required this.onTap,
   });
 
@@ -1179,7 +1186,6 @@ class _FlyoutServerRow extends StatelessWidget {
   final bool isAuto;
   final bool isSelected;
   final int? latencyMs;
-  final bool enabled;
   final VoidCallback onTap;
 
   @override
@@ -1200,51 +1206,52 @@ class _FlyoutServerRow extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         hoverColor: palette.surfaceHi,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.space8,
-            vertical: 5,
-          ),
-          child: Row(
-            children: <Widget>[
-              if (isAuto && countryCode == null)
-                Icon(
-                  Icons.auto_awesome,
-                  size: 15,
-                  color: isSelected ? palette.accentText : palette.textDim,
-                )
-              else
-                CountryFlag(
-                  countryCode: countryCode,
-                  size: 15,
-                ),
-              const SizedBox(width: AppTokens.space8),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: enabled ? palette.text : palette.textDim,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space8,
+              vertical: AppTokens.space4,
+            ),
+            child: Row(
+              children: <Widget>[
+                if (isAuto && countryCode == null)
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 16,
+                    color: isSelected ? palette.accentText : palette.textDim,
+                  )
+                else
+                  CountryFlag(
+                    countryCode: countryCode,
+                    size: 16,
+                  ),
+                const SizedBox(width: AppTokens.space8),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.text,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
                 ),
-              ),
-              if (latencyMs != null) ...<Widget>[
-                const SizedBox(width: AppTokens.space4),
+                const SizedBox(width: AppTokens.space8),
                 LatencyChip(latencyMs: latencyMs, compact: true),
+                if (isSelected) ...<Widget>[
+                  const SizedBox(width: AppTokens.space4),
+                  Icon(
+                    Icons.check_rounded,
+                    size: 14,
+                    color: palette.accentText,
+                  ),
+                ],
               ],
-              if (isSelected) ...<Widget>[
-                const SizedBox(width: AppTokens.space4),
-                Icon(
-                  Icons.check_rounded,
-                  size: 14,
-                  color: palette.accentText,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

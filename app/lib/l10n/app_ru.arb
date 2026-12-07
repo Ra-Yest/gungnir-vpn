@@ -2070,6 +2070,10 @@
   "@flyoutQuickServersTitle": {
     "description": "Section title above the quick server list in the tray flyout"
   },
+  "flyoutFavoritesTitle": "Избранные",
+  "@flyoutFavoritesTitle": {
+    "description": "Section title above the favorite servers list in the tray flyout"
+  },
   "flyoutBadgeOnline": "В сети",
   "@flyoutBadgeOnline": {
     "description": "Short status badge in tray flyout when tunnel is connected"
