@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="210 153 573 573">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#222226"/>
+      <stop offset="1" stop-color="#18181b"/>
+    </linearGradient>
+    <linearGradient id="silver-cs" x1="290" y1="260" x2="700" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8d8f94"/>
+      <stop offset="0.3" stop-color="#f4f4f5"/>
+      <stop offset="0.55" stop-color="#a7a8ac"/>
+      <stop offset="0.8" stop-color="#e4e4e6"/>
+      <stop offset="1" stop-color="#9a9ba0"/>
+    </linearGradient>
+    <linearGradient id="silver-spear" x1="-130" y1="640" x2="494" y2="17" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8d8f94"/>
+      <stop offset="0.3" stop-color="#f4f4f5"/>
+      <stop offset="0.55" stop-color="#a7a8ac"/>
+      <stop offset="0.8" stop-color="#e4e4e6"/>
+      <stop offset="1" stop-color="#9a9ba0"/>
+    </linearGradient>
+    <clipPath id="tile-clip">
+      <rect x="210" y="153" width="573" height="573" rx="125"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile-clip)">
+    <rect x="210" y="153" width="573" height="573" rx="125" fill="url(#tile)"/>
+    <g transform="translate(0,-8)">
+      <polygon points="493,246 562,316 530,348 494,312 360,447 415,502 385,533 295,447" fill="url(#silver-cs)"/>
+      <polygon points="500,424 688,424 698,452 497,655 421,578 453,541 496,588 601,484 518,484" fill="url(#silver-cs)"/>
+      <g transform="translate(716,213) scale(0.72) translate(-494,-17)" fill="url(#silver-spear)" stroke="#1d1d21" stroke-width="22.2" stroke-linejoin="round" paint-order="stroke">
+        <polygon points="494,17 274,144 273,220 339,155 358,176 294,240 369,240"/>
+        <polygon points="244,187 215,208 215,247 181,281 196,299 -147,635 -127,655 216,318 232,334 266,299 306,299 327,270 245,270"/>
+      </g>
+    </g>
+  </g>
+</svg>

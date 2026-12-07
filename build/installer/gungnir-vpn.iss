@@ -58,6 +58,7 @@ OutputDir=dist
 OutputBaseFilename=GungnirVPN-Setup-{#MyAppVersion}
 CloseApplications=yes
 RestartApplications=no
+ChangesAssociations=yes
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -79,8 +80,13 @@ Source: "{#StagingDir}\bin\xray.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#StagingDir}\bin\wintun.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0; Tasks: desktopicon
+
+[InstallDelete]
+; Remove legacy per-user shortcuts that may shadow the all-users Start Menu/Desktop icon with stale cache.
+Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
+Type: files; Name: "{userdesktop}\{#MyAppName}.lnk"
 
 [Run]
 ; Register or update the Windows service pointing to %ProgramFiles%\Gungnir VPN\gungnir-daemon.exe
@@ -125,8 +131,40 @@ begin
   end;
 end;
 
+const
+  SHCNE_UPDATEITEM = $00002000;
+  SHCNE_ASSOCCHANGED = $08000000;
+  SHCNF_IDLIST = $0000;
+  SHCNF_PATHW = $0005;
+
+procedure SHChangeNotifyItem(wEventId: LongInt; uFlags: Cardinal; dwItem1: String; dwItem2: Integer);
+  external 'SHChangeNotify@shell32.dll stdcall';
+procedure SHChangeNotifyAssoc(wEventId: LongInt; uFlags: Cardinal; dwItem1, dwItem2: Integer);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+procedure RefreshShellIconCache();
+var
+  SysDir: String;
+  ResultCode: Integer;
+begin
+  SHChangeNotifyItem(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{app}\{#MyAppExeName}'), 0);
+  SHChangeNotifyItem(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{autoprograms}\{#MyAppName}.lnk'), 0);
+  SHChangeNotifyItem(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{autodesktop}\{#MyAppName}.lnk'), 0);
+  SHChangeNotifyAssoc(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+  SysDir := ExpandConstant('{sys}');
+  Exec(SysDir + '\ie4uinit.exe', '-show', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   StopExistingService();
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RefreshShellIconCache();
+  end;
 end;
