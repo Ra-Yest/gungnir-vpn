@@ -1,3 +1,6 @@
+@Timeout(Duration(seconds: 60))
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 import 'package:gungnir_vpn/data/engine_client/engine_client.dart';
 import 'package:gungnir_vpn/data/engine_client/pipe_engine_client.dart';
+
+int _pipeSeq = 0;
 
 Directory _resolveRepoRoot() {
   final Directory current = Directory.current;
@@ -19,38 +24,49 @@ void main() {
   group(
     'Windows Named Pipe integration (Dart PipeEngineClient <-> Go engine-sim)',
     () {
+      late Directory engineSimDir;
+      late Directory tempDir;
+      late String simExePath;
+
+      setUpAll(() async {
+        if (!Platform.isWindows) {
+          return;
+        }
+        final Directory repoRoot = _resolveRepoRoot();
+        engineSimDir = Directory(
+          '${repoRoot.path}${Platform.pathSeparator}engine-sim',
+        );
+        tempDir = await Directory.systemTemp.createTemp('gungnir_pipe_int_');
+        simExePath = '${tempDir.path}${Platform.pathSeparator}engine-sim.exe';
+
+        final ProcessResult buildRes = await Process.run(
+          'go',
+          <String>['build', '-o', simExePath, './cmd/engine-sim'],
+          workingDirectory: engineSimDir.path,
+        );
+        expect(
+          buildRes.exitCode,
+          0,
+          reason: 'go build failed: ${buildRes.stderr}',
+        );
+      });
+
+      tearDownAll(() async {
+        if (!Platform.isWindows) {
+          return;
+        }
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
       test(
         'connects via FILE_FLAG_OVERLAPPED and runs Hello, GetSnapshot, Connect, Events, Disconnect',
         () async {
-          final Directory repoRoot = _resolveRepoRoot();
-          final Directory engineSimDir = Directory(
-            '${repoRoot.path}${Platform.pathSeparator}engine-sim',
-          );
-          final Directory tempDir = await Directory.systemTemp.createTemp(
-            'gungnir_pipe_int_',
-          );
-          addTearDown(() async {
-            if (tempDir.existsSync()) {
-              await tempDir.delete(recursive: true);
-            }
-          });
-
-          final String simExePath =
-              '${tempDir.path}${Platform.pathSeparator}engine-sim.exe';
-          final ProcessResult buildRes = await Process.run(
-            'go',
-            <String>['build', '-o', simExePath, './cmd/engine-sim'],
-            workingDirectory: engineSimDir.path,
-          );
-          expect(
-            buildRes.exitCode,
-            0,
-            reason: 'go build failed: ${buildRes.stderr}',
-          );
-
+          _pipeSeq++;
           final String pipeName =
               r'\\.\pipe\gungnir-dart-int-'
-              '$pid-${DateTime.now().microsecondsSinceEpoch}';
+              '$pid-${DateTime.now().microsecondsSinceEpoch}-$_pipeSeq';
 
           final Process proc = await Process.start(
             simExePath,
@@ -64,13 +80,6 @@ void main() {
             ],
             workingDirectory: engineSimDir.path,
           );
-          addTearDown(() async {
-            proc.kill();
-            await proc.exitCode.timeout(
-              const Duration(seconds: 3),
-              onTimeout: () => -1,
-            );
-          });
 
           final Completer<String> readyCompleter = Completer<String>();
           final StringBuffer stderrBuf = StringBuffer();
@@ -83,12 +92,32 @@ void main() {
               readyCompleter.complete(line.substring('READY '.length).trim());
             }
           });
-          addTearDown(stdoutSub.cancel);
 
           final StreamSubscription<String> stderrSub = proc.stderr
               .transform(utf8.decoder)
               .listen(stderrBuf.write);
-          addTearDown(stderrSub.cancel);
+
+          unawaited(
+            proc.exitCode.then((int code) {
+              if (!readyCompleter.isCompleted) {
+                readyCompleter.completeError(
+                  StateError(
+                    'engine-sim exited prematurely with code $code; stderr=${stderrBuf.toString()}',
+                  ),
+                );
+              }
+            }),
+          );
+
+          addTearDown(() async {
+            proc.kill();
+            await proc.exitCode.timeout(
+              const Duration(seconds: 3),
+              onTimeout: () => -1,
+            );
+            await stdoutSub.cancel();
+            await stderrSub.cancel();
+          });
 
           final String readyPipe = await readyCompleter.future.timeout(
             const Duration(seconds: 10),

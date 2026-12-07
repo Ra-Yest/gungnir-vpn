@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,10 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
-	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/ipc"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/zapret"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
@@ -48,7 +45,7 @@ func TestDaemonSeamAuditT18aPrewarmInvalidationAndOversizedUserListRPC(t *testin
 	_ = os.WriteFile(filepath.Join(binDir, "wintun.dll"), []byte("MZ-wintun"), 0o644)
 
 	zapretDir := filepath.Join(tmp, "zapret")
-	pipeName := fmt.Sprintf(`\\.\pipe\gungnir-daemon-audit-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	pipeName := uniqueDaemonTestPipeName("audit")
 
 	d, err := NewDaemon(context.Background(), DaemonConfig{
 		PipeName:                    pipeName,
@@ -56,6 +53,8 @@ func TestDaemonSeamAuditT18aPrewarmInvalidationAndOversizedUserListRPC(t *testin
 		ExportDir:                   filepath.Join(tmp, "exports"),
 		XrayBinPath:                 xrayPath,
 		ZapretDir:                   zapretDir,
+		RecoveryRunner:              &mockCmdRunner{},
+		InterfaceExists:             func(context.Context, string) (bool, error) { return false, nil },
 		ZapretHTTPClient:            pkgSrv.Client(),
 		ZapretAllowInsecureTestURLs: true,
 		ZapretReleaseResolver: func(context.Context) (zapret.ReleaseAsset, error) {
@@ -72,31 +71,7 @@ func TestDaemonSeamAuditT18aPrewarmInvalidationAndOversizedUserListRPC(t *testin
 		t.Fatalf("NewDaemon: %v", err)
 	}
 
-	runCtx, runCancel := context.WithCancel(context.Background())
-	runDone := make(chan error, 1)
-	go func() {
-		runDone <- d.svcHandler.Run(runCtx, true)
-	}()
-	defer func() {
-		runCancel()
-		<-runDone
-	}()
-
-	dialCtx, dialCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer dialCancel()
-	var conn ioReadWriteCloser
-	for {
-		c, derr := ipc.DialPipe(dialCtx, pipeName)
-		if derr == nil {
-			conn = c
-			break
-		}
-		if dialCtx.Err() != nil {
-			t.Fatalf("DialPipe(%s): %v", pipeName, derr)
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	defer func() { _ = conn.Close() }()
+	conn := startDaemonAndDial(t, d, pipeName)
 
 	seedPrewarm := func(key string) {
 		d.Actor().PrewarmCache().Put(&orchestrator.PrewarmedArtifact{

@@ -373,6 +373,11 @@ func (d *Daemon) PipeServer() *ipc.PipeServer {
 	return d.pipeServer
 }
 
+// Ready returns a channel that is closed once the daemon's Named Pipe server is accepting connections.
+func (d *Daemon) Ready() <-chan struct{} {
+	return d.pipeServer.Ready()
+}
+
 // ServiceHandler exposes the Windows Service handler so downstream tasks can attach startup hooks.
 func (d *Daemon) ServiceHandler() *service.DaemonService {
 	return d.svcHandler

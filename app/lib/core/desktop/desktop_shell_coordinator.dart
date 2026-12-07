@@ -528,7 +528,7 @@ class DesktopShellCoordinator {
       sub.close();
     }
     _subs.clear();
-    _window.dispose();
+    await _window.disposeAsync();
     await _hotkey.dispose();
     await _tray.dispose();
   }

@@ -23,6 +23,50 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/update"
 )
 
+var testPipeSeq atomic.Uint64
+
+func uniqueDaemonTestPipeName(prefix string) string {
+	return fmt.Sprintf(`\\.\pipe\gungnir-daemon-%s-%d-%d-%d`, prefix, os.Getpid(), time.Now().UnixNano(), testPipeSeq.Add(1))
+}
+
+func startDaemonAndDial(t *testing.T, d *Daemon, pipeName string) ioReadWriteCloser {
+	t.Helper()
+	runCtx, runCancel := context.WithCancel(context.Background())
+	runDone := make(chan error, 1)
+	go func() {
+		runDone <- d.svcHandler.Run(runCtx, true)
+	}()
+
+	readyCtx, readyCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer readyCancel()
+	select {
+	case <-d.Ready():
+	case err := <-runDone:
+		runCancel()
+		t.Fatalf("daemon exited before ready: %v", err)
+	case <-readyCtx.Done():
+		runCancel()
+		<-runDone
+		t.Fatalf("timed out waiting for daemon readiness on %s", pipeName)
+	}
+
+	t.Cleanup(func() {
+		runCancel()
+		if err := <-runDone; err != nil {
+			t.Errorf("daemon Run shutdown error: %v", err)
+		}
+	})
+
+	dialCtx, dialCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer dialCancel()
+	conn, err := ipc.DialPipe(dialCtx, pipeName)
+	if err != nil {
+		t.Fatalf("DialPipe(%s): %v", pipeName, err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
 func TestDaemonUpdateCheckPipeRPCAndVerification(t *testing.T) {
 	installerPayload := []byte("MZ-gungnir-installer-2.0.0")
 	sum := sha256.Sum256(installerPayload)
@@ -78,12 +122,14 @@ func TestDaemonUpdateCheckPipeRPCAndVerification(t *testing.T) {
 		t.Fatalf("expected update.ErrInsecureURL, got %v", err)
 	}
 
-	pipeName := fmt.Sprintf(`\\.\pipe\gungnir-daemon-t20-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	pipeName := uniqueDaemonTestPipeName("t20")
 	d, err := NewDaemon(context.Background(), DaemonConfig{
 		PipeName:                    pipeName,
 		DataDir:                     filepath.Join(tmp, "data"),
 		ExportDir:                   filepath.Join(tmp, "exports"),
 		XrayBinPath:                 xrayPath,
+		RecoveryRunner:              &mockCmdRunner{},
+		InterfaceExists:             func(context.Context, string) (bool, error) { return false, nil },
 		UpdateMetadataURL:           metaSrv.URL + "/releases/latest",
 		UpdateHTTPClient:            metaSrv.Client(),
 		UpdateAllowInsecureTestURLs: true,
@@ -92,31 +138,7 @@ func TestDaemonUpdateCheckPipeRPCAndVerification(t *testing.T) {
 		t.Fatalf("NewDaemon: %v", err)
 	}
 
-	runCtx, runCancel := context.WithCancel(context.Background())
-	runDone := make(chan error, 1)
-	go func() {
-		runDone <- d.svcHandler.Run(runCtx, true)
-	}()
-	defer func() {
-		runCancel()
-		<-runDone
-	}()
-
-	dialCtx, dialCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer dialCancel()
-	var conn ioReadWriteCloser
-	for {
-		c, derr := ipc.DialPipe(dialCtx, pipeName)
-		if derr == nil {
-			conn = c
-			break
-		}
-		if dialCtx.Err() != nil {
-			t.Fatalf("DialPipe(%s): %v", pipeName, derr)
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	defer func() { _ = conn.Close() }()
+	conn := startDaemonAndDial(t, d, pipeName)
 
 	callUpdate := func(reqID string) *enginev1.EngineEnvelope {
 		if err := rpc.WriteEnvelope(conn, &enginev1.EngineEnvelope{

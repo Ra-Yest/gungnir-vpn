@@ -544,13 +544,19 @@ void main() {
   group('DesktopShellCoordinator end-to-end with SimEngineClient', () {
     test('wires tray, window close-to-tray keeping VPN alive, hotkey toggle, and auto-switch toast',
         () async {
-      final Directory tmpDir = await Directory.systemTemp.createTemp('gungnir_dc_');
-      addTearDown(() => tmpDir.delete(recursive: true));
+      final Directory tmpDir =
+          await Directory.systemTemp.createTemp('gungnir_dc_');
+      addTearDown(() async {
+        if (tmpDir.existsSync()) {
+          await tmpDir.delete(recursive: true);
+        }
+      });
       final File boundsFile =
           File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
 
       final SimEngineClient innerSim = SimEngineClient();
       final _TestEventEngineClient sim = _TestEventEngineClient(innerSim);
+      addTearDown(sim.dispose);
       final ProviderContainer container = ProviderContainer(
         overrides: <Override>[
           engineClientProvider.overrideWithValue(sim),
@@ -582,7 +588,7 @@ void main() {
 
       // Hotkey Ctrl+Alt+V triggers Connect when Idle
       hotkeyBackend.callback?.call();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await pumpEventQueue();
       expect(
         container.read(connectionProvider).status.state,
         pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED,
@@ -593,7 +599,8 @@ void main() {
 
       // Closing the window hides UI to tray while VPN stays ConnectedVerified
       coordinator.windowController.onWindowClose();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await coordinator.windowController.waitForIdle();
+      await pumpEventQueue();
       expect(windowAdapter.hideCalls, 1);
       expect(windowAdapter.visible, isFalse);
       expect(
@@ -616,7 +623,7 @@ void main() {
           ),
         ),
       );
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(trayAdapter.iconHistory.last, TrayIconColor.yellow.assetPath);
 
       sim.emitEvent(
@@ -634,14 +641,14 @@ void main() {
           ),
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await pumpEventQueue();
       expect(trayAdapter.iconHistory.last, TrayIconColor.green.assetPath);
       expect(toastAdapter.sent.length, 1);
       expect(toastAdapter.sent.single.title, l10n.toastNodeSwitchedTitle);
 
       // Hotkey Ctrl+Alt+V triggers Disconnect when active
       hotkeyBackend.callback?.call();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await pumpEventQueue();
       expect(
         container.read(connectionProvider).status.state,
         pb.ConnectionState.CONNECTION_STATE_IDLE,

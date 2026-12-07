@@ -11,12 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/diag"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/discord"
-	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/ipc"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/recovery"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
@@ -49,7 +47,7 @@ func TestDaemonPipeOperationalRPCsEndToEnd(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(appData, br, "settings.json"), []byte(`{"ok":true}`), 0o600)
 	}
 
-	pipeName := fmt.Sprintf(`\\.\pipe\gungnir-daemon-t11-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	pipeName := uniqueDaemonTestPipeName("t11")
 	cmdRunner := &mockCmdRunner{}
 
 	d, err := NewDaemon(context.Background(), DaemonConfig{
@@ -73,31 +71,7 @@ func TestDaemonPipeOperationalRPCsEndToEnd(t *testing.T) {
 		t.Fatalf("NewDaemon: %v", err)
 	}
 
-	runCtx, runCancel := context.WithCancel(context.Background())
-	runDone := make(chan error, 1)
-	go func() {
-		runDone <- d.svcHandler.Run(runCtx, true)
-	}()
-	defer func() {
-		runCancel()
-		<-runDone
-	}()
-
-	dialCtx, dialCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer dialCancel()
-	var conn ioReadWriteCloser
-	for {
-		c, derr := ipc.DialPipe(dialCtx, pipeName)
-		if derr == nil {
-			conn = c
-			break
-		}
-		if dialCtx.Err() != nil {
-			t.Fatalf("DialPipe(%s): %v", pipeName, derr)
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	defer func() { _ = conn.Close() }()
+	conn := startDaemonAndDial(t, d, pipeName)
 
 	// 1. SubscribeEvents -> StartDiagnostics -> receive 6 StepProgressEvents.
 	if err := rpc.WriteEnvelope(conn, &enginev1.EngineEnvelope{

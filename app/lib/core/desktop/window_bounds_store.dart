@@ -417,6 +417,7 @@ class WindowShellController with WindowListener {
 
   Timer? _saveTimer;
   Future<void> _transitionChain = Future<void>.value();
+  Future<void> _saveChain = Future<void>.value();
   WindowMode _mode = WindowMode.main;
   DesktopWindowBounds? _mainBounds;
   DateTime? _lastFlyoutBlurHideAt;
@@ -432,6 +433,38 @@ class WindowShellController with WindowListener {
 
   @visibleForTesting
   bool get isTransitioning => _isTransitioning || _pendingTransitions > 0;
+
+  @visibleForTesting
+  Future<void> waitForIdle() async {
+    while (true) {
+      final Future<void> transition = _transitionChain;
+      final Future<void> save = _saveChain;
+      await Future.wait<void>(<Future<void>>[
+        transition.catchError((Object _) {}),
+        save.catchError((Object _) {}),
+      ]);
+      if (identical(transition, _transitionChain) &&
+          identical(save, _saveChain)) {
+        break;
+      }
+    }
+  }
+
+  Future<void> _saveBoundsSerialized(DesktopWindowBounds bounds) {
+    final Completer<void> done = Completer<void>();
+    _saveChain = _saveChain.catchError((Object _) {}).then((_) async {
+      try {
+        await _boundsStore.save(bounds);
+      } catch (_) {
+        // Non-fatal: failing to persist bounds must never disrupt UI operation.
+      } finally {
+        if (!done.isCompleted) {
+          done.complete();
+        }
+      }
+    });
+    return done.future;
+  }
 
   Future<T> _runTransition<T>(Future<T> Function() action) {
     final Completer<T> done = Completer<T>();
@@ -611,11 +644,7 @@ class WindowShellController with WindowListener {
       await _resetMinimizedOrMaximizedWhileHidden();
       if (captured != null) {
         _mainBounds = captured;
-        try {
-          await _boundsStore.save(captured);
-        } catch (_) {
-          // Non-fatal: failing to persist bounds must never disrupt UI operation.
-        }
+        await _saveBoundsSerialized(captured);
       }
     } else {
       await _adapter.hide();
@@ -751,11 +780,7 @@ class WindowShellController with WindowListener {
     if (_mode == WindowMode.main) {
       _mainBounds = bounds;
     }
-    try {
-      await _boundsStore.save(bounds);
-    } catch (_) {
-      // Non-fatal: failing to persist bounds must never disrupt UI operation.
-    }
+    await _saveBoundsSerialized(bounds);
   }
 
   void _scheduleSaveBounds() {
@@ -837,11 +862,7 @@ class WindowShellController with WindowListener {
         await _adapter.hide();
         if (bounds != null && !_disposed) {
           _mainBounds = bounds;
-          try {
-            await _boundsStore.save(bounds);
-          } catch (_) {
-            // Non-fatal: failing to persist bounds must never disrupt UI operation.
-          }
+          await _saveBoundsSerialized(bounds);
         }
         return;
       }
@@ -886,5 +907,10 @@ class WindowShellController with WindowListener {
       _adapter.removeListener(this);
       _initialized = false;
     }
+  }
+
+  Future<void> disposeAsync() async {
+    dispose();
+    await waitForIdle();
   }
 }

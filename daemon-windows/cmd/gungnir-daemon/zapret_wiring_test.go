@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,10 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
-	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/ipc"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/zapret"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
 )
@@ -81,7 +78,7 @@ func TestDaemonZapretPipeRPCsAndAutoProbeCancel(t *testing.T) {
 	_ = os.WriteFile(xrayPath, []byte("MZ-xray"), 0o755)
 	_ = os.WriteFile(filepath.Join(binDir, "wintun.dll"), []byte("MZ-wintun"), 0o644)
 
-	pipeName := fmt.Sprintf(`\\.\pipe\gungnir-daemon-t18a-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	pipeName := uniqueDaemonTestPipeName("t18a")
 	step2Entered := make(chan struct{})
 	var step2Once sync.Once
 
@@ -91,6 +88,8 @@ func TestDaemonZapretPipeRPCsAndAutoProbeCancel(t *testing.T) {
 		ExportDir:                   filepath.Join(tmp, "exports"),
 		XrayBinPath:                 xrayPath,
 		ZapretDir:                   filepath.Join(tmp, "zapret"),
+		RecoveryRunner:              &mockCmdRunner{},
+		InterfaceExists:             func(context.Context, string) (bool, error) { return false, nil },
 		ZapretHTTPClient:            pkgSrv.Client(),
 		ZapretAllowInsecureTestURLs: true,
 		ZapretReleaseResolver: func(context.Context) (zapret.ReleaseAsset, error) {
@@ -115,31 +114,7 @@ func TestDaemonZapretPipeRPCsAndAutoProbeCancel(t *testing.T) {
 		t.Fatalf("NewDaemon: %v", err)
 	}
 
-	runCtx, runCancel := context.WithCancel(context.Background())
-	runDone := make(chan error, 1)
-	go func() {
-		runDone <- d.svcHandler.Run(runCtx, true)
-	}()
-	defer func() {
-		runCancel()
-		<-runDone
-	}()
-
-	dialCtx, dialCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer dialCancel()
-	var conn ioReadWriteCloser
-	for {
-		c, derr := ipc.DialPipe(dialCtx, pipeName)
-		if derr == nil {
-			conn = c
-			break
-		}
-		if dialCtx.Err() != nil {
-			t.Fatalf("DialPipe(%s): %v", pipeName, derr)
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	defer func() { _ = conn.Close() }()
+	conn := startDaemonAndDial(t, d, pipeName)
 
 	// Subscribe to events.
 	if err := rpc.WriteEnvelope(conn, &enginev1.EngineEnvelope{

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sync"
 	"time"
 
@@ -57,6 +58,8 @@ type PipeServer struct {
 	closed    bool
 	pending   windows.Handle
 	closeEvt  windows.Handle
+	readyOnce sync.Once
+	readyCh   chan struct{}
 
 	connWG sync.WaitGroup
 }
@@ -115,7 +118,13 @@ func NewPipeServer(cfg PipeServerConfig) (*PipeServer, error) {
 		onPeerReject: cfg.OnPeerReject,
 		pending:      firstHandle,
 		closeEvt:     closeEvt,
+		readyCh:      make(chan struct{}),
 	}, nil
+}
+
+// Ready returns a channel that is closed once Serve has entered its accept loop.
+func (s *PipeServer) Ready() <-chan struct{} {
+	return s.readyCh
 }
 
 // Addr returns the Named Pipe path served by this PipeServer.
@@ -149,6 +158,8 @@ func (s *PipeServer) Serve(ctx context.Context) error {
 		_ = s.Close()
 	})
 	defer stopWatch()
+
+	s.readyOnce.Do(func() { close(s.readyCh) })
 
 	for {
 		conn, peer, err := s.acceptVerified(ctx)
@@ -234,8 +245,11 @@ func (s *PipeServer) acceptVerified(ctx context.Context) (io.ReadWriteCloser, Pe
 	}
 	defer func() { _ = windows.CloseHandle(ovEvt) }()
 
-	ov := windows.Overlapped{HEvent: ovEvt}
-	err = windows.ConnectNamedPipe(h, &ov)
+	ov := &windows.Overlapped{HEvent: ovEvt}
+	var pinner runtime.Pinner
+	pinner.Pin(ov)
+	defer pinner.Unpin()
+	err = windows.ConnectNamedPipe(h, ov)
 	switch {
 	case err == nil, errors.Is(err, windows.ERROR_PIPE_CONNECTED):
 		s.mu.Lock()
@@ -248,15 +262,15 @@ func (s *PipeServer) acceptVerified(ctx context.Context) (io.ReadWriteCloser, Pe
 		}
 	case errors.Is(err, windows.ERROR_IO_PENDING):
 		stopWatch := context.AfterFunc(ctx, func() {
-			_ = windows.CancelIoEx(h, &ov)
+			_ = windows.CancelIoEx(h, ov)
 		})
 		waitRes, waitErr := windows.WaitForMultipleObjects([]windows.Handle{ovEvt, closeEvt}, false, windows.INFINITE)
 		stopWatch()
 
 		if waitErr != nil || waitRes != windows.WAIT_OBJECT_0 {
-			_ = windows.CancelIoEx(h, &ov)
+			_ = windows.CancelIoEx(h, ov)
 			var ignored uint32
-			_ = windows.GetOverlappedResult(h, &ov, &ignored, true)
+			_ = windows.GetOverlappedResult(h, ov, &ignored, true)
 			_ = windows.CloseHandle(h)
 			if ctx.Err() != nil {
 				return nil, PeerIdentity{}, ctx.Err()
@@ -274,7 +288,7 @@ func (s *PipeServer) acceptVerified(ctx context.Context) (io.ReadWriteCloser, Pe
 		}
 
 		var transferred uint32
-		if ovErr := windows.GetOverlappedResult(h, &ov, &transferred, true); ovErr != nil {
+		if ovErr := windows.GetOverlappedResult(h, ov, &transferred, true); ovErr != nil {
 			_ = windows.CloseHandle(h)
 			if ctx.Err() != nil {
 				return nil, PeerIdentity{}, ctx.Err()
@@ -300,11 +314,39 @@ func (s *PipeServer) acceptVerified(ctx context.Context) (io.ReadWriteCloser, Pe
 		return nil, PeerIdentity{}, verifyErr
 	}
 
+	// Replenish a listening pipe instance before returning this connection so
+	// concurrent or immediate follow-up clients never observe ERROR_FILE_NOT_FOUND.
+	s.replenishPendingInstance()
+
 	conn, err := newWinPipeConn(h, true)
 	if err != nil {
 		return nil, PeerIdentity{}, err
 	}
 	return conn, peer, nil
+}
+
+func (s *PipeServer) replenishPendingInstance() {
+	s.mu.Lock()
+	closed := s.closed
+	hasPending := s.pending != 0
+	s.mu.Unlock()
+	if closed || hasPending {
+		return
+	}
+
+	nextHandle, err := createACLServerPipe(s.pipeUTF, s.sddl)
+	if err != nil {
+		return
+	}
+
+	s.mu.Lock()
+	if s.closed || s.pending != 0 {
+		s.mu.Unlock()
+		_ = windows.CloseHandle(nextHandle)
+		return
+	}
+	s.pending = nextHandle
+	s.mu.Unlock()
 }
 
 // serveValidatedConn enforces framing limits, zero-trust Protobuf validation,

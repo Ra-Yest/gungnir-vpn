@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -66,6 +67,7 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 
 	writeCh := make(chan *enginev1.EngineEnvelope, 64)
 	writeDone := make(chan error, 1)
+	var wroteAny atomic.Bool
 	go func() {
 		defer close(writeDone)
 		for env := range writeCh {
@@ -75,6 +77,7 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 				writeDone <- err
 				return
 			}
+			wroteAny.Store(true)
 		}
 		writeDone <- nil
 	}()
@@ -109,7 +112,10 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 	var reqWG sync.WaitGroup
 	reqSem := make(chan struct{}, maxConcurrentStreamRequests)
 
-	var flushBeforeClose bool
+	var (
+		flushBeforeClose bool
+		readErr          error
+	)
 	defer func() {
 		stopCtxWatch()
 		cancel()
@@ -117,7 +123,8 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 		reqWG.Wait()
 		close(writeCh)
 		<-writeDone
-		if flushBeforeClose && cfg.FlushTimeout > 0 {
+		shouldFlush := flushBeforeClose || (wroteAny.Load() && readErr != nil && !errors.Is(readErr, io.EOF) && ctx.Err() == nil)
+		if shouldFlush && cfg.FlushTimeout > 0 {
 			if f, ok := rw.(interface{ Flush(time.Duration) }); ok {
 				f.Flush(cfg.FlushTimeout)
 			}
@@ -195,6 +202,7 @@ func ServeStream(ctx context.Context, rw io.ReadWriteCloser, cfg ConnServeConfig
 	for {
 		frame, err := ReadFrame(rw)
 		if err != nil {
+			readErr = err
 			switch {
 			case errors.Is(err, ErrEmptyFrame):
 				sendEnv(ErrorEnvelope("", enginev1.ErrorCode_ERROR_CODE_EMPTY_FRAME, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED))

@@ -288,6 +288,7 @@ class Win32OverlappedPipeTransport implements IpcPipeTransport {
     });
 
     final ReceivePort readerReceivePort = ReceivePort();
+    final ReceivePort readerBootPort = ReceivePort();
     final ReceivePort writerBootPort = ReceivePort();
     final ReceivePort writerDonePort = ReceivePort();
     final Completer<void> readerDone = Completer<void>();
@@ -323,10 +324,13 @@ class Win32OverlappedPipeTransport implements IpcPipeTransport {
       _ReaderInit(
         pipeHandle: hPipe,
         closeEventHandle: hCloseEvt,
+        bootPort: readerBootPort.sendPort,
         outPort: readerReceivePort.sendPort,
       ),
       debugName: 'gungnir-pipe-reader',
     );
+    await readerBootPort.first;
+    readerBootPort.close();
 
     return transport;
   }
@@ -431,11 +435,13 @@ final class _ReaderInit {
   const _ReaderInit({
     required this.pipeHandle,
     required this.closeEventHandle,
+    required this.bootPort,
     required this.outPort,
   });
 
   final int pipeHandle;
   final int closeEventHandle;
+  final SendPort bootPort;
   final SendPort outPort;
 }
 
@@ -454,6 +460,7 @@ final class _WriterInit {
 }
 
 void _readerIsolateMain(_ReaderInit init) {
+  init.bootPort.send(true);
   const int chunkSize = 65536;
   final int readEvent = CreateEvent(nullptr, 1, 0, nullptr);
   final Pointer<Uint8> buf = calloc<Uint8>(chunkSize);
