@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../core/desktop/backup_file_picker.dart';
 import '../core/desktop/window_bounds_store.dart';
 import '../data/engine_client/engine_client.dart';
 import '../data/engine_client/sim_engine_client.dart';
@@ -189,4 +190,10 @@ final Provider<ThemeModeStore> themeModeStoreProvider =
 final NotifierProvider<ThemeModeNotifier, ThemeMode> themeModeProvider =
     NotifierProvider<ThemeModeNotifier, ThemeMode>(
   ThemeModeNotifier.new,
+);
+
+/// Injectable file picker/I/O service for settings backup export and import.
+final Provider<BackupFilePicker> backupFilePickerProvider =
+    Provider<BackupFilePicker>(
+  (Ref ref) => const Win32BackupFilePicker(),
 );

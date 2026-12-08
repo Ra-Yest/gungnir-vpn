@@ -2811,6 +2811,156 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Удалить выбранную подписку и её серверы?'**
   String get subscriptionDeleteOneMessage;
+
+  /// Section title for settings backup export and import in Settings
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервная копия'**
+  String get settingsSectionBackup;
+
+  /// Switch label to include secret subscription URLs and manual server URIs in exported backup
+  ///
+  /// In ru, this message translates to:
+  /// **'Включить ссылки подписок и ручные серверы'**
+  String get settingsBackupIncludeSecretsTitle;
+
+  /// Warning caption below the include secrets toggle for backup export
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл будет содержать секретные ссылки. Храните его в надёжном месте.'**
+  String get settingsBackupIncludeSecretsWarning;
+
+  /// Button label to export settings backup JSON
+  ///
+  /// In ru, this message translates to:
+  /// **'Экспортировать настройки'**
+  String get settingsBackupExportButton;
+
+  /// Button label to import settings backup JSON
+  ///
+  /// In ru, this message translates to:
+  /// **'Импортировать настройки'**
+  String get settingsBackupImportButton;
+
+  /// Success message after exporting settings backup
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервная копия настроек сохранена.'**
+  String get settingsBackupExportSuccess;
+
+  /// Success message after importing settings backup
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервная копия применена (подписок: {subscriptions}, ручных серверов: {manualServers}).'**
+  String settingsBackupImportSuccess(int subscriptions, int manualServers);
+
+  /// ConfirmSheet title before importing a validated settings backup
+  ///
+  /// In ru, this message translates to:
+  /// **'Импортировать резервную копию?'**
+  String get settingsBackupImportConfirmTitle;
+
+  /// ConfirmSheet primary action label for settings backup import
+  ///
+  /// In ru, this message translates to:
+  /// **'Импортировать'**
+  String get settingsBackupImportConfirmButton;
+
+  /// ConfirmSheet warning text before importing settings backup
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущие настройки, правила и список избранного будут перезаписаны данными из файла.'**
+  String get settingsBackupImportConfirmWarning;
+
+  /// Backup preview line showing schema version
+  ///
+  /// In ru, this message translates to:
+  /// **'Версия схемы: {version}'**
+  String settingsBackupPreviewSchema(int version);
+
+  /// Backup preview line showing settings presence
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройки: {status}'**
+  String settingsBackupPreviewSettings(String status);
+
+  /// Backup preview line showing routing rules presence
+  ///
+  /// In ru, this message translates to:
+  /// **'Правила маршрутизации: {status}'**
+  String settingsBackupPreviewRules(String status);
+
+  /// Backup preview line showing favorite servers count
+  ///
+  /// In ru, this message translates to:
+  /// **'Избранных серверов: {count}'**
+  String settingsBackupPreviewFavorites(int count);
+
+  /// Backup preview line showing subscriptions count
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписок: {count}'**
+  String settingsBackupPreviewSubscriptions(int count);
+
+  /// Backup preview line showing manual servers count
+  ///
+  /// In ru, this message translates to:
+  /// **'Ручных серверов: {count}'**
+  String settingsBackupPreviewManualServers(int count);
+
+  /// Status text when backup section is present
+  ///
+  /// In ru, this message translates to:
+  /// **'включены'**
+  String get settingsBackupPreviewIncluded;
+
+  /// Status text when optional backup section is absent
+  ///
+  /// In ru, this message translates to:
+  /// **'не заданы'**
+  String get settingsBackupPreviewNotIncluded;
+
+  /// Error shown when selected backup JSON exceeds 256 KiB
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл слишком большой (максимум 256 КиБ).'**
+  String get settingsBackupErrorTooLarge;
+
+  /// Error shown when selected backup JSON is empty
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл резервной копии пуст.'**
+  String get settingsBackupErrorEmpty;
+
+  /// Error shown when selected backup file is not valid UTF-8 or JSON
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл повреждён или не является корректным JSON резервной копии.'**
+  String get settingsBackupErrorInvalidJson;
+
+  /// Error shown when backup schema_version is unsupported
+  ///
+  /// In ru, this message translates to:
+  /// **'Неподдерживаемая версия схемы резервной копии.'**
+  String get settingsBackupErrorUnsupportedSchema;
+
+  /// Error shown when backup JSON structure does not match schema
+  ///
+  /// In ru, this message translates to:
+  /// **'Неверный формат резервной копии настроек.'**
+  String get settingsBackupErrorInvalidFormat;
+
+  /// Error shown when exporting or saving settings backup fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось сохранить резервную копию: {message}'**
+  String settingsBackupErrorSaveFailed(String message);
+
+  /// Error shown when importing settings backup fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось импортировать резервную копию: {message}'**
+  String settingsBackupErrorImportFailed(String message);
 }
 
 class _AppLocalizationsDelegate

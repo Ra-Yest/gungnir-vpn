@@ -46,8 +46,9 @@ func TestDaemonServicePreShutdownGracefulCoreShutdown(t *testing.T) {
 	var resumeEvents atomic.Int32
 
 	ds := NewDaemonService(DaemonServiceConfig{
-		ServiceName:     DefaultServiceName,
-		ShutdownTimeout: 3 * time.Second,
+		ServiceName:         DefaultServiceName,
+		DisableAutoRecovery: true,
+		ShutdownTimeout:     3 * time.Second,
 		OnStart: func(_ context.Context) error {
 			started.Add(1)
 			return nil
@@ -139,6 +140,7 @@ func TestDaemonServicePreShutdownGracefulCoreShutdown(t *testing.T) {
 func TestDaemonServiceStartupFailureAbortsCleanly(t *testing.T) {
 	var shutdownCalled atomic.Int32
 	ds := NewDaemonService(DaemonServiceConfig{
+		DisableAutoRecovery: true,
 		StartupHooks: []StartupHook{
 			func(context.Context) error {
 				return errors.New("simulated startup failure")
@@ -165,6 +167,7 @@ func TestDaemonServiceStartupFailureAbortsCleanly(t *testing.T) {
 func TestDaemonServiceConsoleRunIdempotentShutdown(t *testing.T) {
 	var shutdownCount atomic.Int32
 	ds := NewDaemonService(DaemonServiceConfig{
+		DisableAutoRecovery: true,
 		OnShutdown: func(context.Context) error {
 			shutdownCount.Add(1)
 			return nil

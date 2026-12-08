@@ -1623,4 +1623,106 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get subscriptionDeleteOneMessage =>
       'Удалить выбранную подписку и её серверы?';
+
+  @override
+  String get settingsSectionBackup => 'Резервная копия';
+
+  @override
+  String get settingsBackupIncludeSecretsTitle =>
+      'Включить ссылки подписок и ручные серверы';
+
+  @override
+  String get settingsBackupIncludeSecretsWarning =>
+      'Файл будет содержать секретные ссылки. Храните его в надёжном месте.';
+
+  @override
+  String get settingsBackupExportButton => 'Экспортировать настройки';
+
+  @override
+  String get settingsBackupImportButton => 'Импортировать настройки';
+
+  @override
+  String get settingsBackupExportSuccess =>
+      'Резервная копия настроек сохранена.';
+
+  @override
+  String settingsBackupImportSuccess(int subscriptions, int manualServers) {
+    return 'Резервная копия применена (подписок: $subscriptions, ручных серверов: $manualServers).';
+  }
+
+  @override
+  String get settingsBackupImportConfirmTitle =>
+      'Импортировать резервную копию?';
+
+  @override
+  String get settingsBackupImportConfirmButton => 'Импортировать';
+
+  @override
+  String get settingsBackupImportConfirmWarning =>
+      'Текущие настройки, правила и список избранного будут перезаписаны данными из файла.';
+
+  @override
+  String settingsBackupPreviewSchema(int version) {
+    return 'Версия схемы: $version';
+  }
+
+  @override
+  String settingsBackupPreviewSettings(String status) {
+    return 'Настройки: $status';
+  }
+
+  @override
+  String settingsBackupPreviewRules(String status) {
+    return 'Правила маршрутизации: $status';
+  }
+
+  @override
+  String settingsBackupPreviewFavorites(int count) {
+    return 'Избранных серверов: $count';
+  }
+
+  @override
+  String settingsBackupPreviewSubscriptions(int count) {
+    return 'Подписок: $count';
+  }
+
+  @override
+  String settingsBackupPreviewManualServers(int count) {
+    return 'Ручных серверов: $count';
+  }
+
+  @override
+  String get settingsBackupPreviewIncluded => 'включены';
+
+  @override
+  String get settingsBackupPreviewNotIncluded => 'не заданы';
+
+  @override
+  String get settingsBackupErrorTooLarge =>
+      'Файл слишком большой (максимум 256 КиБ).';
+
+  @override
+  String get settingsBackupErrorEmpty => 'Файл резервной копии пуст.';
+
+  @override
+  String get settingsBackupErrorInvalidJson =>
+      'Файл повреждён или не является корректным JSON резервной копии.';
+
+  @override
+  String get settingsBackupErrorUnsupportedSchema =>
+      'Неподдерживаемая версия схемы резервной копии.';
+
+  @override
+  String get settingsBackupErrorInvalidFormat =>
+      'Неверный формат резервной копии настроек.';
+
+  @override
+  String settingsBackupErrorSaveFailed(String message) {
+    return 'Не удалось сохранить резервную копию: $message';
+  }
+
+  @override
+  String settingsBackupErrorImportFailed(String message) {
+    return 'Не удалось импортировать резервную копию: $message';
+  }
 }

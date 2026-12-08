@@ -24,6 +24,7 @@ import (
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/daemon-windows/runner"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
+	"golang.org/x/sys/windows"
 )
 
 func baseFlowsealV2ArchiveFiles(marker string) map[string]string {
@@ -590,6 +591,9 @@ func TestBuildHybridTunRawFilterCompilesWithWinDivertDLL(t *testing.T) {
 		cmd := exec.Command(winws2Path, args...)
 		cmd.Dir = filepath.Dir(winws2Path)
 		if out, err := cmd.CombinedOutput(); err != nil {
+			if errors.Is(err, windows.ERROR_ELEVATION_REQUIRED) || strings.Contains(strings.ToLower(err.Error()), "requires elevation") {
+				t.Skip("winws2 requires elevation")
+			}
 			t.Fatalf("winws2 --wf-save failed: %v\n%s", err, string(out))
 		}
 		rawBytes, err := os.ReadFile(savedFilter)

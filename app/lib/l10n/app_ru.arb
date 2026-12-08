@@ -2129,5 +2129,153 @@
   "manualServerNameHint": "Название (необязательно)",
   "manualServerDelete": "Удалить ручной сервер",
   "manualServerDeleteMessage": "Удалить этот сервер из списка и избранного?",
-  "subscriptionDeleteOneMessage": "Удалить выбранную подписку и её серверы?"
+  "subscriptionDeleteOneMessage": "Удалить выбранную подписку и её серверы?",
+  "settingsSectionBackup": "Резервная копия",
+  "@settingsSectionBackup": {
+    "description": "Section title for settings backup export and import in Settings"
+  },
+  "settingsBackupIncludeSecretsTitle": "Включить ссылки подписок и ручные серверы",
+  "@settingsBackupIncludeSecretsTitle": {
+    "description": "Switch label to include secret subscription URLs and manual server URIs in exported backup"
+  },
+  "settingsBackupIncludeSecretsWarning": "Файл будет содержать секретные ссылки. Храните его в надёжном месте.",
+  "@settingsBackupIncludeSecretsWarning": {
+    "description": "Warning caption below the include secrets toggle for backup export"
+  },
+  "settingsBackupExportButton": "Экспортировать настройки",
+  "@settingsBackupExportButton": {
+    "description": "Button label to export settings backup JSON"
+  },
+  "settingsBackupImportButton": "Импортировать настройки",
+  "@settingsBackupImportButton": {
+    "description": "Button label to import settings backup JSON"
+  },
+  "settingsBackupExportSuccess": "Резервная копия настроек сохранена.",
+  "@settingsBackupExportSuccess": {
+    "description": "Success message after exporting settings backup"
+  },
+  "settingsBackupImportSuccess": "Резервная копия применена (подписок: {subscriptions}, ручных серверов: {manualServers}).",
+  "@settingsBackupImportSuccess": {
+    "description": "Success message after importing settings backup",
+    "placeholders": {
+      "subscriptions": {
+        "type": "int"
+      },
+      "manualServers": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupImportConfirmTitle": "Импортировать резервную копию?",
+  "@settingsBackupImportConfirmTitle": {
+    "description": "ConfirmSheet title before importing a validated settings backup"
+  },
+  "settingsBackupImportConfirmButton": "Импортировать",
+  "@settingsBackupImportConfirmButton": {
+    "description": "ConfirmSheet primary action label for settings backup import"
+  },
+  "settingsBackupImportConfirmWarning": "Текущие настройки, правила и список избранного будут перезаписаны данными из файла.",
+  "@settingsBackupImportConfirmWarning": {
+    "description": "ConfirmSheet warning text before importing settings backup"
+  },
+  "settingsBackupPreviewSchema": "Версия схемы: {version}",
+  "@settingsBackupPreviewSchema": {
+    "description": "Backup preview line showing schema version",
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupPreviewSettings": "Настройки: {status}",
+  "@settingsBackupPreviewSettings": {
+    "description": "Backup preview line showing settings presence",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBackupPreviewRules": "Правила маршрутизации: {status}",
+  "@settingsBackupPreviewRules": {
+    "description": "Backup preview line showing routing rules presence",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBackupPreviewFavorites": "Избранных серверов: {count}",
+  "@settingsBackupPreviewFavorites": {
+    "description": "Backup preview line showing favorite servers count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupPreviewSubscriptions": "Подписок: {count}",
+  "@settingsBackupPreviewSubscriptions": {
+    "description": "Backup preview line showing subscriptions count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupPreviewManualServers": "Ручных серверов: {count}",
+  "@settingsBackupPreviewManualServers": {
+    "description": "Backup preview line showing manual servers count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupPreviewIncluded": "включены",
+  "@settingsBackupPreviewIncluded": {
+    "description": "Status text when backup section is present"
+  },
+  "settingsBackupPreviewNotIncluded": "не заданы",
+  "@settingsBackupPreviewNotIncluded": {
+    "description": "Status text when optional backup section is absent"
+  },
+  "settingsBackupErrorTooLarge": "Файл слишком большой (максимум 256 КиБ).",
+  "@settingsBackupErrorTooLarge": {
+    "description": "Error shown when selected backup JSON exceeds 256 KiB"
+  },
+  "settingsBackupErrorEmpty": "Файл резервной копии пуст.",
+  "@settingsBackupErrorEmpty": {
+    "description": "Error shown when selected backup JSON is empty"
+  },
+  "settingsBackupErrorInvalidJson": "Файл повреждён или не является корректным JSON резервной копии.",
+  "@settingsBackupErrorInvalidJson": {
+    "description": "Error shown when selected backup file is not valid UTF-8 or JSON"
+  },
+  "settingsBackupErrorUnsupportedSchema": "Неподдерживаемая версия схемы резервной копии.",
+  "@settingsBackupErrorUnsupportedSchema": {
+    "description": "Error shown when backup schema_version is unsupported"
+  },
+  "settingsBackupErrorInvalidFormat": "Неверный формат резервной копии настроек.",
+  "@settingsBackupErrorInvalidFormat": {
+    "description": "Error shown when backup JSON structure does not match schema"
+  },
+  "settingsBackupErrorSaveFailed": "Не удалось сохранить резервную копию: {message}",
+  "@settingsBackupErrorSaveFailed": {
+    "description": "Error shown when exporting or saving settings backup fails",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBackupErrorImportFailed": "Не удалось импортировать резервную копию: {message}",
+  "@settingsBackupErrorImportFailed": {
+    "description": "Error shown when importing settings backup fails",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

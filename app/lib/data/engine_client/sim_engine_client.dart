@@ -1036,8 +1036,8 @@ class SimEngineClient implements EngineClient {
           decoded['zapret'] is! Map) {
         throw const FormatException();
       }
-      final pb.Settings restoredSettings =
-          pb.Settings.fromJson(jsonEncode(decoded['settings']));
+      final pb.Settings restoredSettings = pb.Settings()
+        ..mergeFromProto3Json(decoded['settings']);
       final List<dynamic> subscriptions = decoded['subscriptions'] is List
           ? decoded['subscriptions'] as List<dynamic>
           : <dynamic>[];

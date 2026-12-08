@@ -8,8 +8,11 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 import '../subscription/subscription_manager.dart';
 
 import '../../../core/app_version.dart';
+import '../../../core/desktop/backup_file_picker.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../data/engine_client/engine_client.dart';
+import '../../../domain/settings_backup.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -48,6 +51,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-advanced-expansion');
   static const Key privacySectionKey =
       ValueKey<String>('settings-section-privacy');
+  static const Key backupSectionKey =
+      ValueKey<String>('settings-section-backup');
   static const Key aboutSectionKey = ValueKey<String>('settings-section-about');
 
   static const Key autoconnectBootSwitchKey =
@@ -97,6 +102,16 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-streamer-mode');
   static const Key crashReportsSwitchKey =
       ValueKey<String>('settings-crash-reports');
+  static const Key backupIncludeSecretsSwitchKey =
+      ValueKey<String>('settings-backup-include-secrets');
+  static const Key backupExportButtonKey =
+      ValueKey<String>('settings-backup-export');
+  static const Key backupImportButtonKey =
+      ValueKey<String>('settings-backup-import');
+  static const Key backupErrorNoticeKey =
+      ValueKey<String>('settings-backup-error-notice');
+  static const Key backupResultNoticeKey =
+      ValueKey<String>('settings-backup-result-notice');
   static const Key licensesButtonKey =
       ValueKey<String>('settings-licenses-btn');
 
@@ -120,6 +135,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _hwidResetError;
   String? _zapretActionError;
   String? _dismissedZapretStateError;
+  bool _backupIncludeSecrets = false;
+  bool _isBackupBusy = false;
+  String? _backupError;
+  String? _backupResult;
 
   String? _nonEmptyError(String? value) {
     if (value == null) {
@@ -379,6 +398,195 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  String _safeBackupErrorDetail(Object err) {
+    if (err is EngineRpcException) {
+      final String msg = err.message.trim();
+      return msg.isNotEmpty ? msg : err.code.name;
+    }
+    if (err is FileSystemException) {
+      return err.message;
+    }
+    return err.toString();
+  }
+
+  String _mapBackupParseError(
+    AppLocalizations l10n,
+    BackupParseException err,
+  ) {
+    switch (err.kind) {
+      case BackupParseErrorKind.empty:
+        return l10n.settingsBackupErrorEmpty;
+      case BackupParseErrorKind.tooLarge:
+        return l10n.settingsBackupErrorTooLarge;
+      case BackupParseErrorKind.invalidUtf8:
+      case BackupParseErrorKind.invalidJson:
+        return l10n.settingsBackupErrorInvalidJson;
+      case BackupParseErrorKind.unsupportedSchema:
+        return l10n.settingsBackupErrorUnsupportedSchema;
+      case BackupParseErrorKind.invalidFormat:
+        return l10n.settingsBackupErrorInvalidFormat;
+    }
+  }
+
+  String _buildBackupPreviewMessage(
+    AppLocalizations l10n,
+    SettingsBackupPreview preview,
+  ) {
+    return <String>[
+      l10n.settingsBackupPreviewSchema(preview.schemaVersion),
+      l10n.settingsBackupPreviewSettings(
+        preview.hasSettings
+            ? l10n.settingsBackupPreviewIncluded
+            : l10n.settingsBackupPreviewNotIncluded,
+      ),
+      l10n.settingsBackupPreviewRules(
+        preview.hasRules
+            ? l10n.settingsBackupPreviewIncluded
+            : l10n.settingsBackupPreviewNotIncluded,
+      ),
+      l10n.settingsBackupPreviewFavorites(preview.favoritesCount),
+      l10n.settingsBackupPreviewSubscriptions(preview.subscriptionsCount),
+      l10n.settingsBackupPreviewManualServers(preview.manualServersCount),
+    ].join('\n');
+  }
+
+  Future<void> _exportBackup(AppLocalizations l10n) async {
+    if (_isBackupBusy) {
+      return;
+    }
+    setState(() {
+      _isBackupBusy = true;
+      _backupError = null;
+      _backupResult = null;
+    });
+    try {
+      final pb.ExportSettingsBackupResponse resp = await ref
+          .read(engineClientProvider)
+          .exportSettingsBackup(includeSecrets: _backupIncludeSecrets);
+      final BackupFilePicker picker = ref.read(backupFilePickerProvider);
+      final String? path = await picker.pickSaveJsonPath();
+      if (path == null) {
+        return;
+      }
+      await picker.writeFileBytes(path, resp.payload);
+      if (!mounted) {
+        return;
+      }
+      final String msg = l10n.settingsBackupExportSuccess;
+      setState(() {
+        _backupResult = msg;
+      });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _backupError = l10n.settingsBackupErrorSaveFailed(
+            _safeBackupErrorDetail(err),
+          );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBackupBusy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _importBackup(AppLocalizations l10n) async {
+    if (_isBackupBusy) {
+      return;
+    }
+    setState(() {
+      _isBackupBusy = true;
+      _backupError = null;
+      _backupResult = null;
+    });
+    try {
+      final BackupFilePicker picker = ref.read(backupFilePickerProvider);
+      final String? path = await picker.pickOpenJsonPath();
+      if (path == null) {
+        return;
+      }
+      final int sizeBytes = await picker.getFileSize(path);
+      if (sizeBytes > kMaxSettingsBackupBytes) {
+        if (mounted) {
+          setState(() {
+            _backupError = l10n.settingsBackupErrorTooLarge;
+          });
+        }
+        return;
+      }
+      final List<int> bytes = await picker.readFileBytes(path);
+      final SettingsBackupPreview preview = parseSettingsBackupPreview(
+        bytes,
+        reportedSizeBytes: sizeBytes,
+      );
+      if (!mounted) {
+        return;
+      }
+      final bool? confirmed = await ConfirmSheet.show(
+        context,
+        title: l10n.settingsBackupImportConfirmTitle,
+        message: _buildBackupPreviewMessage(l10n, preview),
+        warningText: l10n.settingsBackupImportConfirmWarning,
+        confirmLabel: l10n.settingsBackupImportConfirmButton,
+        cancelLabel: l10n.actionCancel,
+        isDestructive: false,
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      final pb.ImportSettingsBackupResponse resp =
+          await ref.read(engineClientProvider).importSettingsBackup(bytes);
+      try {
+        await ref.read(connectionProvider.notifier).refreshSnapshot(
+              includeServers: true,
+              includeTimeline: false,
+            );
+      } catch (_) {
+        // Snapshot refresh failure does not undo the completed import.
+      }
+      if (!mounted) {
+        return;
+      }
+      _syncControllersFromSettings(ref.read(settingsProvider).settings);
+      final String msg = l10n.settingsBackupImportSuccess(
+        resp.subscriptionsImported,
+        resp.manualServersImported,
+      );
+      setState(() {
+        _backupResult = msg;
+      });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } on BackupParseException catch (err) {
+      if (mounted) {
+        setState(() {
+          _backupError = _mapBackupParseError(l10n, err);
+        });
+      }
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _backupError = l10n.settingsBackupErrorImportFailed(
+            _safeBackupErrorDetail(err),
+          );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBackupBusy = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -495,6 +703,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             settings,
             streamerMode,
           ),
+          const SizedBox(height: AppTokens.space12),
+          _buildBackupSection(l10n, palette, textTheme),
           const SizedBox(height: AppTokens.space12),
           _buildAboutSection(context, l10n, palette, textTheme, connState),
         ],
@@ -1058,6 +1268,102 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             l10n.settingsLocationUrlNote,
             style: textTheme.bodySmall?.copyWith(color: palette.textDim),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackupSection(
+    AppLocalizations l10n,
+    AppPalette palette,
+    TextTheme textTheme,
+  ) {
+    return SectionCard(
+      key: SettingsScreen.backupSectionKey,
+      title: l10n.settingsSectionBackup,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SwitchListTile(
+            key: SettingsScreen.backupIncludeSecretsSwitchKey,
+            contentPadding: EdgeInsets.zero,
+            value: _backupIncludeSecrets,
+            onChanged: _isBackupBusy
+                ? null
+                : (bool value) {
+                    setState(() {
+                      _backupIncludeSecrets = value;
+                    });
+                  },
+            title: Text(l10n.settingsBackupIncludeSecretsTitle),
+            subtitle: Text(
+              l10n.settingsBackupIncludeSecretsWarning,
+              style: textTheme.bodySmall?.copyWith(
+                color: _backupIncludeSecrets ? palette.warnText : palette.textDim,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space12),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: <Widget>[
+              OutlinedButton.icon(
+                key: SettingsScreen.backupExportButtonKey,
+                onPressed: _isBackupBusy ? null : () => unawaited(_exportBackup(l10n)),
+                icon: const Icon(Icons.upload_file_outlined, size: 18),
+                label: Text(l10n.settingsBackupExportButton),
+              ),
+              OutlinedButton.icon(
+                key: SettingsScreen.backupImportButtonKey,
+                onPressed: _isBackupBusy ? null : () => unawaited(_importBackup(l10n)),
+                icon: const Icon(Icons.download_outlined, size: 18),
+                label: Text(l10n.settingsBackupImportButton),
+              ),
+            ],
+          ),
+          if (_backupResult != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space12),
+            DecoratedBox(
+              key: SettingsScreen.backupResultNoticeKey,
+              decoration: BoxDecoration(
+                color: palette.surfaceHi,
+                borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+                border: Border.all(
+                  color: palette.outline,
+                  width: AppTokens.outlineWidth,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppTokens.space12),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.check_circle_outline,
+                      size: 18,
+                      color: palette.accent,
+                    ),
+                    const SizedBox(width: AppTokens.space8),
+                    Expanded(
+                      child: Text(
+                        _backupResult!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.accentText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (_backupError != null) ...<Widget>[
+            const SizedBox(height: AppTokens.space12),
+            InlineNotice(
+              key: SettingsScreen.backupErrorNoticeKey,
+              title: _backupError!,
+            ),
+          ],
         ],
       ),
     );
