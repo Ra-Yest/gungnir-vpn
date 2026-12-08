@@ -35,7 +35,7 @@ class CheckVersionsTests(unittest.TestCase):
     def test_repo_versions_are_in_sync(self) -> None:
         expected, errors = check_versions.find_version_mismatches(REPO_ROOT)
         self.assertEqual(errors, [], f"Repo version drift detected: {errors}")
-        self.assertEqual(expected, "1.1.1")
+        self.assertEqual(expected, "1.2.0")
 
     def test_synced_temp_tree_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

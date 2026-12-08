@@ -35,7 +35,7 @@ import (
 	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
 )
 
-const daemonVersion = "1.1.1"
+const daemonVersion = "1.2.0"
 
 // DaemonConfig holds runtime configuration for the Gungnir Windows privileged daemon.
 type DaemonConfig struct {

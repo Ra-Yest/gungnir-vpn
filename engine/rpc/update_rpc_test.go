@@ -16,7 +16,7 @@ import (
 )
 
 func TestRpcCheckUpdateHandlerLifecycleAndErrors(t *testing.T) {
-	installerBytes := []byte("MZ-gungnir-setup-1.2.0")
+	installerBytes := []byte("MZ-gungnir-setup-2.0.0")
 	sum := sha256.Sum256(installerBytes)
 	validSHA := hex.EncodeToString(sum[:])
 
@@ -30,7 +30,7 @@ func TestRpcCheckUpdateHandlerLifecycleAndErrors(t *testing.T) {
 			switch scenario.Load().(string) {
 			case "newer":
 				_, _ = fmt.Fprintf(w, `{
-					"version": "1.2.0",
+					"version": "2.0.0",
 					"changelog": "Performance improvements",
 					"download_url": "%s/setup.exe",
 					"sha256": %q,
@@ -44,10 +44,10 @@ func TestRpcCheckUpdateHandlerLifecycleAndErrors(t *testing.T) {
 					"sha256": %q
 				}`, rpc.EngineVersion, baseURL, validSHA)
 			case "malformed":
-				_, _ = w.Write([]byte(`{"version": "1.2.0", broken`))
+				_, _ = w.Write([]byte(`{"version": "2.0.0", broken`))
 			case "bad-sha":
 				_, _ = fmt.Fprintf(w, `{
-					"version": "1.2.0",
+					"version": "2.0.0",
 					"changelog": "Bad hash",
 					"download_url": "%s/setup.exe",
 					"sha256": "not-a-valid-sha256"
@@ -97,7 +97,7 @@ func TestRpcCheckUpdateHandlerLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("unexpected RPC error on newer release: %+v", respNew.GetResponse().GetError())
 	}
 	cu := respNew.GetResponse().GetCheckUpdate()
-	if cu == nil || !cu.GetUpdateAvailable() || cu.GetLatestVersion() != "1.2.0" || cu.GetSha256() != validSHA {
+	if cu == nil || !cu.GetUpdateAvailable() || cu.GetLatestVersion() != "2.0.0" || cu.GetSha256() != validSHA {
 		t.Fatalf("unexpected newer CheckUpdateResponse: %+v", cu)
 	}
 
