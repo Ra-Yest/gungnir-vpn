@@ -563,3 +563,64 @@ func TestRpcServeConnConcurrentEventsTeardownAndWriteError(t *testing.T) {
 		}
 	})
 }
+
+func TestRpcHelloEngineVersion(t *testing.T) {
+	srvDefault, _, _ := newTestServer(t, nil)
+	defaultResp := srvDefault.HandleEnvelope(context.Background(), &enginev1.EngineEnvelope{
+		RequestId: "req-hello-default",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_Hello{
+					Hello: &enginev1.HelloRequest{ProtocolVersion: rpc.ProtocolVersion, ClientName: "test"},
+				},
+			},
+		},
+	})
+	if got := defaultResp.GetResponse().GetHello().GetEngineVersion(); got != rpc.EngineVersion {
+		t.Fatalf("default Hello EngineVersion=%q, want %q", got, rpc.EngineVersion)
+	}
+
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	fake := libxray.NewFakeAdapter()
+	actor, err := orchestrator.NewActor(orchestrator.WithStore(st), orchestrator.WithLibXray(fake))
+	if err != nil {
+		t.Fatalf("NewActor: %v", err)
+	}
+	defer func() { _ = actor.Close() }()
+
+	srvCustom := rpc.NewServer(actor, rpc.WithLibXray(fake), rpc.WithEngineVersion("2.3.4-daemon"))
+	defer srvCustom.Close()
+	customResp := srvCustom.HandleEnvelope(context.Background(), &enginev1.EngineEnvelope{
+		RequestId: "req-hello-custom",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_Hello{
+					Hello: &enginev1.HelloRequest{ProtocolVersion: rpc.ProtocolVersion, ClientName: "test"},
+				},
+			},
+		},
+	})
+	if got := customResp.GetResponse().GetHello().GetEngineVersion(); got != "2.3.4-daemon" {
+		t.Fatalf("custom Hello EngineVersion=%q, want %q", got, "2.3.4-daemon")
+	}
+
+	srvBlank := rpc.NewServer(actor, rpc.WithLibXray(fake), rpc.WithEngineVersion("   "))
+	defer srvBlank.Close()
+	blankResp := srvBlank.HandleEnvelope(context.Background(), &enginev1.EngineEnvelope{
+		RequestId: "req-hello-blank",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_Hello{
+					Hello: &enginev1.HelloRequest{ProtocolVersion: rpc.ProtocolVersion, ClientName: "test"},
+				},
+			},
+		},
+	})
+	if got := blankResp.GetResponse().GetHello().GetEngineVersion(); got != rpc.EngineVersion {
+		t.Fatalf("blank override Hello EngineVersion=%q, want %q", got, rpc.EngineVersion)
+	}
+}

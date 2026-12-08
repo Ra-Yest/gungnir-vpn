@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fixnum/fixnum.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../core/app_version.dart';
 import '../../domain/subscription_helpers.dart';
 import 'engine_client.dart';
 import 'ipc_framing.dart';
@@ -462,7 +463,7 @@ class SimEngineClient implements EngineClient {
     return pb.HelloResponse(
       protocolVersion: kIpcProtocolVersion,
       compatible: compatible,
-      engineVersion: '1.0.0-sim',
+      engineVersion: '$kAppVersion-sim',
       xrayVersion: '26.11.9-sim',
       libxrayVersion: 'v26.11.9',
       features: const <String>[
@@ -1456,8 +1457,8 @@ class SimEngineClient implements EngineClient {
   }) async {
     return pb.CheckUpdateResponse(
       updateAvailable: false,
-      currentVersion: '1.0.0',
-      latestVersion: '1.0.0',
+      currentVersion: kAppVersion,
+      latestVersion: kAppVersion,
       changelog: '',
       downloadUrl: '',
       sha256: '',

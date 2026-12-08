@@ -228,6 +228,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 
 	rpcSrv := rpc.NewServer(
 		actor,
+		rpc.WithEngineVersion(daemonVersion),
 		rpc.WithLibXray(adapter),
 		rpc.WithEventBus(bus),
 		rpc.WithUpdateChecker(updChecker),

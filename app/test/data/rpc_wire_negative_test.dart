@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
+import 'package:gungnir_vpn/core/app_version.dart';
 import 'package:gungnir_vpn/data/engine_client/engine_client.dart';
 import 'package:gungnir_vpn/data/engine_client/ipc_framing.dart';
 import 'package:gungnir_vpn/data/engine_client/pipe_engine_client.dart';
@@ -546,7 +547,7 @@ void main() {
       );
       expect((await sim.resetNetwork(confirmed: true)).succeeded, isTrue);
       expect((await sim.exportDiagnostics()).secretsMasked, isTrue);
-      expect((await sim.checkUpdate()).currentVersion, '1.0.0');
+      expect((await sim.checkUpdate()).currentVersion, kAppVersion);
     });
 
     test('simulates stub-subscription, hwid-limit, and rollback-applying',

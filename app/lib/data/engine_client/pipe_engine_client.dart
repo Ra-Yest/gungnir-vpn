@@ -5,6 +5,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../core/app_version.dart';
 import 'engine_client.dart';
 import 'ipc_framing.dart';
 import 'win32_overlapped_pipe.dart';
@@ -86,7 +87,7 @@ class PipeEngineClient implements EngineClient {
   Future<pb.HelloResponse> connectPipe({
     bool subscribeToEvents = true,
     String clientName = 'gungnir-flutter',
-    String clientVersion = '1.0.0',
+    String clientVersion = kAppVersion,
   }) async {
     if (_disposed) {
       throw StateError('PipeEngineClient has been disposed');

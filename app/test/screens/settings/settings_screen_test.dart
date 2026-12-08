@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
+import 'package:gungnir_vpn/core/app_version.dart';
 import 'package:gungnir_vpn/data/engine_client/engine_client.dart';
 import 'package:gungnir_vpn/data/engine_client/sim_engine_client.dart';
 import 'package:gungnir_vpn/domain/subscription_helpers.dart';
@@ -18,6 +19,8 @@ class _SettingsTestSimClient extends SimEngineClient {
     this.failZapretUpdate = false,
     this.failZapretRollback = false,
     this.failDownloadUpdateSha = false,
+    this.failHello = false,
+    this.engineVersionOverride,
     this.zapretRollbackAvailableOverride,
   });
 
@@ -25,6 +28,8 @@ class _SettingsTestSimClient extends SimEngineClient {
   final bool failZapretUpdate;
   final bool failZapretRollback;
   final bool failDownloadUpdateSha;
+  final bool failHello;
+  final String? engineVersionOverride;
   final bool? zapretRollbackAvailableOverride;
   final List<pb.Settings> savedSettings = <pb.Settings>[];
   final List<pb.ResetHwidRequest> resetHwidRequests = <pb.ResetHwidRequest>[];
@@ -32,6 +37,22 @@ class _SettingsTestSimClient extends SimEngineClient {
   int downloadUpdateCalls = 0;
   int zapretUpdateCalls = 0;
   int zapretRollbackCalls = 0;
+
+  @override
+  Future<pb.HelloResponse> hello(pb.HelloRequest request) async {
+    if (failHello) {
+      throw const EngineRpcException(
+        code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+        message: 'daemon unavailable',
+        requestId: 'req-hello',
+      );
+    }
+    final pb.HelloResponse base = await super.hello(request);
+    if (engineVersionOverride != null) {
+      return base.deepCopy()..engineVersion = engineVersionOverride!;
+    }
+    return base;
+  }
 
   @override
   Future<pb.GetSnapshotResponse> getSnapshot({
@@ -402,7 +423,7 @@ void main() {
       );
       expect(crashTile.value, isFalse);
 
-      // About section displays engine/xray/libXray versions.
+      // About section displays app/engine/xray/libXray versions.
       final Finder aboutCard = find.byKey(SettingsScreen.aboutSectionKey);
       await tester.scrollUntilVisible(
         aboutCard,
@@ -410,9 +431,48 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('1.0.0-sim'), findsOneWidget);
+      expect(find.text('Приложение: $kAppVersion'), findsOneWidget);
+      expect(find.text('Engine: $kAppVersion-sim'), findsOneWidget);
       expect(find.textContaining('26.11.9-sim'), findsOneWidget);
       expect(find.textContaining('v26.11.9'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'About section displays Hello engineVersion and falls back to em-dash when unavailable',
+        (WidgetTester tester) async {
+      final _SettingsTestSimClient offlineClient =
+          _SettingsTestSimClient(failHello: true);
+      await tester.pumpWidget(_buildSettingsHarness(client: offlineClient));
+      await tester.pumpAndSettle();
+
+      final Finder aboutCard = find.byKey(SettingsScreen.aboutSectionKey);
+      await tester.scrollUntilVisible(
+        aboutCard,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Приложение: $kAppVersion'), findsOneWidget);
+      expect(find.text('Engine: —'), findsOneWidget);
+      expect(find.textContaining('1.0.0'), findsNothing);
+
+      final _SettingsTestSimClient liveClient = _SettingsTestSimClient(
+        engineVersionOverride: '2.4.0-daemon',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_buildSettingsHarness(client: liveClient));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        aboutCard,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Engine: 2.4.0-daemon'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

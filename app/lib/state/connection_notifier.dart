@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../core/app_version.dart';
 import '../data/engine_client/engine_client.dart';
 import '../data/reasons/reasons_repository.dart';
 import 'providers.dart';
@@ -348,7 +349,7 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
 
   Future<void> performHello({
     String clientName = 'gungnir-flutter',
-    String clientVersion = '1.0.0',
+    String clientVersion = kAppVersion,
   }) async {
     final EngineClient client = ref.read(engineClientProvider);
     final pb.HelloResponse helloResp = await client.hello(

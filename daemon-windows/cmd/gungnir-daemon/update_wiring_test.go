@@ -140,6 +140,34 @@ func TestDaemonUpdateCheckPipeRPCAndVerification(t *testing.T) {
 
 	conn := startDaemonAndDial(t, d, pipeName)
 
+	// 0. Hello returns daemonVersion rather than stale hardcoded engine version.
+	if err := rpc.WriteEnvelope(conn, &enginev1.EngineEnvelope{
+		RequestId: "daemon-hello-1",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_Hello{
+					Hello: &enginev1.HelloRequest{
+						ProtocolVersion: rpc.ProtocolVersion,
+						ClientName:      "daemon-test",
+						ClientVersion:   daemonVersion,
+					},
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("WriteEnvelope(Hello): %v", err)
+	}
+	helloEnv, err := rpc.ReadEnvelope(conn)
+	if err != nil {
+		t.Fatalf("ReadEnvelope(Hello): %v", err)
+	}
+	if helloEnv.GetRequestId() != "daemon-hello-1" {
+		t.Fatalf("Hello request_id mismatch: got %q", helloEnv.GetRequestId())
+	}
+	if got := helloEnv.GetResponse().GetHello().GetEngineVersion(); got != daemonVersion {
+		t.Fatalf("Hello EngineVersion=%q, want daemonVersion %q", got, daemonVersion)
+	}
+
 	callUpdate := func(reqID string) *enginev1.EngineEnvelope {
 		if err := rpc.WriteEnvelope(conn, &enginev1.EngineEnvelope{
 			RequestId: reqID,

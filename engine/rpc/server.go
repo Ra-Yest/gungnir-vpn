@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 const (
 	ProtocolVersion uint32 = 1
-	EngineVersion          = "1.0.0"
+	EngineVersion          = "1.1.1"
 )
 
 // DefaultFeatures lists the capabilities advertised in HelloResponse.
@@ -112,6 +113,15 @@ func WithUpdateDownloadDir(dir string) ServerOption {
 	return func(s *Server) { s.updateDownloadDir = dir }
 }
 
+// WithEngineVersion overrides the engine version reported by HelloResponse and default update checker.
+func WithEngineVersion(version string) ServerOption {
+	return func(s *Server) {
+		if trimmed := strings.TrimSpace(version); trimmed != "" {
+			s.engineVersion = trimmed
+		}
+	}
+}
+
 // Server exposes length-prefixed binary Protobuf RPC handling over any stream
 // or byte slice, with extensible RegisterHandler hooks for downstream modules.
 type Server struct {
@@ -120,6 +130,7 @@ type Server struct {
 	bus               *EventBus
 	features          []string
 	now               func() time.Time
+	engineVersion     string
 	updateChecker     UpdateChecker
 	updateDownloadDir string
 
@@ -131,11 +142,12 @@ type Server struct {
 // NewServer constructs an RPC Server bound to actor and registers core T-06 handlers.
 func NewServer(actor *orchestrator.Actor, opts ...ServerOption) *Server {
 	s := &Server{
-		actor:    actor,
-		adapter:  libxray.NewNativeAdapter(),
-		features: append([]string(nil), DefaultFeatures...),
-		now:      time.Now,
-		handlers: make(map[string]HandlerFunc),
+		actor:         actor,
+		adapter:       libxray.NewNativeAdapter(),
+		features:      append([]string(nil), DefaultFeatures...),
+		now:           time.Now,
+		engineVersion: EngineVersion,
+		handlers:      make(map[string]HandlerFunc),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -146,7 +158,7 @@ func NewServer(actor *orchestrator.Actor, opts ...ServerOption) *Server {
 		s.bus = NewEventBus(defaultSubscriberBuffer, s.now)
 	}
 	if s.updateChecker == nil {
-		if checker, err := update.NewChecker(update.CheckerConfig{CurrentVersion: EngineVersion}); err == nil {
+		if checker, err := update.NewChecker(update.CheckerConfig{CurrentVersion: s.engineVersion}); err == nil {
 			s.updateChecker = checker
 		}
 	}
@@ -293,7 +305,7 @@ func (s *Server) handleHello(_ context.Context, req *enginev1.EngineRequest) *en
 			Hello: &enginev1.HelloResponse{
 				ProtocolVersion: ProtocolVersion,
 				Compatible:      compatible,
-				EngineVersion:   EngineVersion,
+				EngineVersion:   s.engineVersion,
 				XrayVersion:     xrayVer,
 				LibxrayVersion:  libxray.LibXrayVersion,
 				Features:        append([]string(nil), s.features...),

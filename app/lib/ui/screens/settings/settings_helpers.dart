@@ -1,9 +1,10 @@
+import '../../../core/app_version.dart';
 import '../../../domain/input_validation.dart';
 
 const int kMinTunnelMtu = 576;
 const int kMaxTunnelMtu = 9000;
 const List<int> kAutoUpdateIntervalChoices = <int>[6, 12, 24, 48];
-const String kAppVersionDisplay = '1.0.0';
+const String kAppVersionDisplay = kAppVersion;
 
 /// Parses and validates MTU input within `[576, 9000]`. Returns `null` if invalid.
 int? parseValidMtu(String raw) {

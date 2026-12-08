@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../../core/app_version.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../l10n/app_localizations.dart';
@@ -1069,8 +1070,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ConnectionViewState connState,
   ) {
     final pb.HelloResponse? hello = connState.helloInfo;
-    String resolveVersion(String? raw) =>
-        raw != null && raw.isNotEmpty ? raw : l10n.settingsVersionUnknown;
+    String resolveVersion(String? raw) {
+      final String trimmed = raw?.trim() ?? '';
+      return trimmed.isNotEmpty ? trimmed : l10n.settingsVersionUnknown;
+    }
 
     Widget buildSubVersion(String label) {
       return Text(
@@ -1089,7 +1092,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            l10n.settingsAppVersionLabel(kAppVersionDisplay),
+            l10n.settingsAppVersionLabel(kAppVersion),
             style: AppTokens.tabularFigures(
               (textTheme.bodyMedium ?? const TextStyle())
                   .copyWith(color: palette.text),
@@ -1118,7 +1121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 showLicensePage(
                   context: context,
                   applicationName: l10n.appTitle,
-                  applicationVersion: kAppVersionDisplay,
+                  applicationVersion: kAppVersion,
                 );
               },
               child: Text(l10n.settingsLicensesButton),
@@ -1258,7 +1261,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         l10n.settingsAppUpToDate(
           info.currentVersion.isNotEmpty
               ? info.currentVersion
-              : kAppVersionDisplay,
+              : kAppVersion,
         ),
         style: textTheme.bodySmall?.copyWith(color: palette.accentText),
       );
