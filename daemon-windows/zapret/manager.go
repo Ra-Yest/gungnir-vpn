@@ -30,7 +30,7 @@ const (
 	backupDirSuffix          = ".prev"
 	defaultWinwsStopTimeout  = 4 * time.Second
 	defaultWinwsStartupGrace = 200 * time.Millisecond
-	defaultProbeWinwsWarmup  = 400 * time.Millisecond
+	defaultProbeWinwsWarmup  = 800 * time.Millisecond
 	defaultProbeWinwsSettle  = 150 * time.Millisecond
 	maxWinwsOutputBytes      = 16 * 1024
 )
@@ -777,9 +777,13 @@ func (m *Manager) launchBoundProcess(ctx context.Context, exePath string, args [
 		job = ownedJob
 	}
 
+	workDir := strings.TrimSpace(m.cfg.ZapretDir)
+	if workDir == "" {
+		workDir = filepath.Dir(exePath)
+	}
 	outputBuf := &cappedOutputBuffer{max: maxWinwsOutputBytes}
 	cmd := exec.Command(exePath, args...)
-	cmd.Dir = filepath.Dir(exePath)
+	cmd.Dir = workDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	cmd.Stdout = outputBuf
 	cmd.Stderr = outputBuf

@@ -78,17 +78,18 @@ CloudflareWeb = "https://www.cloudflare.com"
 }
 
 func TestPhysicalTargetsProberRequiresBothYouTubeAndDiscordAndEnforcesFreshTLS(t *testing.T) {
-	var ytMode atomic.Int32 // 0=ok, 1=http 503, 2=truncated body
+	var ytMode atomic.Int32 // 0=ok, 1=http 503, 2=header reset
 	var tlsHandshakes atomic.Int32
 
 	ytSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			http.Error(w, "expected HEAD", http.StatusMethodNotAllowed)
+			return
+		}
 		switch ytMode.Load() {
 		case 1:
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case 2:
-			w.Header().Set("Content-Length", "4096")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("partial"))
 			if hj, ok := w.(http.Hijacker); ok {
 				conn, _, err := hj.Hijack()
 				if err == nil {
@@ -97,25 +98,30 @@ func TestPhysicalTargetsProberRequiresBothYouTubeAndDiscordAndEnforcesFreshTLS(t
 			}
 		default:
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(make([]byte, 4096))
 		}
 	}))
 	defer ytSrv.Close()
 
 	discordSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			http.Error(w, "expected HEAD", http.StatusMethodNotAllowed)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("discord ok"))
 	}))
 	defer discordSrv.Close()
 
 	var discordFail atomic.Bool
 	discordSrv2 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			http.Error(w, "expected HEAD", http.StatusMethodNotAllowed)
+			return
+		}
 		if discordFail.Load() {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("discord cdn ok"))
 	}))
 	defer discordSrv2.Close()
 
@@ -166,17 +172,18 @@ func TestPhysicalTargetsProberRequiresBothYouTubeAndDiscordAndEnforcesFreshTLS(t
 		t.Fatalf("expected Passed=false when YouTube fails even though Discord passed, got %#v", res)
 	}
 
-	// Case 4: YouTube drops TCP mid-body (EOF before Content-Length) -> MUST FAIL!
+	// Case 4: YouTube drops TCP before response headers -> MUST FAIL!
 	ytMode.Store(2)
 	res, err = prober.ProbeTargets(context.Background(), "")
 	if err != nil {
-		t.Fatalf("ProbeTargets yt EOF error: %v", err)
+		t.Fatalf("ProbeTargets yt reset error: %v", err)
 	}
 	if res.Passed {
-		t.Fatalf("expected Passed=false on mid-stream YouTube reset, got %#v", res)
+		t.Fatalf("expected Passed=false on YouTube header reset, got %#v", res)
 	}
 
-	// Case 5: YouTube recovers, one of two Discord targets fails -> passes with Score=2.
+	// Case 5: YouTube recovers, one of two Discord targets fails -> passes with Score=2
+	// and still includes the failed target in Detail.
 	ytMode.Store(0)
 	discordFail.Store(true)
 	res, err = prober.ProbeTargets(context.Background(), "")
@@ -185,6 +192,87 @@ func TestPhysicalTargetsProberRequiresBothYouTubeAndDiscordAndEnforcesFreshTLS(t
 	}
 	if !res.Passed || res.Score != 2 {
 		t.Fatalf("expected Passed=true Score=2 when YT and 1 Discord pass, got %#v", res)
+	}
+	if !strings.Contains(res.Detail, "DiscordCDN") || !strings.Contains(res.Detail, "HTTP 502") {
+		t.Fatalf("expected failed target DiscordCDN (HTTP 502) in Detail, got %q", res.Detail)
+	}
+}
+
+func TestPhysicalTargetsProberUsesHeadNoRedirectsHTTP11AndReportsFailedHosts(t *testing.T) {
+	var redirectTargetHits atomic.Int32
+	redirectDest := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectTargetHits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer redirectDest.Close()
+
+	var methods [3]atomic.Value
+	var protos [3]atomic.Value
+
+	ytShortSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods[0].Store(r.Method)
+		protos[0].Store(r.ProtoMajor)
+		w.Header().Set("Location", redirectDest.URL+"/watch?v=123")
+		w.WriteHeader(http.StatusFound)
+	}))
+	ytShortSrv.EnableHTTP2 = true
+	ytShortSrv.StartTLS()
+	defer ytShortSrv.Close()
+
+	ytRedirectSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods[1].Store(r.Method)
+		protos[1].Store(r.ProtoMajor)
+		w.Header().Set("Location", redirectDest.URL+"/videoplayback")
+		w.WriteHeader(http.StatusFound)
+	}))
+	ytRedirectSrv.EnableHTTP2 = true
+	ytRedirectSrv.StartTLS()
+	defer ytRedirectSrv.Close()
+
+	discordSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods[2].Store(r.Method)
+		protos[2].Store(r.ProtoMajor)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer discordSrv.Close()
+
+	failingSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer failingSrv.Close()
+
+	prober := NewPhysicalTargetsProber(TargetsProberConfig{
+		Targets: []ProbeTarget{
+			{Name: "YouTubeShort", URL: ytShortSrv.URL, Category: "youtube"},
+			{Name: "YouTubeVideoRedirect", URL: ytRedirectSrv.URL, Category: "youtube"},
+			{Name: "YouTubeFailing", URL: failingSrv.URL, Category: "youtube"},
+			{Name: "DiscordMain", URL: discordSrv.URL, Category: "discord"},
+		},
+		TLSConfig:         &tls.Config{InsecureSkipVerify: true},
+		RequestTimeout:    2 * time.Second,
+		SkipInterfaceBind: true,
+	})
+
+	res, err := prober.ProbeTargets(context.Background(), "")
+	if err != nil {
+		t.Fatalf("ProbeTargets error: %v", err)
+	}
+	if !res.Passed || res.Score != 3 {
+		t.Fatalf("expected Passed=true Score=3 (302+302+404 pass, 502 fails), got %#v", res)
+	}
+	if redirectTargetHits.Load() != 0 {
+		t.Fatalf("expected redirects NOT to be followed, got %d hits on redirect target", redirectTargetHits.Load())
+	}
+	for i := range 3 {
+		if got, _ := methods[i].Load().(string); got != http.MethodHead {
+			t.Fatalf("target %d method = %q, want HEAD", i, got)
+		}
+		if got, _ := protos[i].Load().(int); got != 1 {
+			t.Fatalf("target %d HTTP ProtoMajor = %d, want 1 (HTTP/1.1)", i, got)
+		}
+	}
+	if !strings.Contains(res.Detail, "YouTubeFailing") || !strings.Contains(res.Detail, "HTTP 502") {
+		t.Fatalf("expected failed host YouTubeFailing in Detail, got %q", res.Detail)
 	}
 }
 
@@ -314,32 +402,43 @@ func TestBuildWinws2ArgsEmitsYoutubeWSGooglevideoQuicUpgradeAndSanitizesManifest
 		}
 	}
 
-	// Verify full Flowseal v2 YoutubeWS + list-google + Googlevideo + quic-upgrade for general-alt13.
+	// Verify Flowseal v2 list-google + Googlevideo + quic-upgrade for general-alt13,
+	// and ensure GooglevideoWS does NOT intercept googlevideo.com ahead of strategy profiles.
 	args, err := BuildWinwsArgs(nil, dir, "general-alt13", enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF)
 	if err != nil {
 		t.Fatalf("BuildWinwsArgs(general-alt13): %v", err)
 	}
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
-		"--wf-tcp-empty=1",
-		"--ipcache-hostname=1",
-		"wssize-compensate.lua",
-		"wssize-retry.lua",
-		"--name=GooglevideoWS",
 		"quic-upgrade.lua",
 		"--lua-desync=quic_upgrade",
 		"--hostlist=" + filepath.Join(listsDir, "list-google.txt"),
 		"--hostlist-domains=googlevideo.com",
+		"--lua-desync=multisplit:pos=1,sld+2,midsld+2,endhost-3:seqovl=717:seqovl_pattern=tls_google2:ip_id=zero",
+		"--lua-desync=hostfakesplit:host=www.google.com:midhost=midsld-1:tcp_ts=-600000:ip_id=zero:repeats=4",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("expected %q in winws2 args, got:\n%s", want, joined)
 		}
 	}
+	for _, forbidden := range []string{"--name=GooglevideoWS", "wssize_first_retry"} {
+		if strings.Contains(joined, forbidden) {
+			t.Fatalf("did not expect %q to override GooglevideoLuaDesyncArgs, got:\n%s", forbidden, joined)
+		}
+	}
 
-	// Verify distinct per-strategy YouTube profile between general and general-alt9.
+	// Verify distinct per-strategy YouTube profile between general and general-alt9,
+	// and neither is overridden by GooglevideoWS when list-google.txt is present.
 	argsGen, err := BuildWinwsArgs(nil, dir, "general", enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF)
 	if err != nil {
 		t.Fatalf("BuildWinwsArgs(general): %v", err)
+	}
+	joinedGen := strings.Join(argsGen, " ")
+	if strings.Contains(joinedGen, "--name=GooglevideoWS") || strings.Contains(joinedGen, "wssize_first_retry") {
+		t.Fatalf("did not expect GooglevideoWS to override general YoutubeLuaDesyncArgs, got:\n%s", joinedGen)
+	}
+	if !slices.Contains(argsGen, "--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero") {
+		t.Fatalf("expected general YoutubeLuaDesyncArgs in args, got: %v", argsGen)
 	}
 	argsAlt9, err := BuildWinwsArgs(nil, dir, "general-alt9", enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF)
 	if err != nil {
@@ -349,8 +448,30 @@ func TestBuildWinws2ArgsEmitsYoutubeWSGooglevideoQuicUpgradeAndSanitizesManifest
 		!slices.Contains(argsAlt9, "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero") {
 		t.Fatalf("expected ALT9 YouTube hostfakesplit + Googlevideo multidisorder profile, got: %v", argsAlt9)
 	}
+	if strings.Contains(strings.Join(argsAlt9, " "), "--name=GooglevideoWS") {
+		t.Fatalf("did not expect GooglevideoWS to override ALT9 GooglevideoLuaDesyncArgs, got: %v", argsAlt9)
+	}
 	if slices.Equal(argsGen, argsAlt9) {
 		t.Fatalf("expected general and general-alt9 to produce distinct YouTube profiles")
+	}
+
+	// When list-google.txt is absent and strategy has no GooglevideoLuaDesyncArgs,
+	// GooglevideoWS fallback (if Lua helpers exist) must appear after Discord Media
+	// and use the strategy's YoutubeLuaDesyncArgs rather than hardcoded multidisorder.
+	if err := os.Remove(filepath.Join(listsDir, "list-google.txt")); err != nil {
+		t.Fatalf("remove list-google.txt: %v", err)
+	}
+	argsFallback, err := BuildWinws2ArgsWithOptions(nil, dir, "general", enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF, WinwsArgsOptions{})
+	if err != nil {
+		t.Fatalf("BuildWinws2ArgsWithOptions(fallback): %v", err)
+	}
+	wsIdx := slices.Index(argsFallback, "--name=GooglevideoWS")
+	discordIdx := slices.Index(argsFallback, "--hostlist-domains=discord.media")
+	if wsIdx < 0 || discordIdx < 0 || wsIdx < discordIdx {
+		t.Fatalf("expected fallback GooglevideoWS after Discord Media (discordIdx=%d, wsIdx=%d): %v", discordIdx, wsIdx, argsFallback)
+	}
+	if !slices.Contains(argsFallback, "--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero") {
+		t.Fatalf("expected fallback GooglevideoWS to use strategy YoutubeLuaDesyncArgs, got: %v", argsFallback)
 	}
 
 	// Verify LoadManifestFromDir filters unsafe tokens in custom profile fields.
@@ -380,5 +501,58 @@ func TestBuildWinws2ArgsEmitsYoutubeWSGooglevideoQuicUpgradeAndSanitizesManifest
 		if strings.Contains(tok, "rm -rf") || strings.Contains(tok, "calc.exe") || strings.Contains(tok, ";") {
 			t.Fatalf("malicious token survived manifest filtering: %q", tok)
 		}
+	}
+}
+
+func TestLaunchBoundProcessSetsWorkingDirToZapretDirAndWarmupIs800ms(t *testing.T) {
+	if defaultProbeWinwsWarmup != 800*time.Millisecond {
+		t.Fatalf("defaultProbeWinwsWarmup = %v, want 800ms", defaultProbeWinwsWarmup)
+	}
+
+	tmp := t.TempDir()
+	zapretDir := filepath.Join(tmp, "zapret")
+	binDir := filepath.Join(zapretDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("mkdir bin: %v", err)
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	job, err := runner.NewJobObject()
+	if err != nil {
+		t.Fatalf("NewJobObject: %v", err)
+	}
+	defer func() { _ = job.Close() }()
+
+	t.Setenv("GO_WANT_WINWS_ALIVE_HELPER", "1")
+	mgr, err := NewManager(Config{
+		DataDir:        filepath.Join(tmp, "data"),
+		ZapretDir:      zapretDir,
+		ExecutablePath: exe,
+		Job:            job,
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer func() { _ = mgr.Close() }()
+
+	cmd, ownedJob, _, err := mgr.launchBoundProcess(context.Background(), exe, []string{"-test.run=^TestHelperWinwsStayAliveForTargetsProbe$"})
+	if err != nil {
+		t.Fatalf("launchBoundProcess: %v", err)
+	}
+	defer func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		_ = cmd.Wait()
+		if ownedJob != nil {
+			_ = ownedJob.Close()
+		}
+	}()
+
+	if cmd.Dir != zapretDir {
+		t.Fatalf("launchBoundProcess cmd.Dir = %q, want %q (not bin subdir)", cmd.Dir, zapretDir)
 	}
 }

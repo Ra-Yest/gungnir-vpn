@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -174,9 +174,10 @@ type physicalTargetsProber struct {
 	cfg TargetsProberConfig
 }
 
-// NewPhysicalTargetsProber creates a TargetsProber that tests HTTPS GET + body read
-// across YouTube and Discord targets with keep-alives disabled so every strategy step
-// triggers a fresh TLS handshake through winws2.exe on the active physical NIC.
+// NewPhysicalTargetsProber creates a TargetsProber that tests HTTPS HEAD
+// across YouTube and Discord targets with keep-alives and redirects disabled
+// so every strategy step triggers a fresh HTTP/1.1 TLS handshake through
+// winws2.exe on the active physical NIC, matching Flowseal curl.exe -I behavior.
 func NewPhysicalTargetsProber(cfg TargetsProberConfig) TargetsProber {
 	if cfg.RequestTimeout <= 0 {
 		cfg.RequestTimeout = defaultTargetRequestTimeout
@@ -224,25 +225,33 @@ func (p *physicalTargetsProber) ProbeTargets(ctx context.Context, zapretDir stri
 		dialContext = dialer.DialContext
 	}
 
+	var tlsCfg *tls.Config
+	if p.cfg.TLSConfig != nil {
+		tlsCfg = p.cfg.TLSConfig.Clone()
+	} else {
+		tlsCfg = &tls.Config{}
+	}
+	if len(tlsCfg.NextProtos) == 0 {
+		tlsCfg.NextProtos = []string{"http/1.1"}
+	}
+
 	transport := &http.Transport{
 		Proxy:                 nil,
 		DialContext:           dialContext,
 		DisableKeepAlives:     true,
-		ForceAttemptHTTP2:     true,
+		ForceAttemptHTTP2:     false,
+		TLSNextProto:          make(map[string]func(string, *tls.Conn) http.RoundTripper),
 		TLSHandshakeTimeout:   p.cfg.RequestTimeout,
 		ResponseHeaderTimeout: p.cfg.RequestTimeout,
-		TLSClientConfig:       p.cfg.TLSConfig,
+		TLSClientConfig:       tlsCfg,
 	}
 	defer transport.CloseIdleConnections()
 
 	client := &http.Client{
 		Transport: transport,
 		Timeout:   p.cfg.RequestTimeout,
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= 2 {
-				return http.ErrUseLastResponse
-			}
-			return nil
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
 		},
 	}
 
@@ -263,7 +272,7 @@ func (p *physicalTargetsProber) ProbeTargets(ctx context.Context, zapretDir stri
 		otherTotal, otherPassed     int
 		totalPassed                 int
 		latencySum                  int64
-		firstFailure                string
+		failures                    []string
 	)
 	for _, out := range outcomes {
 		switch out.target.Category {
@@ -286,8 +295,8 @@ func (p *physicalTargetsProber) ProbeTargets(ctx context.Context, zapretDir stri
 		if out.ok {
 			totalPassed++
 			latencySum += out.latencyMs
-		} else if firstFailure == "" && out.errDetail != "" {
-			firstFailure = fmt.Sprintf("%s: %s", out.target.Name, out.errDetail)
+		} else {
+			failures = append(failures, formatTargetFailure(out))
 		}
 	}
 
@@ -302,8 +311,15 @@ func (p *physicalTargetsProber) ProbeTargets(ctx context.Context, zapretDir stri
 	}
 
 	detail := fmt.Sprintf("yt %d/%d, discord %d/%d (%d/%d passed)", ytPassed, ytTotal, discordPassed, discordTotal, totalPassed, len(targets))
-	if !passed && firstFailure != "" {
-		detail += "; " + firstFailure
+	if len(failures) > 0 {
+		const maxShownFailures = 4
+		shown := failures
+		suffix := ""
+		if len(failures) > maxShownFailures {
+			shown = failures[:maxShownFailures]
+			suffix = fmt.Sprintf(" (+%d more)", len(failures)-maxShownFailures)
+		}
+		detail += "; failed: " + strings.Join(shown, ", ") + suffix
 	}
 
 	return StrategyProbeResult{
@@ -314,11 +330,32 @@ func (p *physicalTargetsProber) ProbeTargets(ctx context.Context, zapretDir stri
 	}, nil
 }
 
+func formatTargetFailure(out singleTargetOutcome) string {
+	host := ""
+	if u, err := url.Parse(out.target.URL); err == nil {
+		host = u.Hostname()
+	}
+	label := strings.TrimSpace(out.target.Name)
+	switch {
+	case label != "" && host != "" && !strings.EqualFold(label, host):
+		label = fmt.Sprintf("%s (%s)", label, host)
+	case label == "" && host != "":
+		label = host
+	case label == "":
+		label = "unknown"
+	}
+	reason := strings.TrimSpace(out.errDetail)
+	if reason == "" {
+		reason = "failed"
+	}
+	return fmt.Sprintf("%s: %s", label, reason)
+}
+
 func (p *physicalTargetsProber) probeOne(ctx context.Context, client *http.Client, target ProbeTarget) singleTargetOutcome {
 	reqCtx, cancel := context.WithTimeout(ctx, p.cfg.RequestTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target.URL, nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, target.URL, nil)
 	if err != nil {
 		return singleTargetOutcome{target: target, errDetail: err.Error()}
 	}
@@ -329,15 +366,13 @@ func (p *physicalTargetsProber) probeOne(ctx context.Context, client *http.Clien
 	started := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Err != nil {
+			err = urlErr.Err
+		}
 		return singleTargetOutcome{target: target, errDetail: err.Error()}
 	}
 	defer resp.Body.Close()
-
-	// Read up to MaxReadBytes so mid-stream DPI resets/freezes (16-20 KiB) are caught.
-	limited := io.LimitReader(resp.Body, p.cfg.MaxReadBytes)
-	if _, err := io.Copy(io.Discard, limited); err != nil {
-		return singleTargetOutcome{target: target, errDetail: "body read: " + err.Error()}
-	}
 
 	elapsed := max(int64(1), time.Since(started).Milliseconds())
 	if resp.StatusCode >= 500 {

@@ -944,6 +944,13 @@ func BuildWinws2ArgsWithOptions(
 	wsCompensateLua := filepath.Join(luaDir, "wssize-compensate.lua")
 	wsRetryLua := filepath.Join(luaDir, "wssize-retry.lua")
 	hasYoutubeWS := pathExists(wsCompensateLua) && pathExists(wsRetryLua)
+	hasListGoogle := pathExists(lp.listGoogle)
+	// Never let GooglevideoWS intercept tls_client_hello ahead of strategy-specific
+	// GooglevideoLuaDesyncArgs or list-google.txt (which already covers googlevideo.com).
+	// Also wssize_first_retry drops the cold first connection with TCP RST, which would
+	// break single-shot HEAD probes. Use GooglevideoWS only as a trailing fallback when
+	// neither GooglevideoLuaDesyncArgs nor list-google.txt is present.
+	useYoutubeWSFallback := hasYoutubeWS && len(spec.GooglevideoLuaDesyncArgs) == 0 && !hasListGoogle
 
 	quicUpgradeLua := filepath.Join(luaDir, "quic-upgrade.lua")
 	hasQuicUpgrade := pathExists(quicUpgradeLua)
@@ -973,7 +980,7 @@ func BuildWinws2ArgsWithOptions(
 	if rawFilter := BuildHybridTunRawFilter(opts.HybridTunCIDR); rawFilter != "" {
 		args = append(args, "--wf-raw-filter="+rawFilter)
 	}
-	if hasYoutubeWS {
+	if useYoutubeWSFallback {
 		args = append(args,
 			"--wf-tcp-empty=1",
 			"--ipcache-hostname=1",
@@ -985,7 +992,7 @@ func BuildWinws2ArgsWithOptions(
 		"--lua-init=@"+filepath.Join(luaDir, "zapret-lib.lua"),
 		"--lua-init=@"+filepath.Join(luaDir, "zapret-antidpi.lua"),
 	)
-	if hasYoutubeWS {
+	if useYoutubeWSFallback {
 		args = append(args,
 			"--lua-init=@"+wsCompensateLua,
 			"--lua-init=@"+wsRetryLua,
@@ -1004,30 +1011,13 @@ func BuildWinws2ArgsWithOptions(
 		"--hostlist-exclude="+lp.listExcludeUser,
 		"--import=i",
 	)
-	if hasYoutubeWS {
-		args = append(args,
-			"--new",
-			"--name=GooglevideoWS",
-			"--filter-tcp=443",
-			"--hostlist-domains=googlevideo.com",
-			"--import=h",
-			"--payload=all",
-			"--in-range=-s1",
-			"--lua-desync=wssize_first_retry",
-			"--lua-desync=wssize_compensate",
-			"--in-range=x",
-			"--lua-desync=wssize:wsize=1:scale=1",
-			"--payload=tls_client_hello",
-			"--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
-		)
-	}
 	args = append(args,
 		"--new",
 		"--filter-udp=443",
 		"--hostlist="+lp.listGeneral,
 		"--hostlist="+lp.listGeneralUser,
 	)
-	if pathExists(lp.listGoogle) {
+	if hasListGoogle {
 		args = append(args, "--hostlist="+lp.listGoogle)
 	}
 	args = append(args, "--import=h")
@@ -1055,12 +1045,27 @@ func BuildWinws2ArgsWithOptions(
 		args = append(args, spec.GooglevideoLuaDesyncArgs...)
 	}
 
-	if pathExists(lp.listGoogle) {
+	if hasListGoogle {
 		args = append(args,
 			"--new",
 			"--filter-tcp=443",
 			"--hostlist="+lp.listGoogle,
 			"--import=h",
+		)
+		args = append(args, youtubeArgs...)
+	} else if useYoutubeWSFallback {
+		args = append(args,
+			"--new",
+			"--name=GooglevideoWS",
+			"--filter-tcp=443",
+			"--hostlist-domains=googlevideo.com",
+			"--import=h",
+			"--payload=all",
+			"--in-range=-s1",
+			"--lua-desync=wssize_first_retry",
+			"--lua-desync=wssize_compensate",
+			"--in-range=x",
+			"--lua-desync=wssize:wsize=1:scale=1",
 		)
 		args = append(args, youtubeArgs...)
 	}
