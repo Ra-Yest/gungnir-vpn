@@ -26,6 +26,25 @@ class _RecordingEngineClient implements EngineClient {
   }
 
   final SimEngineClient _inner;
+
+  @override
+  Future<pb.SetActiveSubscriptionResponse> setActiveSubscription(String id) =>
+      _inner.setActiveSubscription(id);
+  @override
+  Future<pb.AddManualServerResponse> addManualServer(String uri,
+          {String name = ''}) =>
+      _inner.addManualServer(uri, name: name);
+  @override
+  Future<pb.DeleteManualServerResponse> deleteManualServer(String id) =>
+      _inner.deleteManualServer(id);
+  @override
+  Future<pb.ExportSettingsBackupResponse> exportSettingsBackup(
+          {bool includeSecrets = false}) =>
+      _inner.exportSettingsBackup(includeSecrets: includeSecrets);
+  @override
+  Future<pb.ImportSettingsBackupResponse> importSettingsBackup(
+          List<int> payload) =>
+      _inner.importSettingsBackup(payload);
   final StreamController<pb.EngineEvent> _eventsController =
       StreamController<pb.EngineEvent>.broadcast();
   late final StreamSubscription<pb.EngineEvent> _sub;
@@ -228,7 +247,8 @@ class _RecordingEngineClient implements EngineClient {
       _inner.exportDiagnostics(includeLogs: includeLogs);
 
   @override
-  Future<pb.CheckUpdateResponse> checkUpdate({bool includePrerelease = false}) =>
+  Future<pb.CheckUpdateResponse> checkUpdate(
+          {bool includePrerelease = false}) =>
       _inner.checkUpdate(includePrerelease: includePrerelease);
 
   @override
@@ -402,7 +422,8 @@ Future<
   DateTime Function()? clock,
   SimScenario scenario = SimScenario.happyPath,
 }) async {
-  final Directory tmpDir = await Directory.systemTemp.createTemp('gungnir_t19a_');
+  final Directory tmpDir =
+      await Directory.systemTemp.createTemp('gungnir_t19a_');
   addTearDown(() => tmpDir.delete(recursive: true));
   final File boundsFile =
       File('${tmpDir.path}${Platform.pathSeparator}bounds.json');
@@ -474,8 +495,8 @@ void main() {
       expect(harness.toastAdapter.sent, isEmpty);
 
       // Canonical failover: DEGRADED -> QUARANTINE -> FAILOVER -> STARTING(B) -> CONNECTED_UNVERIFIED(B)
-      for (final (pb.ConnectionState st, String entry, String tag) in <
-          (pb.ConnectionState, String, String)>[
+      for (final (pb.ConnectionState st, String entry, String tag)
+          in <(pb.ConnectionState, String, String)>[
         (
           pb.ConnectionState.CONNECTION_STATE_DEGRADED,
           'entry-de-01',
@@ -525,7 +546,8 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(harness.toastAdapter.sent.length, 1);
-      expect(harness.toastAdapter.sent.single.title, l10n.toastNodeSwitchedTitle);
+      expect(
+          harness.toastAdapter.sent.single.title, l10n.toastNodeSwitchedTitle);
       expect(harness.toastAdapter.sent.single.body, contains('FI Helsinki #2'));
     });
 
@@ -911,7 +933,8 @@ void main() {
       addTearDown(controller.dispose);
 
       await controller.initialize(
-        status: pb.EngineStatus(state: pb.ConnectionState.CONNECTION_STATE_IDLE),
+        status:
+            pb.EngineStatus(state: pb.ConnectionState.CONNECTION_STATE_IDLE),
         speed: pb.SpeedEvent(),
         servers: <pb.ServerSummary>[
           pb.ServerSummary(
@@ -953,7 +976,8 @@ void main() {
 
       final String subExpiredTitle =
           repo.resolve(pb.ReasonCode.REASON_CODE_SUB_EXPIRED).title;
-      expect(harness.trayAdapter.tooltipHistory.last, contains(subExpiredTitle));
+      expect(
+          harness.trayAdapter.tooltipHistory.last, contains(subExpiredTitle));
       expect(
         harness.trayAdapter.tooltipHistory.last,
         isNot(contains(l10n.statusFault)),
@@ -982,11 +1006,11 @@ void main() {
         seq: 42,
       );
       await Future<void>.delayed(Duration.zero);
-      expect(harness.trayAdapter.tooltipHistory.last, contains(l10n.statusFault));
+      expect(
+          harness.trayAdapter.tooltipHistory.last, contains(l10n.statusFault));
     });
 
-    test(
-        'updates tray tooltip once reasonsCatalogProvider finishes async load',
+    test('updates tray tooltip once reasonsCatalogProvider finishes async load',
         () async {
       final Directory tmpDir =
           await Directory.systemTemp.createTemp('gungnir_t19a_async_');

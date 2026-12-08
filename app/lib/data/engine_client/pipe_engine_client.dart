@@ -66,7 +66,8 @@ class PipeEngineClient implements EngineClient {
   Stream<pb.EngineEvent> get events => _eventsController.stream;
 
   @override
-  Stream<pb.GetSnapshotResponse> get resyncSnapshots => _resyncController.stream;
+  Stream<pb.GetSnapshotResponse> get resyncSnapshots =>
+      _resyncController.stream;
 
   /// Broadcast stream of uncorrelated/framing protocol errors observed on the wire.
   Stream<EngineRpcException> get protocolErrors =>
@@ -160,8 +161,7 @@ class PipeEngineClient implements EngineClient {
     }
 
     if (subscribeToEvents) {
-      final pb.SubscribeEventsResponse subResp =
-          await _subscribeEventsInternal(
+      final pb.SubscribeEventsResponse subResp = await _subscribeEventsInternal(
         lastSeenSeq: Int64(_lastSeq),
         waitForConnect: false,
       );
@@ -198,7 +198,8 @@ class PipeEngineClient implements EngineClient {
     final List<MapEntry<String, Completer<pb.EngineResponse>>> entries =
         _pending.entries.toList(growable: false);
     _pending.clear();
-    for (final MapEntry<String, Completer<pb.EngineResponse>> entry in entries) {
+    for (final MapEntry<String, Completer<pb.EngineResponse>> entry
+        in entries) {
       if (!entry.value.isCompleted) {
         entry.value.completeError(
           EngineRpcException(
@@ -427,8 +428,9 @@ class PipeEngineClient implements EngineClient {
       );
     }
 
-    final String id =
-        (requestId != null && requestId.isNotEmpty) ? requestId : _nextRequestId();
+    final String id = (requestId != null && requestId.isNotEmpty)
+        ? requestId
+        : _nextRequestId();
     final Completer<pb.EngineResponse> completer =
         Completer<pb.EngineResponse>();
     _pending[id] = completer;
@@ -638,6 +640,49 @@ class PipeEngineClient implements EngineClient {
       (pb.EngineResponse r) => r.deleteSubscription,
     );
   }
+
+  @override
+  Future<pb.SetActiveSubscriptionResponse> setActiveSubscription(
+          String subscriptionId) =>
+      _call(
+          pb.EngineRequest(
+              setActiveSubscription: pb.SetActiveSubscriptionRequest(
+                  subscriptionId: subscriptionId)),
+          (pb.EngineResponse r) => r.setActiveSubscription);
+
+  @override
+  Future<pb.AddManualServerResponse> addManualServer(String uri,
+          {String name = ''}) =>
+      _call(
+          pb.EngineRequest(
+              addManualServer: pb.AddManualServerRequest(uri: uri, name: name)),
+          (pb.EngineResponse r) => r.addManualServer);
+
+  @override
+  Future<pb.DeleteManualServerResponse> deleteManualServer(String serverId) =>
+      _call(
+          pb.EngineRequest(
+              deleteManualServer:
+                  pb.DeleteManualServerRequest(serverId: serverId)),
+          (pb.EngineResponse r) => r.deleteManualServer);
+
+  @override
+  Future<pb.ExportSettingsBackupResponse> exportSettingsBackup(
+          {bool includeSecrets = false}) =>
+      _call(
+          pb.EngineRequest(
+              exportSettingsBackup: pb.ExportSettingsBackupRequest(
+                  includeSecrets: includeSecrets)),
+          (pb.EngineResponse r) => r.exportSettingsBackup);
+
+  @override
+  Future<pb.ImportSettingsBackupResponse> importSettingsBackup(
+          List<int> payload) =>
+      _call(
+          pb.EngineRequest(
+              importSettingsBackup:
+                  pb.ImportSettingsBackupRequest(payload: payload)),
+          (pb.EngineResponse r) => r.importSettingsBackup);
 
   @override
   Future<pb.ListServersResponse> listServers(pb.ListServersRequest request) {

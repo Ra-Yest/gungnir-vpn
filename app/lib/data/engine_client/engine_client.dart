@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
@@ -52,11 +52,10 @@ pb.ReasonCode safeReasonCode(pb.ReasonCode? value) => value == null
     : (pb.ReasonCode.valueOf(value.value) ??
         pb.ReasonCode.REASON_CODE_UNSPECIFIED);
 
-pb.ConnectionMode safeConnectionMode(pb.ConnectionMode? value) =>
-    value == null
-        ? pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED
-        : (pb.ConnectionMode.valueOf(value.value) ??
-            pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED);
+pb.ConnectionMode safeConnectionMode(pb.ConnectionMode? value) => value == null
+    ? pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED
+    : (pb.ConnectionMode.valueOf(value.value) ??
+        pb.ConnectionMode.CONNECTION_MODE_UNSPECIFIED);
 
 /// Forbidden raw JSON / secret markers per `testdata/contracts/rpc_wire_negative.json`.
 ///
@@ -120,6 +119,16 @@ abstract class EngineClient {
   Future<pb.DeleteSubscriptionResponse> deleteSubscription(
     String subscriptionId,
   );
+
+  Future<pb.SetActiveSubscriptionResponse> setActiveSubscription(
+      String subscriptionId);
+  Future<pb.AddManualServerResponse> addManualServer(String uri,
+      {String name = ''});
+  Future<pb.DeleteManualServerResponse> deleteManualServer(String serverId);
+  Future<pb.ExportSettingsBackupResponse> exportSettingsBackup(
+      {bool includeSecrets = false});
+  Future<pb.ImportSettingsBackupResponse> importSettingsBackup(
+      List<int> payload);
 
   Future<pb.ListServersResponse> listServers(pb.ListServersRequest request);
 

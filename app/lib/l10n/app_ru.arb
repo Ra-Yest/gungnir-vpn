@@ -2117,5 +2117,17 @@
   "settingsThemeLight": "Светлая",
   "@settingsThemeLight": {
     "description": "Light theme mode option in Settings -> General"
-  }
+  },
+  "subscriptionsActive": "Активная",
+  "subscriptionsAddUrl": "Добавить подписку",
+  "subscriptionsUrlHint": "Ссылка на подписку",
+  "subscriptionsPaste": "Вставить",
+  "subscriptionsSwitch": "Сделать активной",
+  "manualServerAdd": "Добавить сервер (vless://)",
+  "manualServerBadge": "Ручной",
+  "manualServerUrlHint": "Ссылка vless://",
+  "manualServerNameHint": "Название (необязательно)",
+  "manualServerDelete": "Удалить ручной сервер",
+  "manualServerDeleteMessage": "Удалить этот сервер из списка и избранного?",
+  "subscriptionDeleteOneMessage": "Удалить выбранную подписку и её серверы?"
 }

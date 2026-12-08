@@ -315,21 +315,22 @@ class TrayFlyoutView extends ConsumerWidget {
             : pb.ConnectionMode.CONNECTION_MODE_VPN);
 
     final bool hasActiveSubscription = subState.hasActiveSubscription;
+    final bool hasManualServers =
+        serversState.servers.any((pb.ServerSummary srv) => srv.isManual);
     final pb.SubscriptionInfo? sub = subState.subscription;
     final String activeId = serversState.activeEntryId.isNotEmpty
         ? serversState.activeEntryId
         : status.activeEntryId;
-    final pb.ServerSummary? activeServer =
-        _findServerById(serversState.servers, activeId) ??
-            (serversState.servers.isNotEmpty
-                ? serversState.servers.first
-                : null);
+    final pb.ServerSummary? activeServer = _findServerById(
+            serversState.servers, activeId) ??
+        (serversState.servers.isNotEmpty ? serversState.servers.first : null);
     final pb.ServerSummary? lastServer = _findLastUsedServer(
       serversState.servers,
       serversState.lastGoodEntryId,
     );
     final pb.ReasonCode statusReason = safeReasonCode(status.reasonCode);
-    final ReasonEntry reasonEntry = ref.watch(reasonEntryProvider(statusReason));
+    final ReasonEntry reasonEntry =
+        ref.watch(reasonEntryProvider(statusReason));
 
     final HomeStatusPresentation presentation = resolveHomeStatusPresentation(
       status: status,
@@ -369,7 +370,14 @@ class TrayFlyoutView extends ConsumerWidget {
         fsmState == pb.ConnectionState.CONNECTION_STATE_ROLLBACK;
 
     final FlyoutServerSelection selection = selectFlyoutServers(
-      serversState.servers,
+      serversState.servers
+          .where((pb.ServerSummary srv) =>
+              srv.isManual ||
+              srv.subscriptionId ==
+                  (subState.activeSubscriptionId.isNotEmpty
+                      ? subState.activeSubscriptionId
+                      : subState.subscription?.id))
+          .toList(growable: false),
       activeEntryId: activeId,
       lastGoodEntryId: serversState.lastGoodEntryId,
     );
@@ -386,10 +394,10 @@ class TrayFlyoutView extends ConsumerWidget {
               : activeServer?.countryCode),
       remarks: activeServer?.remarks,
     );
-    final String activeServerName = activeServer != null &&
-            activeServer.remarks.isNotEmpty
-        ? stripFlagEmojis(activeServer.remarks)
-        : (activeCountryCode ?? l10n.homeNoServerSelected);
+    final String activeServerName =
+        activeServer != null && activeServer.remarks.isNotEmpty
+            ? stripFlagEmojis(activeServer.remarks)
+            : (activeCountryCode ?? l10n.homeNoServerSelected);
     final int? activeLatency = status.activeLatencyMs > 0
         ? status.activeLatencyMs
         : (activeServer != null && activeServer.latencyMs > 0
@@ -458,18 +466,20 @@ class TrayFlyoutView extends ConsumerWidget {
                   key: modeSwitcherKey,
                   mode: effectiveMode,
                   compact: true,
-                  enabled: fsmState != pb.ConnectionState.CONNECTION_STATE_STOPPING,
+                  enabled:
+                      fsmState != pb.ConnectionState.CONNECTION_STATE_STOPPING,
                   onChanged: (pb.ConnectionMode next) =>
                       unawaited(_setModeSafely(ref, next)),
                 ),
-                if (hasActiveSubscription) ...<Widget>[
+                if (hasActiveSubscription || hasManualServers) ...<Widget>[
                   const SizedBox(height: AppTokens.space8),
                   Expanded(
                     key: serverCardKey,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+                        borderRadius:
+                            BorderRadius.circular(AppTokens.radiusCard),
                         border: Border.all(
                           color: palette.outline,
                           width: AppTokens.outlineWidth,
@@ -942,9 +952,8 @@ class _FlyoutServerInfoLine extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: streamerMode
-          ? l10n.streamerModeOnLabel
-          : l10n.streamerModeOffLabel,
+      label:
+          streamerMode ? l10n.streamerModeOnLabel : l10n.streamerModeOffLabel,
       child: InkWell(
         key: TrayFlyoutView.streamerToggleKey,
         onTap: onToggleStreamerMode,
@@ -1146,8 +1155,7 @@ class _FlyoutServerList extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 2),
       itemBuilder: (BuildContext context, int index) {
         final pb.ServerSummary srv = servers[index];
-        final bool isPool =
-            srv.serverClass == pb.ServerClass.SERVER_CLASS_POOL;
+        final bool isPool = srv.serverClass == pb.ServerClass.SERVER_CLASS_POOL;
         final String cleanName = stripFlagEmojis(srv.remarks);
         final String title = isPool
             ? formatPoolTitle(srv.remarks, autoLabel: l10n.nodeAutoLabel)
@@ -1238,7 +1246,8 @@ class _FlyoutServerRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall?.copyWith(
                       color: palette.text,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),

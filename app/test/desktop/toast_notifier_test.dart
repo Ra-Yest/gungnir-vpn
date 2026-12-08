@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,6 +26,25 @@ class _TestEventEngineClient implements EngineClient {
   }
 
   final SimEngineClient _inner;
+
+  @override
+  Future<pb.SetActiveSubscriptionResponse> setActiveSubscription(String id) =>
+      _inner.setActiveSubscription(id);
+  @override
+  Future<pb.AddManualServerResponse> addManualServer(String uri,
+          {String name = ''}) =>
+      _inner.addManualServer(uri, name: name);
+  @override
+  Future<pb.DeleteManualServerResponse> deleteManualServer(String id) =>
+      _inner.deleteManualServer(id);
+  @override
+  Future<pb.ExportSettingsBackupResponse> exportSettingsBackup(
+          {bool includeSecrets = false}) =>
+      _inner.exportSettingsBackup(includeSecrets: includeSecrets);
+  @override
+  Future<pb.ImportSettingsBackupResponse> importSettingsBackup(
+          List<int> payload) =>
+      _inner.importSettingsBackup(payload);
   final StreamController<pb.EngineEvent> _eventsController =
       StreamController<pb.EngineEvent>.broadcast();
   late final StreamSubscription<pb.EngineEvent> _sub;
@@ -89,7 +108,8 @@ class _TestEventEngineClient implements EngineClient {
       _inner.listServers(request);
 
   @override
-  Future<pb.SelectServerResponse> selectServer(pb.SelectServerRequest request) =>
+  Future<pb.SelectServerResponse> selectServer(
+          pb.SelectServerRequest request) =>
       _inner.selectServer(request);
 
   @override
@@ -186,7 +206,8 @@ class _TestEventEngineClient implements EngineClient {
       _inner.exportDiagnostics(includeLogs: includeLogs);
 
   @override
-  Future<pb.CheckUpdateResponse> checkUpdate({bool includePrerelease = false}) =>
+  Future<pb.CheckUpdateResponse> checkUpdate(
+          {bool includePrerelease = false}) =>
       _inner.checkUpdate(includePrerelease: includePrerelease);
 
   @override
@@ -412,16 +433,16 @@ void main() {
       expect(adapter.sent.last.body, contains('Finland #2'));
     });
 
-    test('honors C-SUB-EXPIRY-VAL for <24h, boundary expiry, 3d, and total=0 unlimited',
+    test(
+        'honors C-SUB-EXPIRY-VAL for <24h, boundary expiry, 3d, and total=0 unlimited',
         () async {
       final File fixtureFile = _resolveRepoFile(
         'testdata/contracts/sub_expiry_and_persistence.json',
       );
       final Map<String, dynamic> fixture =
           jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
-      final List<dynamic> cases =
-          (fixture['expiry_value_contract'] as Map<String, dynamic>)['cases']
-              as List<dynamic>;
+      final List<dynamic> cases = (fixture['expiry_value_contract']
+          as Map<String, dynamic>)['cases'] as List<dynamic>;
 
       final _FakeToastAdapter adapter = _FakeToastAdapter();
       final DesktopToastNotifier notifier = DesktopToastNotifier(
@@ -441,7 +462,8 @@ void main() {
           totalBytes: Int64(10737418240),
           expireUnix: Int64(1795647600),
           serverNowUnix: Int64(sub24h['server_now_unix'] as int),
-          isExpired: true, // Wrong upstream flag overridden by server timestamps
+          isExpired:
+              true, // Wrong upstream flag overridden by server timestamps
         ),
       );
       expect(adapter.sent.length, 1);
@@ -519,7 +541,8 @@ void main() {
 
       expect(
         await notifier.notifyUpdateAvailable(
-          pb.CheckUpdateResponse(updateAvailable: false, latestVersion: '1.1.0'),
+          pb.CheckUpdateResponse(
+              updateAvailable: false, latestVersion: '1.1.0'),
         ),
         isFalse,
       );
@@ -542,7 +565,8 @@ void main() {
   });
 
   group('DesktopShellCoordinator end-to-end with SimEngineClient', () {
-    test('wires tray, window close-to-tray keeping VPN alive, hotkey toggle, and auto-switch toast',
+    test(
+        'wires tray, window close-to-tray keeping VPN alive, hotkey toggle, and auto-switch toast',
         () async {
       final Directory tmpDir =
           await Directory.systemTemp.createTemp('gungnir_dc_');

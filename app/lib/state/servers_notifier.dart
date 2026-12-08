@@ -45,7 +45,8 @@ class ServersState {
       }
       if (q.isNotEmpty) {
         final String hay =
-            '${srv.remarks} ${srv.description} ${srv.countryCode}'.toLowerCase();
+            '${srv.remarks} ${srv.description} ${srv.countryCode}'
+                .toLowerCase();
         if (!hay.contains(q)) {
           return false;
         }
@@ -158,14 +159,13 @@ class ServersNotifier extends Notifier<ServersState> {
       return;
     }
     final pb.PingProgressEvent ping = event.pingProgress;
-    final List<pb.ServerSummary> updatedServers = state.servers
-        .map((pb.ServerSummary srv) {
-          if (srv.entryId == ping.entryId && ping.success) {
-            return srv.deepCopy()..latencyMs = ping.latencyMs;
-          }
-          return srv;
-        })
-        .toList(growable: false);
+    final List<pb.ServerSummary> updatedServers =
+        state.servers.map((pb.ServerSummary srv) {
+      if (srv.entryId == ping.entryId && ping.success) {
+        return srv.deepCopy()..latencyMs = ping.latencyMs;
+      }
+      return srv;
+    }).toList(growable: false);
 
     // Connect-time probing (`connect-probe-*`) updates cached latencies above,
     // but must not hijack the Servers screen's manual batch-ping state.
@@ -223,9 +223,8 @@ class ServersNotifier extends Notifier<ServersState> {
     }
     state = state.copyWith(
       servers: snap.servers.map((pb.ServerSummary s) => s.deepCopy()).toList(),
-      activeEntryId: snap.hasStatus()
-          ? snap.status.activeEntryId
-          : state.activeEntryId,
+      activeEntryId:
+          snap.hasStatus() ? snap.status.activeEntryId : state.activeEntryId,
       lastGoodEntryId: lastGood,
       isLoading: false,
       clearErrorMessage: true,
@@ -294,11 +293,10 @@ class ServersNotifier extends Notifier<ServersState> {
         reconnectIfActive: reconnectIfActive,
       ),
     );
-    final List<pb.ServerSummary> updated = state.servers
-        .map((pb.ServerSummary srv) {
-          return srv.deepCopy()..isLastUsed = (srv.entryId == resp.activeEntryId);
-        })
-        .toList(growable: false);
+    final List<pb.ServerSummary> updated =
+        state.servers.map((pb.ServerSummary srv) {
+      return srv.deepCopy()..isLastUsed = (srv.entryId == resp.activeEntryId);
+    }).toList(growable: false);
     state = state.copyWith(
       servers: updated,
       activeEntryId: resp.activeEntryId,
@@ -312,15 +310,55 @@ class ServersNotifier extends Notifier<ServersState> {
     final pb.ToggleFavoriteResponse resp = await client.toggleFavorite(
       pb.ToggleFavoriteRequest(entryId: entryId, isFavorite: isFavorite),
     );
-    final List<pb.ServerSummary> updated = state.servers
-        .map((pb.ServerSummary srv) {
-          if (srv.entryId == resp.entryId) {
-            return srv.deepCopy()..isFavorite = resp.isFavorite;
-          }
-          return srv;
-        })
-        .toList(growable: false);
+    final List<pb.ServerSummary> updated =
+        state.servers.map((pb.ServerSummary srv) {
+      if (srv.entryId == resp.entryId) {
+        return srv.deepCopy()..isFavorite = resp.isFavorite;
+      }
+      return srv;
+    }).toList(growable: false);
     state = state.copyWith(servers: updated);
+  }
+
+  Future<pb.ServerSummary> addManualServer(String uri,
+      {String name = ''}) async {
+    final EngineClient client = ref.read(engineClientProvider);
+    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    try {
+      final pb.AddManualServerResponse resp =
+          await client.addManualServer(uri, name: name);
+      final pb.ServerSummary server = resp.server.deepCopy();
+      state = state.copyWith(servers: <pb.ServerSummary>[
+        ...state.servers
+            .where((pb.ServerSummary s) => s.entryId != server.entryId),
+        server
+      ], isLoading: false);
+      return server;
+    } catch (err) {
+      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      rethrow;
+    }
+  }
+
+  Future<bool> deleteManualServer(String id) async {
+    final EngineClient client = ref.read(engineClientProvider);
+    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    try {
+      final pb.DeleteManualServerResponse resp =
+          await client.deleteManualServer(id);
+      if (resp.deleted) {
+        state = state.copyWith(
+            servers: state.servers
+                .where((pb.ServerSummary s) => s.entryId != id)
+                .toList(),
+            activeEntryId: state.activeEntryId == id ? '' : state.activeEntryId,
+            isLoading: false);
+      }
+      return resp.deleted;
+    } catch (err) {
+      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      rethrow;
+    }
   }
 
   Future<pb.PingServersResponse> pingServers({
@@ -367,9 +405,8 @@ class ServersNotifier extends Notifier<ServersState> {
         activePingOperationId: alreadyCompleted ? null : resp.operationId,
         clearActivePingOperationId: alreadyCompleted,
         pingCompleted: early?.completed ?? 0,
-        pingTotal: (early != null && early.total > 0)
-            ? early.total
-            : resp.total,
+        pingTotal:
+            (early != null && early.total > 0) ? early.total : resp.total,
         clearErrorMessage: true,
       );
       return resp;

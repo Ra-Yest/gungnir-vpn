@@ -18,6 +18,7 @@ class ServerListCard extends StatelessWidget {
     this.isPinnedPool = false,
     this.onTap,
     this.onToggleFavorite,
+    this.onDeleteManual,
   });
 
   final pb.ServerSummary server;
@@ -26,6 +27,7 @@ class ServerListCard extends StatelessWidget {
   final bool isPinnedPool;
   final VoidCallback? onTap;
   final VoidCallback? onToggleFavorite;
+  final VoidCallback? onDeleteManual;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +115,10 @@ class ServerListCard extends StatelessWidget {
                             : FontWeight.w500,
                       ),
                     ),
+                    if (server.isManual)
+                      Text(l10n.manualServerBadge,
+                          style: textTheme.labelSmall
+                              ?.copyWith(color: palette.accentText)),
                     if (subtitle.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 2),
                       Text(
@@ -121,9 +127,7 @@ class ServerListCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTokens.tabularFigures(
                           (textTheme.bodySmall ?? const TextStyle()).copyWith(
-                            color: isStub
-                                ? palette.warnText
-                                : palette.textDim,
+                            color: isStub ? palette.warnText : palette.textDim,
                           ),
                         ),
                       ),
@@ -156,6 +160,12 @@ class ServerListCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (server.isManual && onDeleteManual != null)
+                IconButton(
+                    key: ValueKey<String>('manual-delete-${server.entryId}'),
+                    onPressed: onDeleteManual,
+                    tooltip: l10n.manualServerDelete,
+                    icon: Icon(Icons.delete_outline, color: palette.danger)),
             ],
           ),
         ),

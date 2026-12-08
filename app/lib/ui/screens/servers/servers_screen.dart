@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
@@ -33,6 +34,7 @@ class ServersScreen extends ConsumerStatefulWidget {
   static const Key filterFavoritesKey =
       ValueKey<String>('servers-filter-favorites');
   static const Key pingButtonKey = ValueKey<String>('servers-ping-btn');
+  static const Key addManualButtonKey = ValueKey<String>('servers-add-manual');
   static const Key cancelPingButtonKey =
       ValueKey<String>('servers-cancel-ping-btn');
   static const Key refreshButtonKey = ValueKey<String>('servers-refresh-btn');
@@ -171,6 +173,85 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     GoRouter.maybeOf(context)?.go(AppRoutes.onboarding);
   }
 
+  Future<void> _addManualServer(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TextEditingController uri = TextEditingController();
+    final TextEditingController name = TextEditingController();
+    String? error;
+    await showDialog<void>(
+        context: context,
+        builder: (BuildContext dialogContext) => StatefulBuilder(
+            builder: (BuildContext context, StateSetter setDialogState) =>
+                AlertDialog(
+                  title: Text(l10n.manualServerAdd),
+                  content:
+                      Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    TextField(
+                        key: const ValueKey<String>('manual-uri-input'),
+                        controller: uri,
+                        decoration: InputDecoration(
+                            labelText: l10n.manualServerUrlHint)),
+                    TextButton.icon(
+                        onPressed: () async {
+                          final ClipboardData? data =
+                              await Clipboard.getData(Clipboard.kTextPlain);
+                          uri.text = data?.text ?? '';
+                        },
+                        icon: const Icon(Icons.content_paste),
+                        label: Text(l10n.subscriptionsPaste)),
+                    TextField(
+                        key: const ValueKey<String>('manual-name-input'),
+                        controller: name,
+                        decoration: InputDecoration(
+                            labelText: l10n.manualServerNameHint)),
+                    if (error != null)
+                      Text(error!,
+                          style:
+                              TextStyle(color: AppPalette.of(context).danger)),
+                  ]),
+                  actions: <Widget>[
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: Text(l10n.actionCancel)),
+                    FilledButton(
+                        key: const ValueKey<String>('manual-uri-submit'),
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(serversProvider.notifier)
+                                .addManualServer(uri.text.trim(),
+                                    name: name.text.trim());
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext);
+                            }
+                          } catch (e) {
+                            setDialogState(() => error = e.toString());
+                          }
+                        },
+                        child: Text(l10n.manualServerAdd)),
+                  ],
+                )));
+    WidgetsBinding.instance.addPostFrameCallback((_) { uri.dispose(); name.dispose(); });
+  }
+
+  Future<void> _deleteManualServer(
+      BuildContext context, pb.ServerSummary server) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? confirmed = await ConfirmSheet.show(context,
+        title: l10n.manualServerDelete,
+        message: l10n.manualServerDeleteMessage,
+        confirmLabel: l10n.manualServerDelete,
+        cancelLabel: l10n.actionCancel,
+        isDestructive: true);
+    if (confirmed == true) {
+      try {
+        await ref
+            .read(serversProvider.notifier)
+            .deleteManualServer(server.entryId);
+      } catch (_) {}
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -191,11 +272,11 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
     );
     final bool streamerMode = ref.watch(streamerModeProvider);
 
-    final bool isTunnelActive = status.state !=
-            pb.ConnectionState.CONNECTION_STATE_IDLE &&
-        status.state != pb.ConnectionState.CONNECTION_STATE_UNSPECIFIED &&
-        status.state != pb.ConnectionState.CONNECTION_STATE_ATTENTION &&
-        status.state != pb.ConnectionState.CONNECTION_STATE_FAULT;
+    final bool isTunnelActive =
+        status.state != pb.ConnectionState.CONNECTION_STATE_IDLE &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_UNSPECIFIED &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_ATTENTION &&
+            status.state != pb.ConnectionState.CONNECTION_STATE_FAULT;
 
     final String activeId = serversState.activeEntryId.isNotEmpty
         ? serversState.activeEntryId
@@ -301,6 +382,13 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                           color: palette.accent,
                         ),
                       ),
+                    IconButton(
+                      key: ServersScreen.addManualButtonKey,
+                      onPressed: () => _addManualServer(context),
+                      tooltip: l10n.manualServerAdd,
+                      icon:
+                          Icon(Icons.add_circle_outline, color: palette.accent),
+                    ),
                     IconButton(
                       key: ServersScreen.refreshButtonKey,
                       onPressed: serversState.isLoading ? null : _refreshAll,
@@ -503,9 +591,7 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
                     : null,
                 onAction: subNoticeEntry.action.isNotEmpty ? _refreshAll : null,
                 onDismiss: () {
-                  ref
-                      .read(subscriptionProvider.notifier)
-                      .dismissInlineNotice();
+                  ref.read(subscriptionProvider.notifier).dismissInlineNotice();
                 },
               ),
             ),
@@ -569,6 +655,8 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
         server.entryId,
         !server.isFavorite,
       ),
+      onDeleteManual:
+          server.isManual ? () => _deleteManualServer(context, server) : null,
     );
   }
 
@@ -647,50 +735,30 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-        if (sections.pinnedPools.isNotEmpty) ...<Widget>[
-          _SectionHeader(title: l10n.serversPinnedAutoSection),
-          const SizedBox(height: AppTokens.space4),
-          for (final pb.ServerSummary pool in sections.pinnedPools) ...<Widget>[
-            _buildServerCard(
-              keyPrefix: 'server-pool',
-              server: pool,
-              activeId: activeId,
-              streamerMode: streamerMode,
-              isTunnelActive: isTunnelActive,
-              isPinnedPool: true,
-            ),
-            const SizedBox(height: 6),
-          ],
-          const SizedBox(height: AppTokens.space4),
-        ],
-        if (sections.recentServers.isNotEmpty) ...<Widget>[
-          _SectionHeader(title: l10n.serversRecentSection),
-          const SizedBox(height: AppTokens.space4),
-          for (final pb.ServerSummary srv in sections.recentServers) ...<Widget>[
-            _buildServerCard(
-              keyPrefix: 'server-recent',
-              server: srv,
-              activeId: activeId,
-              streamerMode: streamerMode,
-              isTunnelActive: isTunnelActive,
-            ),
-            const SizedBox(height: 6),
-          ],
-          const SizedBox(height: AppTokens.space4),
-        ],
-        if (sections.useCountryGrouping) ...<Widget>[
-          for (final CountryServerGroup group in sections.countryGroups) ...<Widget>[
-            _CountryGroupHeader(
-              countryCode: group.countryCode.isNotEmpty
-                  ? group.countryCode
-                  : l10n.serversCountryOther,
-              hasCountryCode: group.countryCode.isNotEmpty,
-              count: group.servers.length,
-            ),
+          if (sections.pinnedPools.isNotEmpty) ...<Widget>[
+            _SectionHeader(title: l10n.serversPinnedAutoSection),
             const SizedBox(height: AppTokens.space4),
-            for (final pb.ServerSummary srv in group.servers) ...<Widget>[
+            for (final pb.ServerSummary pool
+                in sections.pinnedPools) ...<Widget>[
               _buildServerCard(
-                keyPrefix: 'server-item',
+                keyPrefix: 'server-pool',
+                server: pool,
+                activeId: activeId,
+                streamerMode: streamerMode,
+                isTunnelActive: isTunnelActive,
+                isPinnedPool: true,
+              ),
+              const SizedBox(height: 6),
+            ],
+            const SizedBox(height: AppTokens.space4),
+          ],
+          if (sections.recentServers.isNotEmpty) ...<Widget>[
+            _SectionHeader(title: l10n.serversRecentSection),
+            const SizedBox(height: AppTokens.space4),
+            for (final pb.ServerSummary srv
+                in sections.recentServers) ...<Widget>[
+              _buildServerCard(
+                keyPrefix: 'server-recent',
                 server: srv,
                 activeId: activeId,
                 streamerMode: streamerMode,
@@ -700,66 +768,92 @@ class _ServersScreenState extends ConsumerState<ServersScreen> {
             ],
             const SizedBox(height: AppTokens.space4),
           ],
-        ] else if (sections.regularServers.isNotEmpty) ...<Widget>[
-          _SectionHeader(title: l10n.serversAllSection),
-          const SizedBox(height: AppTokens.space4),
-          for (final pb.ServerSummary srv in sections.regularServers) ...<Widget>[
-            _buildServerCard(
-              keyPrefix: 'server-item',
-              server: srv,
-              activeId: activeId,
-              streamerMode: streamerMode,
-              isTunnelActive: isTunnelActive,
-            ),
-            const SizedBox(height: 6),
+          if (sections.useCountryGrouping) ...<Widget>[
+            for (final CountryServerGroup group
+                in sections.countryGroups) ...<Widget>[
+              _CountryGroupHeader(
+                countryCode: group.countryCode.isNotEmpty
+                    ? group.countryCode
+                    : l10n.serversCountryOther,
+                hasCountryCode: group.countryCode.isNotEmpty,
+                count: group.servers.length,
+              ),
+              const SizedBox(height: AppTokens.space4),
+              for (final pb.ServerSummary srv in group.servers) ...<Widget>[
+                _buildServerCard(
+                  keyPrefix: 'server-item',
+                  server: srv,
+                  activeId: activeId,
+                  streamerMode: streamerMode,
+                  isTunnelActive: isTunnelActive,
+                ),
+                const SizedBox(height: 6),
+              ],
+              const SizedBox(height: AppTokens.space4),
+            ],
+          ] else if (sections.regularServers.isNotEmpty) ...<Widget>[
+            _SectionHeader(title: l10n.serversAllSection),
+            const SizedBox(height: AppTokens.space4),
+            for (final pb.ServerSummary srv
+                in sections.regularServers) ...<Widget>[
+              _buildServerCard(
+                keyPrefix: 'server-item',
+                server: srv,
+                activeId: activeId,
+                streamerMode: streamerMode,
+                isTunnelActive: isTunnelActive,
+              ),
+              const SizedBox(height: 6),
+            ],
           ],
-        ],
-        if (sections.stubServers.isNotEmpty) ...<Widget>[
-          const SizedBox(height: AppTokens.space8),
-          Material(
-            color: palette.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-              side: BorderSide(
-                color: palette.outline,
-                width: AppTokens.outlineWidth,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                dividerColor: Colors.transparent,
-              ),
-              child: ExpansionTile(
-                key: ServersScreen.stubExpansionKey,
-                initiallyExpanded: false,
-                iconColor: palette.textDim,
-                collapsedIconColor: palette.textDim,
-                title: Text(
-                  l10n.serversStubSection(sections.stubServers.length),
-                  style: textTheme.labelLarge?.copyWith(color: palette.textDim),
+          if (sections.stubServers.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppTokens.space8),
+            Material(
+              color: palette.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+                side: BorderSide(
+                  color: palette.outline,
+                  width: AppTokens.outlineWidth,
                 ),
-                childrenPadding: const EdgeInsets.fromLTRB(
-                  AppTokens.space12,
-                  0,
-                  AppTokens.space12,
-                  AppTokens.space12,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  dividerColor: Colors.transparent,
                 ),
-                children: <Widget>[
-                  for (final pb.ServerSummary stub in sections.stubServers) ...<Widget>[
-                    ServerListCard(
-                      key: ValueKey<String>('server-stub-${stub.entryId}'),
-                      server: stub,
-                      isSelected: false,
-                      streamerMode: streamerMode,
-                    ),
-                    const SizedBox(height: AppTokens.space8),
+                child: ExpansionTile(
+                  key: ServersScreen.stubExpansionKey,
+                  initiallyExpanded: false,
+                  iconColor: palette.textDim,
+                  collapsedIconColor: palette.textDim,
+                  title: Text(
+                    l10n.serversStubSection(sections.stubServers.length),
+                    style:
+                        textTheme.labelLarge?.copyWith(color: palette.textDim),
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(
+                    AppTokens.space12,
+                    0,
+                    AppTokens.space12,
+                    AppTokens.space12,
+                  ),
+                  children: <Widget>[
+                    for (final pb.ServerSummary stub
+                        in sections.stubServers) ...<Widget>[
+                      ServerListCard(
+                        key: ValueKey<String>('server-stub-${stub.entryId}'),
+                        server: stub,
+                        isSelected: false,
+                        streamerMode: streamerMode,
+                      ),
+                      const SizedBox(height: AppTokens.space8),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
         ],
       ),
     );
@@ -867,10 +961,12 @@ class _CompactFilterToggle extends StatelessWidget {
               ),
               child: Container(
                 height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppTokens.space12),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: !favoritesOnly ? palette.surfaceHi : Colors.transparent,
+                  color:
+                      !favoritesOnly ? palette.surfaceHi : Colors.transparent,
                   borderRadius: const BorderRadius.horizontal(
                     left: Radius.circular(AppTokens.space12),
                   ),
@@ -878,7 +974,8 @@ class _CompactFilterToggle extends StatelessWidget {
                 child: Text(
                   allLabel,
                   style: textTheme.labelMedium?.copyWith(
-                    color: !favoritesOnly ? palette.accentText : palette.textDim,
+                    color:
+                        !favoritesOnly ? palette.accentText : palette.textDim,
                   ),
                 ),
               ),
@@ -908,7 +1005,8 @@ class _CompactFilterToggle extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: favoritesOnly ? palette.surfaceHi : Colors.transparent,
+                    color:
+                        favoritesOnly ? palette.surfaceHi : Colors.transparent,
                     borderRadius: const BorderRadius.horizontal(
                       right: Radius.circular(AppTokens.space12),
                     ),

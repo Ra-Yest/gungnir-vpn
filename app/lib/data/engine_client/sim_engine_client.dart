@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
@@ -42,6 +43,9 @@ class SimEngineClient implements EngineClient {
   late SimScenario _scenario;
   late pb.EngineStatus _status;
   late pb.SubscriptionInfo _subscription;
+  List<pb.SubscriptionInfo> _subscriptions = <pb.SubscriptionInfo>[];
+  final Map<String, String> _subscriptionUrls = <String, String>{};
+  final Map<String, String> _manualUris = <String, String>{};
   late List<pb.ServerSummary> _servers;
   late pb.Settings _settings;
   late pb.ZapretStatus _zapret;
@@ -72,7 +76,8 @@ class SimEngineClient implements EngineClient {
   Stream<pb.EngineEvent> get events => _eventsController.stream;
 
   @override
-  Stream<pb.GetSnapshotResponse> get resyncSnapshots => _resyncController.stream;
+  Stream<pb.GetSnapshotResponse> get resyncSnapshots =>
+      _resyncController.stream;
 
   SimScenario get scenario => _scenario;
 
@@ -247,11 +252,19 @@ class SimEngineClient implements EngineClient {
         _servers = _defaultServers('sub-primary');
         break;
     }
+    _subscriptions = _subscription.id.isEmpty
+        ? <pb.SubscriptionInfo>[]
+        : <pb.SubscriptionInfo>[_subscription];
+    _subscriptionUrls.clear();
+    _manualUris.clear();
   }
 
   /// Replaces the simulator subscription (useful for `<24h` / `total=0` tests).
   void setSubscriptionForTest(pb.SubscriptionInfo sub) {
     _subscription = normalizeSubscriptionInfo(sub);
+    _subscriptions = _subscription.id.isEmpty
+        ? <pb.SubscriptionInfo>[]
+        : <pb.SubscriptionInfo>[_subscription];
     _emitEvent(
       pb.EngineEvent(
         userInfo: pb.UserInfoEvent(subscription: _subscription.deepCopy()),
@@ -458,8 +471,8 @@ class SimEngineClient implements EngineClient {
 
   @override
   Future<pb.HelloResponse> hello(pb.HelloRequest request) async {
-    final bool compatible =
-        request.protocolVersion == 0 || request.protocolVersion == kIpcProtocolVersion;
+    final bool compatible = request.protocolVersion == 0 ||
+        request.protocolVersion == kIpcProtocolVersion;
     return pb.HelloResponse(
       protocolVersion: kIpcProtocolVersion,
       compatible: compatible,
@@ -485,13 +498,21 @@ class SimEngineClient implements EngineClient {
       currentSeq: Int64(_seq),
       status: _status.deepCopy(),
       subscription: _subscription.deepCopy(),
+      subscriptions: _subscriptions
+          .map((pb.SubscriptionInfo sub) =>
+              sub.deepCopy()..isActive = sub.id == _subscription.id)
+          .toList(),
+      activeSubscriptionId: _subscription.id,
       servers: includeServers
           ? _servers.map((pb.ServerSummary s) => s.deepCopy()).toList()
           : const <pb.ServerSummary>[],
       settings: _settings.deepCopy(),
       zapret: _zapret.deepCopy(),
       recentTimeline: includeTimeline
-          ? _timeline.take(50).map((pb.TimelineEntry e) => e.deepCopy()).toList()
+          ? _timeline
+              .take(50)
+              .map((pb.TimelineEntry e) => e.deepCopy())
+              .toList()
           : const <pb.TimelineEntry>[],
     );
   }
@@ -502,7 +523,8 @@ class SimEngineClient implements EngineClient {
         _status.state == pb.ConnectionState.CONNECTION_STATE_FAULT) {
       throw EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
-        message: 'must call ResetError before Connect from ${_status.state.name}',
+        message:
+            'must call ResetError before Connect from ${_status.state.name}',
       );
     }
     if (_status.state != pb.ConnectionState.CONNECTION_STATE_IDLE) {
@@ -779,7 +801,8 @@ class SimEngineClient implements EngineClient {
   }
 
   @override
-  Future<pb.SubscribeEventsResponse> subscribeEvents({Int64? lastSeenSeq}) async {
+  Future<pb.SubscribeEventsResponse> subscribeEvents(
+      {Int64? lastSeenSeq}) async {
     final int seen = lastSeenSeq?.toInt() ?? 0;
     return pb.SubscribeEventsResponse(
       currentSeq: Int64(_seq),
@@ -798,12 +821,24 @@ class SimEngineClient implements EngineClient {
         reasonCode: pb.ReasonCode.REASON_CODE_SUB_FETCH_FAIL,
       );
     }
+    final String id =
+        'sub-sim-${request.url.hashCode.toUnsigned(32).toRadixString(16)}';
+    final pb.SubscriptionInfo? existing =
+        _subscriptions.where((pb.SubscriptionInfo s) => s.id == id).firstOrNull;
+    _subscription = existing ?? (_subscription.deepCopy()..id = id);
     if (request.titleOverride.trim().isNotEmpty) {
       _subscription.title = request.titleOverride.trim();
+    } else if (_subscription.title.isEmpty) {
+      _subscription.title = request.url;
     }
+    if (existing == null) _subscriptions.add(_subscription);
+    _subscriptionUrls[id] = request.url;
     _subscription.lastUpdatedUnix =
         Int64(DateTime.now().millisecondsSinceEpoch ~/ 1000);
     _subscription = normalizeSubscriptionInfo(_subscription);
+    _subscriptions = _subscriptions
+        .map((pb.SubscriptionInfo s) => s.id == id ? _subscription : s)
+        .toList();
     _emitEvent(
       pb.EngineEvent(
         userInfo: pb.UserInfoEvent(subscription: _subscription.deepCopy()),
@@ -820,6 +855,17 @@ class SimEngineClient implements EngineClient {
   Future<pb.RefreshSubscriptionResponse> refreshSubscription(
     pb.RefreshSubscriptionRequest request,
   ) async {
+    if (request.subscriptionId.isNotEmpty) {
+      final pb.SubscriptionInfo? target = _subscriptions
+          .where((pb.SubscriptionInfo s) => s.id == request.subscriptionId)
+          .firstOrNull;
+      if (target == null) {
+        throw const EngineRpcException(
+            code: pb.ErrorCode.ERROR_CODE_NOT_FOUND,
+            message: 'subscription not found');
+      }
+      _subscription = target;
+    }
     _subscription.lastUpdatedUnix =
         Int64(DateTime.now().millisecondsSinceEpoch ~/ 1000);
     _subscription = normalizeSubscriptionInfo(_subscription);
@@ -845,19 +891,207 @@ class SimEngineClient implements EngineClient {
         message: 'subscription_id is required',
       );
     }
-    if (_subscription.id != subscriptionId.trim()) {
+    if (!_subscriptions
+        .any((pb.SubscriptionInfo s) => s.id == subscriptionId.trim())) {
       throw EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_NOT_FOUND,
         message: 'subscription not found: $subscriptionId',
       );
     }
-    _servers = <pb.ServerSummary>[];
-    _subscription = pb.SubscriptionInfo();
+    _subscriptions
+        .removeWhere((pb.SubscriptionInfo s) => s.id == subscriptionId);
+    _subscriptionUrls.remove(subscriptionId);
+    _servers.removeWhere(
+        (pb.ServerSummary s) => s.subscriptionId == subscriptionId);
+    if (_subscription.id == subscriptionId) {
+      _subscription =
+          _subscriptions.isEmpty ? pb.SubscriptionInfo() : _subscriptions.first;
+    }
     return pb.DeleteSubscriptionResponse(deleted: true);
   }
 
   @override
-  Future<pb.ListServersResponse> listServers(pb.ListServersRequest request) async {
+  Future<pb.SetActiveSubscriptionResponse> setActiveSubscription(
+      String subscriptionId) async {
+    final pb.SubscriptionInfo? target = _subscriptions
+        .where((pb.SubscriptionInfo s) => s.id == subscriptionId)
+        .firstOrNull;
+    if (target == null) {
+      throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_NOT_FOUND,
+          message: 'subscription not found');
+    }
+    _subscription = target;
+    return pb.SetActiveSubscriptionResponse(
+        activeSubscriptionId: subscriptionId);
+  }
+
+  @override
+  Future<pb.AddManualServerResponse> addManualServer(String uri,
+      {String name = ''}) async {
+    final Uri? parsed = Uri.tryParse(uri);
+    final bool validUuid = parsed != null &&
+        RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+            .hasMatch(parsed.userInfo);
+    if (parsed == null ||
+        parsed.scheme != 'vless' ||
+        !validUuid ||
+        parsed.host.isEmpty ||
+        parsed.port < 1 ||
+        parsed.port > 65535 ||
+        !<String>{'none', 'tls', 'reality'}
+            .contains(parsed.queryParameters['security'] ?? 'none') ||
+        (parsed.queryParameters['security'] == 'reality' &&
+            (parsed.queryParameters['pbk'] ?? '').isEmpty) ||
+        !<String>{'tcp', 'raw', 'ws', 'grpc', 'xhttp'}
+            .contains(parsed.queryParameters['type'] ?? 'tcp')) {
+      throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
+          message: 'Неверная ссылка vless://');
+    }
+    final String id =
+        'manual-sim-${uri.hashCode.toUnsigned(32).toRadixString(16)}';
+    final pb.ServerSummary server = pb.ServerSummary(
+        entryId: id,
+        subscriptionId: 'manual',
+        remarks: name.trim().isNotEmpty
+            ? name.trim()
+            : (parsed.fragment.isNotEmpty ? parsed.fragment : parsed.host),
+        serverClass: pb.ServerClass.SERVER_CLASS_SINGLE,
+        nodeCount: 1,
+        activeOutboundTag: 'proxy',
+        isManual: true);
+    _servers.removeWhere((pb.ServerSummary s) => s.entryId == id);
+    _servers.add(server);
+    _manualUris[id] = uri;
+    return pb.AddManualServerResponse(server: server.deepCopy());
+  }
+
+  @override
+  Future<pb.DeleteManualServerResponse> deleteManualServer(
+      String serverId) async {
+    if (!_manualUris.containsKey(serverId)) {
+      throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_NOT_FOUND,
+          message: 'manual server not found');
+    }
+    _manualUris.remove(serverId);
+    _servers.removeWhere((pb.ServerSummary s) => s.entryId == serverId);
+    if (_status.activeEntryId == serverId) _status.activeEntryId = '';
+    return pb.DeleteManualServerResponse(deleted: true);
+  }
+
+  @override
+  Future<pb.ExportSettingsBackupResponse> exportSettingsBackup(
+      {bool includeSecrets = false}) async {
+    final Map<String, Object?> data = <String, Object?>{
+      'schema_version': 1,
+      'settings': _settings.toProto3Json(),
+      'favorites': _servers
+          .where((pb.ServerSummary s) => s.isFavorite)
+          .map((pb.ServerSummary s) => s.entryId)
+          .toList(),
+      'zapret': <String, Object?>{
+        'strategy_id': _zapret.activeStrategyId,
+        'game_filter_mode': _zapret.gameFilterMode.value,
+        'ipset_mode': _zapret.ipsetMode.value,
+      }
+    };
+    if (includeSecrets) {
+      data['subscriptions'] = _subscriptionUrls.entries
+          .map((MapEntry<String, String> e) => <String, String>{
+                'title': _subscriptions
+                    .firstWhere((pb.SubscriptionInfo s) => s.id == e.key)
+                    .title,
+                'url': e.value
+              })
+          .toList();
+      data['manual_servers'] = _manualUris.entries
+          .map((MapEntry<String, String> e) => <String, String>{
+                'name': _servers
+                    .firstWhere((pb.ServerSummary s) => s.entryId == e.key)
+                    .remarks,
+                'uri': e.value
+              })
+          .toList();
+    }
+    return pb.ExportSettingsBackupResponse(
+        payload: utf8.encode(jsonEncode(data)));
+  }
+
+  @override
+  Future<pb.ImportSettingsBackupResponse> importSettingsBackup(
+      List<int> payload) async {
+    if (payload.length >= 256 * 1024) {
+      throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
+          message: 'Backup too large');
+    }
+    try {
+      final Object? decoded = jsonDecode(utf8.decode(payload));
+      if (decoded is! Map<String, dynamic> ||
+          decoded['schema_version'] != 1 ||
+          decoded['settings'] is! Map ||
+          decoded['favorites'] is! List ||
+          decoded['zapret'] is! Map) {
+        throw const FormatException();
+      }
+      final pb.Settings restoredSettings =
+          pb.Settings.fromJson(jsonEncode(decoded['settings']));
+      final List<dynamic> subscriptions = decoded['subscriptions'] is List
+          ? decoded['subscriptions'] as List<dynamic>
+          : <dynamic>[];
+      final List<dynamic> manuals = decoded['manual_servers'] is List
+          ? decoded['manual_servers'] as List<dynamic>
+          : <dynamic>[];
+      for (final dynamic item in subscriptions) {
+        if (item is! Map ||
+            item['url'] is! String ||
+            !Uri.parse(item['url'] as String).hasAuthority) {
+          throw const FormatException();
+        }
+      }
+      for (final dynamic item in manuals) {
+        if (item is! Map ||
+            item['uri'] is! String ||
+            Uri.tryParse(item['uri'] as String)?.scheme != 'vless') {
+          throw const FormatException();
+        }
+      }
+      _settings = restoredSettings;
+      for (final dynamic item in subscriptions) {
+        await addSubscription(pb.AddSubscriptionRequest(
+            url: item['url'] as String,
+            titleOverride:
+                item['title'] is String ? item['title'] as String : ''));
+      }
+      for (final dynamic item in manuals) {
+        await addManualServer(item['uri'] as String,
+            name: item['name'] is String ? item['name'] as String : '');
+      }
+      final Set<String> favorites =
+          (decoded['favorites'] as List<dynamic>).whereType<String>().toSet();
+      for (final pb.ServerSummary server in _servers) {
+        server.isFavorite = favorites.contains(server.entryId);
+      }
+      final Map<dynamic, dynamic> zapret =
+          decoded['zapret'] as Map<dynamic, dynamic>;
+      if (zapret['strategy_id'] is String) {
+        _zapret.activeStrategyId = zapret['strategy_id'] as String;
+      }
+      return pb.ImportSettingsBackupResponse(
+          subscriptionsImported: subscriptions.length,
+          manualServersImported: manuals.length);
+    } catch (_) {
+      throw const EngineRpcException(
+          code: pb.ErrorCode.ERROR_CODE_INVALID_ARGUMENT,
+          message: 'Invalid backup JSON');
+    }
+  }
+
+  @override
+  Future<pb.ListServersResponse> listServers(
+      pb.ListServersRequest request) async {
     final String subFilter = request.subscriptionId.trim();
     final String query = request.query.trim().toLowerCase();
     String lastGoodId = '';
@@ -875,7 +1109,8 @@ class SimEngineClient implements EngineClient {
       }
       if (query.isNotEmpty) {
         final String hay =
-            '${srv.remarks} ${srv.description} ${srv.countryCode}'.toLowerCase();
+            '${srv.remarks} ${srv.description} ${srv.countryCode}'
+                .toLowerCase();
         if (!hay.contains(query)) {
           continue;
         }
@@ -1052,11 +1287,11 @@ class SimEngineClient implements EngineClient {
         prev.bootstrapDns != next.bootstrapDns ||
         prev.rules != next.rules;
 
-    final bool isActive =
-        _status.state == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
-            _status.state ==
-                pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
-            _status.state == pb.ConnectionState.CONNECTION_STATE_DEGRADED;
+    final bool isActive = _status.state ==
+            pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+        _status.state ==
+            pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
+        _status.state == pb.ConnectionState.CONNECTION_STATE_DEGRADED;
 
     bool hotApplied = false;
     if (liveChanged && isActive) {
@@ -1157,7 +1392,8 @@ class SimEngineClient implements EngineClient {
     for (final pb.DomainRule dr in _settings.rules.domainRules) {
       final String pat = dr.pattern.trim().toLowerCase();
       if (pat.isNotEmpty && (domain == pat || domain.endsWith('.$pat'))) {
-        final bool viaVpn = dr.action == pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY;
+        final bool viaVpn =
+            dr.action == pb.DomainRuleAction.DOMAIN_RULE_ACTION_PROXY;
         return pb.TestRouteResponse(
           outboundTag: viaVpn
               ? (_status.activeOutboundTag.isEmpty

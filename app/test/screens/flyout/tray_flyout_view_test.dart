@@ -375,13 +375,12 @@ void main() {
       expect(fav1Height, greaterThanOrEqualTo(34.0));
       expect(fav1Height, lessThanOrEqualTo(40.0));
       expect(
-        find.descendant(of: fav1Row, matching: find.byIcon(Icons.check_rounded)),
+        find.descendant(
+            of: fav1Row, matching: find.byIcon(Icons.check_rounded)),
         findsOneWidget,
       );
       final Material fav1Material = tester.widget<Material>(
-        find
-            .descendant(of: fav1Row, matching: find.byType(Material))
-            .first,
+        find.descendant(of: fav1Row, matching: find.byType(Material)).first,
       );
       expect(fav1Material.color, AppTokens.surfaceHi);
 
@@ -636,9 +635,8 @@ void main() {
         );
         addTearDown(sim.dispose);
 
-        final ThemeData theme = brightness == Brightness.dark
-            ? AppTheme.dark()
-            : AppTheme.light();
+        final ThemeData theme =
+            brightness == Brightness.dark ? AppTheme.dark() : AppTheme.light();
 
         final ProviderContainer container = await _pumpFlyoutHarness(
           tester,
@@ -736,6 +734,24 @@ void main() {
       expect(container.read(windowModeProvider), WindowMode.main);
       expect(find.text('MAIN_HOME_MARKER'), findsOneWidget);
       expect(find.byType(TrayFlyoutView), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets(
+        'manual favorite remains available at 320x420 without a subscription',
+        (WidgetTester tester) async {
+      final SimEngineClient sim = SimEngineClient();
+      addTearDown(sim.dispose);
+      final String subId = (await sim.getSnapshot()).subscription.id;
+      await sim.deleteSubscription(subId);
+      final pb.ServerSummary manual = (await sim.addManualServer(
+              'vless://11111111-2222-4333-8444-555555555555@example.com:443'))
+          .server;
+      await sim.toggleFavorite(
+          pb.ToggleFavoriteRequest(entryId: manual.entryId, isFavorite: true));
+      await _pumpFlyoutHarness(tester,
+          client: sim, reasonsRepo: _loadSyncReasonsRepo());
+      expect(find.text('Ручной'), findsNothing);
+      expect(find.byKey(TrayFlyoutView.serverCardKey), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

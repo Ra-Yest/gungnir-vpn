@@ -14,6 +14,7 @@ import '../../../domain/reason_entry.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
+import 'subscription_manager.dart';
 
 /// Modal bottom sheet presenting full subscription details (`TDD §6.5.3`):
 /// - Profile title, circular traffic usage indicator (`∞` for `total=0`)
@@ -201,7 +202,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                       sub != null && sub.title.isNotEmpty
                           ? sub.title
                           : l10n.homeSubscriptionSheetTitle,
-                      style: textTheme.titleLarge?.copyWith(color: palette.text),
+                      style:
+                          textTheme.titleLarge?.copyWith(color: palette.text),
                     ),
                   ),
                   IconButton(
@@ -235,6 +237,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                 ),
                 const SizedBox(height: AppTokens.space12),
               ],
+              const SubscriptionManager(),
+              const SizedBox(height: AppTokens.space12),
               if (!subState.hasActiveSubscription || sub == null) ...<Widget>[
                 EmptyState(
                   icon: Icons.credit_card_off_outlined,
@@ -249,8 +253,7 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                     label: Text(l10n.actionAddSubscription),
                   ),
                 ),
-              ]
-              else ...<Widget>[
+              ] else ...<Widget>[
                 _CircularSubscriptionSummary(
                   sub: sub,
                   subState: subState,
@@ -290,8 +293,8 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet> {
                   const SizedBox(height: AppTokens.space12),
                   _HwidStatusCard(
                     sub: sub,
-                    onCopyHwid: () =>
-                        unawaited(_copyMaskedHwid(context, sub.hwid.maskedHwid)),
+                    onCopyHwid: () => unawaited(
+                        _copyMaskedHwid(context, sub.hwid.maskedHwid)),
                     onResetHwid: sub.alwaysHwidEnabled
                         ? null
                         : () => unawaited(_confirmAndResetHwid(context, sub)),
@@ -383,8 +386,7 @@ class _CircularSubscriptionSummary extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    final int usedBytes =
-        sub.uploadBytes.toInt() + sub.downloadBytes.toInt();
+    final int usedBytes = sub.uploadBytes.toInt() + sub.downloadBytes.toInt();
     final bool unlimited = subState.isUnlimited;
     final int percent = subState.usagePercent;
     final bool quotaExceeded = !unlimited && sub.isQuotaExceeded;
@@ -417,8 +419,7 @@ class _CircularSubscriptionSummary extends StatelessWidget {
       expiryColor = palette.warnText;
     } else {
       expiryStatusText = l10n.daysRemaining(sub.daysRemaining);
-      expiryColor =
-          sub.daysRemaining <= 3 ? palette.warnText : palette.textDim;
+      expiryColor = sub.daysRemaining <= 3 ? palette.warnText : palette.textDim;
     }
 
     final String trafficSummary = unlimited
@@ -450,9 +451,7 @@ class _CircularSubscriptionSummary extends StatelessWidget {
                 ),
                 child: Center(
                   child: Text(
-                    unlimited
-                        ? l10n.subscriptionUnlimitedSymbol
-                        : '$percent%',
+                    unlimited ? l10n.subscriptionUnlimitedSymbol : '$percent%',
                     style: AppTokens.tabularFigures(
                       (textTheme.titleMedium ?? const TextStyle()).copyWith(
                         color: palette.text,
@@ -745,8 +744,8 @@ class _HwidDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final TextStyle valueStyle =
-        (textTheme.bodySmall ?? const TextStyle()).copyWith(color: palette.text);
+    final TextStyle valueStyle = (textTheme.bodySmall ?? const TextStyle())
+        .copyWith(color: palette.text);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space4),
       child: Row(
@@ -759,7 +758,8 @@ class _HwidDetailRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: tabular ? AppTokens.tabularFigures(valueStyle) : valueStyle,
+              style:
+                  tabular ? AppTokens.tabularFigures(valueStyle) : valueStyle,
             ),
           ),
         ],

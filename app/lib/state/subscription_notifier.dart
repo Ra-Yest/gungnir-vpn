@@ -13,6 +13,8 @@ import 'providers.dart';
 class SubscriptionState {
   const SubscriptionState({
     this.subscription,
+    this.subscriptions = const <pb.SubscriptionInfo>[],
+    this.activeSubscriptionId = '',
     this.lastReasonCode = pb.ReasonCode.REASON_CODE_UNSPECIFIED,
     this.hasLoadedSnapshot = false,
     this.isLoading = false,
@@ -20,6 +22,8 @@ class SubscriptionState {
   });
 
   final pb.SubscriptionInfo? subscription;
+  final List<pb.SubscriptionInfo> subscriptions;
+  final String activeSubscriptionId;
   final pb.ReasonCode lastReasonCode;
   final bool hasLoadedSnapshot;
   final bool isLoading;
@@ -64,6 +68,8 @@ class SubscriptionState {
 
   SubscriptionState copyWith({
     pb.SubscriptionInfo? subscription,
+    List<pb.SubscriptionInfo>? subscriptions,
+    String? activeSubscriptionId,
     bool clearSubscription = false,
     pb.ReasonCode? lastReasonCode,
     bool? hasLoadedSnapshot,
@@ -74,6 +80,8 @@ class SubscriptionState {
     return SubscriptionState(
       subscription:
           clearSubscription ? null : (subscription ?? this.subscription),
+      subscriptions: subscriptions ?? this.subscriptions,
+      activeSubscriptionId: activeSubscriptionId ?? this.activeSubscriptionId,
       lastReasonCode: lastReasonCode ?? this.lastReasonCode,
       hasLoadedSnapshot: hasLoadedSnapshot ?? this.hasLoadedSnapshot,
       isLoading: isLoading ?? this.isLoading,
@@ -87,6 +95,8 @@ class SubscriptionState {
     return identical(this, other) ||
         (other is SubscriptionState &&
             other.subscription == subscription &&
+            listEquals(other.subscriptions, subscriptions) &&
+            other.activeSubscriptionId == activeSubscriptionId &&
             other.lastReasonCode == lastReasonCode &&
             other.hasLoadedSnapshot == hasLoadedSnapshot &&
             other.isLoading == isLoading &&
@@ -96,6 +106,8 @@ class SubscriptionState {
   @override
   int get hashCode => Object.hash(
         subscription,
+        Object.hashAll(subscriptions),
+        activeSubscriptionId,
         lastReasonCode,
         hasLoadedSnapshot,
         isLoading,
@@ -136,9 +148,23 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   void applySnapshot(pb.GetSnapshotResponse snap) {
+    final List<pb.SubscriptionInfo> all = snap.subscriptions.isNotEmpty
+        ? snap.subscriptions
+            .map(normalizeSubscriptionInfo)
+            .toList(growable: false)
+        : (snap.hasSubscription() && snap.subscription.id.isNotEmpty
+            ? <pb.SubscriptionInfo>[
+                normalizeSubscriptionInfo(snap.subscription)
+              ]
+            : <pb.SubscriptionInfo>[]);
+    final String activeId = snap.activeSubscriptionId.isNotEmpty
+        ? snap.activeSubscriptionId
+        : (snap.hasSubscription() ? snap.subscription.id : '');
     if (!snap.hasSubscription() || snap.subscription.id.trim().isEmpty) {
       state = state.copyWith(
         clearSubscription: true,
+        subscriptions: all,
+        activeSubscriptionId: activeId,
         hasLoadedSnapshot: true,
         isLoading: false,
         clearErrorMessage: true,
@@ -147,6 +173,8 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     }
     state = state.copyWith(
       subscription: normalizeSubscriptionInfo(snap.subscription),
+      subscriptions: all,
+      activeSubscriptionId: activeId,
       hasLoadedSnapshot: true,
       isLoading: false,
       clearErrorMessage: true,
@@ -179,6 +207,14 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
           : null;
       state = state.copyWith(
         subscription: sub,
+        subscriptions: sub == null
+            ? state.subscriptions
+            : <pb.SubscriptionInfo>[
+                ...state.subscriptions
+                    .where((pb.SubscriptionInfo s) => s.id != sub.id),
+                sub
+              ],
+        activeSubscriptionId: sub?.id ?? state.activeSubscriptionId,
         lastReasonCode: reason,
         isLoading: false,
       );
@@ -189,7 +225,14 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
               (isUpdatingSameSub &&
                   reason != pb.ReasonCode.REASON_CODE_UNSPECIFIED));
       if (!shouldPreserveServers) {
-        ref.read(serversProvider.notifier).applyServerList(resp.servers);
+        final List<pb.ServerSummary> manual = ref
+            .read(serversProvider)
+            .servers
+            .where((pb.ServerSummary s) => s.isManual)
+            .toList();
+        ref
+            .read(serversProvider.notifier)
+            .applyServerList(<pb.ServerSummary>[...resp.servers, ...manual]);
       }
       return resp;
     } catch (err) {
@@ -215,13 +258,30 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
           ? normalizeSubscriptionInfo(resp.subscription)
           : state.subscription;
       state = state.copyWith(
-        subscription: sub,
+        subscription: id == state.activeSubscriptionId ||
+                state.activeSubscriptionId.isEmpty
+            ? sub
+            : state.subscription,
+        subscriptions: sub == null
+            ? state.subscriptions
+            : state.subscriptions
+                .map((pb.SubscriptionInfo s) => s.id == sub.id ? sub : s)
+                .toList(),
         lastReasonCode: reason,
         isLoading: false,
       );
-      if (resp.servers.isNotEmpty ||
-          reason == pb.ReasonCode.REASON_CODE_UNSPECIFIED) {
-        ref.read(serversProvider.notifier).applyServerList(resp.servers);
+      if ((id == state.activeSubscriptionId ||
+              state.activeSubscriptionId.isEmpty) &&
+          (resp.servers.isNotEmpty ||
+              reason == pb.ReasonCode.REASON_CODE_UNSPECIFIED)) {
+        final List<pb.ServerSummary> manual = ref
+            .read(serversProvider)
+            .servers
+            .where((pb.ServerSummary s) => s.isManual)
+            .toList();
+        ref
+            .read(serversProvider.notifier)
+            .applyServerList(<pb.ServerSummary>[...resp.servers, ...manual]);
       }
       return resp;
     } catch (err) {
@@ -238,20 +298,27 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       final pb.DeleteSubscriptionResponse resp =
           await client.deleteSubscription(id);
       if (resp.deleted) {
-        state = state.copyWith(
-          clearSubscription: true,
-          lastReasonCode: pb.ReasonCode.REASON_CODE_UNSPECIFIED,
-          isLoading: false,
-        );
-        ref.read(serversProvider.notifier).applyServerList(
-              const <pb.ServerSummary>[],
-              activeEntryId: '',
-              lastGoodEntryId: '',
-            );
+        final pb.GetSnapshotResponse snap = await client.getSnapshot();
+        applySnapshot(snap);
+        ref.read(serversProvider.notifier).applySnapshot(snap);
       } else {
         state = state.copyWith(isLoading: false);
       }
       return resp.deleted;
+    } catch (err) {
+      state = state.copyWith(isLoading: false, errorMessage: err.toString());
+      rethrow;
+    }
+  }
+
+  Future<void> setActiveSubscription(String id) async {
+    final EngineClient client = ref.read(engineClientProvider);
+    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    try {
+      await client.setActiveSubscription(id);
+      final pb.GetSnapshotResponse snap = await client.getSnapshot();
+      applySnapshot(snap);
+      ref.read(serversProvider.notifier).applySnapshot(snap);
     } catch (err) {
       state = state.copyWith(isLoading: false, errorMessage: err.toString());
       rethrow;

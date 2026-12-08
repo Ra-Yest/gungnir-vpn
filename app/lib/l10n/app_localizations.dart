@@ -2739,6 +2739,78 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Светлая'**
   String get settingsThemeLight;
+
+  /// No description provided for @subscriptionsActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'Активная'**
+  String get subscriptionsActive;
+
+  /// No description provided for @subscriptionsAddUrl.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить подписку'**
+  String get subscriptionsAddUrl;
+
+  /// No description provided for @subscriptionsUrlHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка на подписку'**
+  String get subscriptionsUrlHint;
+
+  /// No description provided for @subscriptionsPaste.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вставить'**
+  String get subscriptionsPaste;
+
+  /// No description provided for @subscriptionsSwitch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сделать активной'**
+  String get subscriptionsSwitch;
+
+  /// No description provided for @manualServerAdd.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить сервер (vless://)'**
+  String get manualServerAdd;
+
+  /// No description provided for @manualServerBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ручной'**
+  String get manualServerBadge;
+
+  /// No description provided for @manualServerUrlHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка vless://'**
+  String get manualServerUrlHint;
+
+  /// No description provided for @manualServerNameHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Название (необязательно)'**
+  String get manualServerNameHint;
+
+  /// No description provided for @manualServerDelete.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить ручной сервер'**
+  String get manualServerDelete;
+
+  /// No description provided for @manualServerDeleteMessage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить этот сервер из списка и избранного?'**
+  String get manualServerDeleteMessage;
+
+  /// No description provided for @subscriptionDeleteOneMessage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить выбранную подписку и её серверы?'**
+  String get subscriptionDeleteOneMessage;
 }
 
 class _AppLocalizationsDelegate

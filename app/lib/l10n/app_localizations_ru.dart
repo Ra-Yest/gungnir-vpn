@@ -1585,4 +1585,42 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsThemeLight => 'Светлая';
+
+  @override
+  String get subscriptionsActive => 'Активная';
+
+  @override
+  String get subscriptionsAddUrl => 'Добавить подписку';
+
+  @override
+  String get subscriptionsUrlHint => 'Ссылка на подписку';
+
+  @override
+  String get subscriptionsPaste => 'Вставить';
+
+  @override
+  String get subscriptionsSwitch => 'Сделать активной';
+
+  @override
+  String get manualServerAdd => 'Добавить сервер (vless://)';
+
+  @override
+  String get manualServerBadge => 'Ручной';
+
+  @override
+  String get manualServerUrlHint => 'Ссылка vless://';
+
+  @override
+  String get manualServerNameHint => 'Название (необязательно)';
+
+  @override
+  String get manualServerDelete => 'Удалить ручной сервер';
+
+  @override
+  String get manualServerDeleteMessage =>
+      'Удалить этот сервер из списка и избранного?';
+
+  @override
+  String get subscriptionDeleteOneMessage =>
+      'Удалить выбранную подписку и её серверы?';
 }

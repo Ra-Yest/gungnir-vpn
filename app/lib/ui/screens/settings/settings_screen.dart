@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
+import '../subscription/subscription_manager.dart';
 
 import '../../../core/app_version.dart';
 import '../../../core/router/app_router.dart';
@@ -78,8 +79,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
       ValueKey<String>('settings-check-update');
   static const Key downloadUpdateButtonKey =
       ValueKey<String>('settings-download-update');
-  static const Key updateCardKey =
-      ValueKey<String>('settings-update-card');
+  static const Key updateCardKey = ValueKey<String>('settings-update-card');
   static const Key zapretUpdateButtonKey =
       ValueKey<String>('settings-zapret-update');
   static const Key zapretRollbackButtonKey =
@@ -303,8 +303,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (err) {
       if (mounted) {
         final String raw = err.toString();
-        final bool isHashErr =
-            raw.contains('SHA-256') ||
+        final bool isHashErr = raw.contains('SHA-256') ||
             raw.toLowerCase().contains('sha256') ||
             raw.toLowerCase().contains('verification failed');
         setState(() {
@@ -731,6 +730,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          const SubscriptionManager(),
+          const SizedBox(height: AppTokens.space12),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
@@ -1100,7 +1101,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: AppTokens.space4),
           buildSubVersion(
-            l10n.settingsEngineVersionLabel(resolveVersion(hello?.engineVersion)),
+            l10n.settingsEngineVersionLabel(
+                resolveVersion(hello?.engineVersion)),
           ),
           const SizedBox(height: AppTokens.space4),
           buildSubVersion(
@@ -1259,9 +1261,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!info.updateAvailable) {
       return Text(
         l10n.settingsAppUpToDate(
-          info.currentVersion.isNotEmpty
-              ? info.currentVersion
-              : kAppVersion,
+          info.currentVersion.isNotEmpty ? info.currentVersion : kAppVersion,
         ),
         style: textTheme.bodySmall?.copyWith(color: palette.accentText),
       );
