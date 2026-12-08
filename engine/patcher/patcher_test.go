@@ -305,12 +305,12 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 		t.Fatalf("dns.servers = %v, want %v", dnsServers, expectedServers)
 	}
 
-	// Rule 0 -> User Rules (Rule 14) -> Mode Rules (Rule 9 + Rule 10) -> Provider Rules.
+	// Rule 0 -> TUN DNS 53 -> User Domain Rules (Rule 14) -> Hybrid (Rule 9) -> User Process Rules -> Provider Rules.
 	rules := res.Config["routing"].(map[string]any)["rules"].([]any)
 	if !isAPIGuardRule(rules[0].(map[string]any)) {
 		t.Fatalf("routing.rules[0] is not Rule 0 API Guard: %#v", rules[0])
 	}
-	// Verify ordering: Rule 0 -> user direct -> user proxy -> user block -> user process -> tun dns 53 -> hybrid direct -> provider rules.
+	// Verify ordering: Rule 0 -> tun dns 53 -> user direct -> hybrid direct -> user process -> provider rules.
 	idxUserDirect, idxUserProc, idxTunDNS, idxHybrid, idxProvider := -1, -1, -1, -1, -1
 	for i, item := range rules {
 		r := item.(map[string]any)
@@ -332,9 +332,9 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 			idxProvider = i
 		}
 	}
-	if !(0 < idxUserDirect && idxUserDirect < idxUserProc && idxUserProc < idxTunDNS && idxTunDNS < idxHybrid && idxHybrid < idxProvider) {
-		t.Fatalf("routing rule priority violated: userDirect=%d userProc=%d tunDNS=%d hybrid=%d provider=%d",
-			idxUserDirect, idxUserProc, idxTunDNS, idxHybrid, idxProvider)
+	if !(0 < idxTunDNS && idxTunDNS < idxUserDirect && idxUserDirect < idxHybrid && idxHybrid < idxUserProc && idxUserProc < idxProvider) {
+		t.Fatalf("routing rule priority violated: tunDNS=%d userDirect=%d hybrid=%d userProc=%d provider=%d",
+			idxTunDNS, idxUserDirect, idxHybrid, idxUserProc, idxProvider)
 	}
 
 	// Verify base Flowseal list was NEVER modified ([HYB-1]).

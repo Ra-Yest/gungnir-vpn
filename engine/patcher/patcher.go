@@ -188,8 +188,7 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 		buildProbeInbound(ports.ProbePort, auth),
 	}
 
-	// Rule 0 + Rule 14 + Rule 9 + Rule 10: Enforce strict routing rule priority:
-	// api (Rule 0) -> IPv6 block (if BLOCK) -> user rules (Rule 14) -> mode rules (Rule 9 + TUN port 53) -> provider rules.
+	// Rule 0 + IPv6 block + TUN port 53 DNS + Rule 14 (user domains/IPs) + Rule 9 (Hybrid/direct_ru) + process rules + provider rules.
 	if err := patchRouting(cfg, opts, directTag, blockTag, dnsOutTag, primaryTarget, isBalancerTarget); err != nil {
 		return nil, err
 	}
@@ -596,17 +595,26 @@ func patchRouting(
 		"outboundTag": DefaultAPITag,
 	}
 
-	// 2. Rule 14: User rules (domain rules + Windows process rules).
+	// 2. Rule 10: Redirect TUN port 53 traffic to dns outbound above user/mode rules
+	// so DNS queries from selected and excluded apps always reach dns-out.
+	tunDNSRule := map[string]any{
+		"type":        "field",
+		"inboundTag":  []any{DefaultTunTag},
+		"port":        "53",
+		"outboundTag": dnsOutTag,
+	}
+
+	// 3. Rule 14 (domains/IPs): User domain & IP/CIDR rules.
 	userRules := buildUserRules(opts.Rules, directTag, blockTag, primaryTarget, isBalancerTarget)
 
-	// 3. Rule 9 + Rule 10: Mode rules (TUN port 53 DNS, Hybrid Flowseal direct domains, direct RU preset).
-	modeRules, err := buildModeRules(opts, directTag, dnsOutTag)
+	// 4. Rule 9 + process rules: Hybrid/direct_ru above process rules, then ONLY_SELECTED catch-all.
+	modeRules, err := buildModeRules(opts, directTag, primaryTarget, isBalancerTarget)
 	if err != nil {
 		return err
 	}
 
 	// Build managed prefix and track canonical keys for idempotent deduplication (Rule 16).
-	finalRules := make([]any, 0, 2+len(userRules)+len(modeRules)+8)
+	finalRules := make([]any, 0, 3+len(userRules)+len(modeRules)+8)
 	managedKeys := make(map[string]struct{})
 
 	addManaged := func(r map[string]any) {
@@ -626,6 +634,7 @@ func patchRouting(
 			"outboundTag": blockTag,
 		})
 	}
+	addManaged(tunDNSRule)
 	for _, r := range userRules {
 		addManaged(r)
 	}
@@ -734,6 +743,25 @@ func sanitizeProviderBalancers(routing map[string]any, outboundTags map[string]s
 	return balancerTags
 }
 
+func isIPOrCIDRPattern(pattern string) bool {
+	if _, err := netip.ParseAddr(pattern); err == nil {
+		return true
+	}
+	if _, err := netip.ParsePrefix(pattern); err == nil {
+		return true
+	}
+	return false
+}
+
+func appendRoutingRuleTarget(r map[string]any, target string, isBalancerTarget bool) map[string]any {
+	if isBalancerTarget {
+		r["balancerTag"] = target
+	} else {
+		r["outboundTag"] = target
+	}
+	return r
+}
+
 func buildUserRules(
 	rules *enginev1.RulesConfig,
 	directTag string,
@@ -746,20 +774,38 @@ func buildUserRules(
 	}
 	var out []map[string]any
 
-	// Group user domain rules by action in deterministic order: direct, proxy, block.
-	var directDomains, proxyDomains, blockDomains []any
+	// Group user domain/IP rules by action in deterministic order: direct, proxy, block.
+	// Domains and IP/CIDR entries are emitted as separate rules because Xray ANDs fields within one rule.
+	var (
+		directDomains, directIPs []any
+		proxyDomains, proxyIPs   []any
+		blockDomains, blockIPs   []any
+	)
 	for _, dr := range rules.GetDomainRules() {
 		pat := strings.TrimSpace(dr.GetPattern())
 		if pat == "" {
 			continue
 		}
+		isIP := isIPOrCIDRPattern(pat)
 		switch dr.GetAction() {
 		case enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_DIRECT:
-			directDomains = append(directDomains, pat)
+			if isIP {
+				directIPs = append(directIPs, pat)
+			} else {
+				directDomains = append(directDomains, pat)
+			}
 		case enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_PROXY:
-			proxyDomains = append(proxyDomains, pat)
+			if isIP {
+				proxyIPs = append(proxyIPs, pat)
+			} else {
+				proxyDomains = append(proxyDomains, pat)
+			}
 		case enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_BLOCK:
-			blockDomains = append(blockDomains, pat)
+			if isIP {
+				blockIPs = append(blockIPs, pat)
+			} else {
+				blockDomains = append(blockDomains, pat)
+			}
 		}
 	}
 	if len(directDomains) > 0 {
@@ -769,17 +815,24 @@ func buildUserRules(
 			"outboundTag": directTag,
 		})
 	}
+	if len(directIPs) > 0 {
+		out = append(out, map[string]any{
+			"type":        "field",
+			"ip":          directIPs,
+			"outboundTag": directTag,
+		})
+	}
 	if len(proxyDomains) > 0 && primaryTarget != "" {
-		r := map[string]any{
+		out = append(out, appendRoutingRuleTarget(map[string]any{
 			"type":   "field",
 			"domain": proxyDomains,
-		}
-		if isBalancerTarget {
-			r["balancerTag"] = primaryTarget
-		} else {
-			r["outboundTag"] = primaryTarget
-		}
-		out = append(out, r)
+		}, primaryTarget, isBalancerTarget))
+	}
+	if len(proxyIPs) > 0 && primaryTarget != "" {
+		out = append(out, appendRoutingRuleTarget(map[string]any{
+			"type": "field",
+			"ip":   proxyIPs,
+		}, primaryTarget, isBalancerTarget))
 	}
 	if len(blockDomains) > 0 && blockTag != "" {
 		out = append(out, map[string]any{
@@ -788,48 +841,22 @@ func buildUserRules(
 			"outboundTag": blockTag,
 		})
 	}
-
-	// Windows native process rules (ADR-010).
-	procs := sanitizeAppRules(rules)
-	if len(procs) > 0 {
-		switch rules.GetAppPolicy() {
-		case enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ALL_EXCEPT_SELECTED:
-			out = append(out, map[string]any{
-				"type":        "field",
-				"process":     procs,
-				"outboundTag": directTag,
-			})
-		case enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ONLY_SELECTED:
-			if primaryTarget != "" {
-				r := map[string]any{
-					"type":    "field",
-					"process": procs,
-				}
-				if isBalancerTarget {
-					r["balancerTag"] = primaryTarget
-				} else {
-					r["outboundTag"] = primaryTarget
-				}
-				out = append(out, r)
-			}
-		}
+	if len(blockIPs) > 0 && blockTag != "" {
+		out = append(out, map[string]any{
+			"type":        "field",
+			"ip":          blockIPs,
+			"outboundTag": blockTag,
+		})
 	}
 
 	return out
 }
 
-func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[string]any, error) {
+func buildModeRules(opts PatchOptions, directTag, primaryTarget string, isBalancerTarget bool) ([]map[string]any, error) {
 	var out []map[string]any
 
-	// Rule 10: Redirect TUN port 53 traffic to dns outbound.
-	out = append(out, map[string]any{
-		"type":        "field",
-		"inboundTag":  []any{DefaultTunTag},
-		"port":        "53",
-		"outboundTag": dnsOutTag,
-	})
-
 	// Rule 9: Hybrid mode — send Flowseal list-general + list-general-user domains and IPs/CIDRs to direct.
+	// Placed above process rules so selected apps under ONLY_SELECTED still honor Zapret bypass.
 	if opts.Mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
 		domains := opts.HybridDomains
 		ips := opts.HybridIPs
@@ -866,7 +893,7 @@ func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[strin
 		}
 	}
 
-	// Direct RU preset (optional user toggle).
+	// Direct RU preset (optional user toggle), also placed above process rules.
 	if opts.Rules != nil && opts.Rules.GetDirectRuPresetEnabled() {
 		out = append(out, map[string]any{
 			"type":        "field",
@@ -875,16 +902,29 @@ func buildModeRules(opts PatchOptions, directTag, dnsOutTag string) ([]map[strin
 		})
 	}
 
-	// If AppPolicy == ONLY_SELECTED, non-matching traffic goes direct only when
-	// at least one non-empty process rule is actually emitted.
-	if opts.Rules != nil &&
-		opts.Rules.GetAppPolicy() == enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ONLY_SELECTED &&
-		len(sanitizeAppRules(opts.Rules)) > 0 {
-		out = append(out, map[string]any{
-			"type":        "field",
-			"inboundTag":  []any{DefaultTunTag},
-			"outboundTag": directTag,
-		})
+	// Windows native process rules (ADR-010) and ONLY_SELECTED catch-all.
+	procs := sanitizeAppRules(opts.Rules)
+	if len(procs) > 0 {
+		switch opts.Rules.GetAppPolicy() {
+		case enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ALL_EXCEPT_SELECTED:
+			out = append(out, map[string]any{
+				"type":        "field",
+				"process":     procs,
+				"outboundTag": directTag,
+			})
+		case enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ONLY_SELECTED:
+			if primaryTarget != "" {
+				out = append(out, appendRoutingRuleTarget(map[string]any{
+					"type":    "field",
+					"process": procs,
+				}, primaryTarget, isBalancerTarget))
+				out = append(out, map[string]any{
+					"type":        "field",
+					"inboundTag":  []any{DefaultTunTag},
+					"outboundTag": directTag,
+				})
+			}
+		}
 	}
 
 	return out, nil
@@ -1008,9 +1048,17 @@ func sanitizeAppRules(rules *enginev1.RulesConfig) []any {
 	raw := rules.GetAppRules()
 	procs := make([]any, 0, len(raw))
 	for _, p := range raw {
-		if tp := strings.TrimSpace(p); tp != "" {
-			procs = append(procs, tp)
+		tp := strings.TrimSpace(p)
+		if tp == "" {
+			continue
 		}
+		tp = strings.ReplaceAll(tp, `\`, `/`)
+		if strings.Contains(tp, "/") &&
+			!strings.HasSuffix(strings.ToLower(tp), ".exe") &&
+			!strings.HasSuffix(tp, "/") {
+			tp += "/"
+		}
+		procs = append(procs, tp)
 	}
 	return procs
 }

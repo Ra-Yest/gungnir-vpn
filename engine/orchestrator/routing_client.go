@@ -364,23 +364,28 @@ func encodeRoutingRule(r map[string]any) []byte {
 	}
 
 	for _, dom := range toStringSlice(r["domain"]) {
-		db := encodeDomainPattern(dom)
-		out = protowire.AppendTag(out, 2, protowire.BytesType)
-		out = protowire.AppendBytes(out, db)
+		if db := encodeDomainRule(dom); len(db) > 0 {
+			out = protowire.AppendTag(out, 2, protowire.BytesType)
+			out = protowire.AppendBytes(out, db)
+		}
+	}
+	for _, inTag := range toStringSlice(r["inboundTag"]) {
+		out = protowire.AppendTag(out, 8, protowire.BytesType)
+		out = protowire.AppendString(out, inTag)
+	}
+	for _, protoName := range toStringSlice(r["protocol"]) {
+		out = protowire.AppendTag(out, 9, protowire.BytesType)
+		out = protowire.AppendString(out, protoName)
 	}
 	for _, rawIP := range toStringSlice(r["ip"]) {
-		if cb := encodeCIDROrGeoIP(rawIP); len(cb) > 0 {
+		if cb := encodeIPRule(rawIP); len(cb) > 0 {
 			out = protowire.AppendTag(out, 10, protowire.BytesType)
 			out = protowire.AppendBytes(out, cb)
 		}
 	}
-	for _, inTag := range toStringSlice(r["inboundTag"]) {
-		out = protowire.AppendTag(out, 9, protowire.BytesType)
-		out = protowire.AppendString(out, inTag)
-	}
-	for _, protoName := range toStringSlice(r["protocol"]) {
-		out = protowire.AppendTag(out, 15, protowire.BytesType)
-		out = protowire.AppendString(out, protoName)
+	for _, netVal := range parseNetworks(r["network"]) {
+		out = protowire.AppendTag(out, 13, protowire.VarintType)
+		out = protowire.AppendVarint(out, netVal)
 	}
 	if portRaw, hasPort := r["port"]; hasPort {
 		if pl := encodePortList(portRaw); len(pl) > 0 {
@@ -389,15 +394,66 @@ func encodeRoutingRule(r map[string]any) []byte {
 		}
 	}
 	for _, proc := range toStringSlice(r["process"]) {
-		out = protowire.AppendTag(out, 18, protowire.BytesType)
+		out = protowire.AppendTag(out, 21, protowire.BytesType)
 		out = protowire.AppendString(out, proc)
 	}
 	return out
 }
 
+func parseNetworks(v any) []uint64 {
+	var out []uint64
+	for _, item := range toStringSlice(v) {
+		for _, part := range strings.Split(item, ",") {
+			switch strings.ToLower(strings.TrimSpace(part)) {
+			case "tcp":
+				out = append(out, 2)
+			case "udp":
+				out = append(out, 3)
+			case "unix":
+				out = append(out, 4)
+			}
+		}
+	}
+	return out
+}
+
+// encodeDomainRule encodes a domain pattern into xray.common.geodata.DomainRule
+// (field 1 = GeoSiteRule for geosite:, field 2 = custom Domain otherwise).
+func encodeDomainRule(raw string) []byte {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "geosite:") {
+		spec := trimmed[len("geosite:"):]
+		code, attrs, _ := strings.Cut(spec, "@")
+		var gs []byte
+		gs = protowire.AppendTag(gs, 1, protowire.BytesType)
+		gs = protowire.AppendString(gs, "geosite.dat")
+		gs = protowire.AppendTag(gs, 2, protowire.BytesType)
+		gs = protowire.AppendString(gs, code)
+		if attrs != "" {
+			gs = protowire.AppendTag(gs, 3, protowire.BytesType)
+			gs = protowire.AppendString(gs, attrs)
+		}
+		var rule []byte
+		rule = protowire.AppendTag(rule, 1, protowire.BytesType)
+		rule = protowire.AppendBytes(rule, gs)
+		return rule
+	}
+	dom := encodeDomainPattern(trimmed)
+	if len(dom) == 0 {
+		return nil
+	}
+	var rule []byte
+	rule = protowire.AppendTag(rule, 2, protowire.BytesType)
+	rule = protowire.AppendBytes(rule, dom)
+	return rule
+}
+
 func encodeDomainPattern(raw string) []byte {
 	trimmed := strings.TrimSpace(raw)
-	var typ uint64 = 0 // Plain
+	var typ uint64 = 0 // Substr/Plain
 	val := trimmed
 	switch {
 	case strings.HasPrefix(trimmed, "regexp:"):
@@ -425,14 +481,30 @@ func encodeDomainPattern(raw string) []byte {
 	return b
 }
 
-func encodeCIDROrGeoIP(raw string) []byte {
+// encodeIPRule encodes an IP/CIDR or geoip: entry into xray.common.geodata.IPRule
+// (field 1 = GeoIPRule, field 2 = custom CIDRRule).
+func encodeIPRule(raw string) []byte {
 	trimmed := strings.TrimSpace(raw)
 	if strings.HasPrefix(strings.ToLower(trimmed), "geoip:") {
-		cc := strings.TrimPrefix(strings.ToLower(trimmed), "geoip:")
-		var b []byte
-		b = protowire.AppendTag(b, 1, protowire.BytesType)
-		b = protowire.AppendString(b, cc)
-		return b
+		cc := strings.TrimSpace(trimmed[len("geoip:"):])
+		reverseMatch := false
+		if strings.HasPrefix(cc, "!") {
+			reverseMatch = true
+			cc = strings.TrimPrefix(cc, "!")
+		}
+		var geoip []byte
+		geoip = protowire.AppendTag(geoip, 1, protowire.BytesType)
+		geoip = protowire.AppendString(geoip, "geoip.dat")
+		geoip = protowire.AppendTag(geoip, 2, protowire.BytesType)
+		geoip = protowire.AppendString(geoip, cc)
+		if reverseMatch {
+			geoip = protowire.AppendTag(geoip, 3, protowire.VarintType)
+			geoip = protowire.AppendVarint(geoip, 1)
+		}
+		var rule []byte
+		rule = protowire.AppendTag(rule, 1, protowire.BytesType)
+		rule = protowire.AppendBytes(rule, geoip)
+		return rule
 	}
 	var pfx netip.Prefix
 	if p, err := netip.ParsePrefix(trimmed); err == nil {
@@ -445,14 +517,18 @@ func encodeCIDROrGeoIP(raw string) []byte {
 	}
 	var cidr []byte
 	cidr = protowire.AppendTag(cidr, 1, protowire.BytesType)
-	cidr = protowire.AppendBytes(cidr, pfx.Addr().AsSlice())
+	cidr = protowire.AppendBytes(cidr, pfx.Addr().Unmap().AsSlice())
 	cidr = protowire.AppendTag(cidr, 2, protowire.VarintType)
 	cidr = protowire.AppendVarint(cidr, uint64(pfx.Bits()))
 
-	var geoip []byte
-	geoip = protowire.AppendTag(geoip, 2, protowire.BytesType)
-	geoip = protowire.AppendBytes(geoip, cidr)
-	return geoip
+	var cidrRule []byte
+	cidrRule = protowire.AppendTag(cidrRule, 1, protowire.BytesType)
+	cidrRule = protowire.AppendBytes(cidrRule, cidr)
+
+	var ipRule []byte
+	ipRule = protowire.AppendTag(ipRule, 2, protowire.BytesType)
+	ipRule = protowire.AppendBytes(ipRule, cidrRule)
+	return ipRule
 }
 
 func encodePortList(v any) []byte {

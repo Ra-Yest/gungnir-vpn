@@ -462,3 +462,60 @@ func TestPipeServerNegativeContractEventBufferOverflowSeqGap(t *testing.T) {
 		t.Fatal("did not receive GetSnapshotResponse after gap detection")
 	}
 }
+
+func TestValidatorTestRouteProcessPaths(t *testing.T) {
+	v := NewValidator(nil)
+
+	validProcs := []string{
+		`steam.exe`,
+		`C:\Program Files\My App - Client\app.exe`,
+		`C:\Program Files (x86)\Steam\steam.exe`,
+		`C:\Games\Launcher\`,
+		`C:/Games/Launcher`,
+	}
+	for i, proc := range validProcs {
+		if errEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
+			RequestId: fmt.Sprintf("req-tr-proc-ok-%d", i),
+			Body: &enginev1.EngineEnvelope_Request{
+				Request: &enginev1.EngineRequest{
+					Method: &enginev1.EngineRequest_TestRoute{
+						TestRoute: &enginev1.TestRouteRequest{
+							ProcessName: proc,
+							Domain:      "example.com",
+						},
+					},
+				},
+			},
+		}); errEnv != nil {
+			t.Fatalf("expected valid test_route.process_name %q to pass, got %+v", proc, errEnv)
+		}
+	}
+
+	badProcs := []string{
+		`..\..\Windows\System32\cmd.exe`,
+		`C:\Games\..\secret\app.exe`,
+		`-flag`,
+		`--dpi-desync=fake`,
+		`app.exe|whoami`,
+		"app.exe\n--evil",
+	}
+	for i, proc := range badProcs {
+		reqID := fmt.Sprintf("req-tr-proc-bad-%d", i)
+		errEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
+			RequestId: reqID,
+			Body: &enginev1.EngineEnvelope_Request{
+				Request: &enginev1.EngineRequest{
+					Method: &enginev1.EngineRequest_TestRoute{
+						TestRoute: &enginev1.TestRouteRequest{
+							ProcessName: proc,
+						},
+					},
+				},
+			},
+		})
+		if errEnv == nil || errEnv.GetRequestId() != reqID ||
+			errEnv.GetResponse().GetError().GetCode() != enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+			t.Fatalf("expected test_route.process_name %q to be rejected with INVALID_ARGUMENT, got %+v", proc, errEnv)
+		}
+	}
+}

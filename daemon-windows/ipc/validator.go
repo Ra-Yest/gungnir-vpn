@@ -265,15 +265,8 @@ func validateSettings(req *enginev1.SetSettingsRequest) error {
 	}
 	if rules := s.GetRules(); rules != nil {
 		for i, app := range rules.GetAppRules() {
-			if hasControlChars(app) {
-				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator", i, app)
-			}
-			trimmed := strings.TrimSpace(app)
-			if trimmed == "" {
-				return fmt.Errorf("settings.rules.app_rules[%d] is empty", i)
-			}
-			if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "..") || containsShellMeta(trimmed) {
-				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator", i, trimmed)
+			if err := validateAppPathValue(app); err != nil {
+				return fmt.Errorf("settings.rules.app_rules[%d] %q rejected by zero-trust validator: %w", i, strings.TrimSpace(app), err)
 			}
 		}
 		for i, dr := range rules.GetDomainRules() {
@@ -337,12 +330,29 @@ func validateTargetTag(raw string) error {
 	return nil
 }
 
+func validateAppPathValue(raw string) error {
+	if hasControlChars(raw) {
+		return errors.New("control characters forbidden")
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return errors.New("value is empty")
+	}
+	if strings.HasPrefix(trimmed, "-") || strings.Contains(trimmed, "..") || containsShellMeta(trimmed) {
+		return errors.New("path traversal, leading dash, or shell metacharacters forbidden")
+	}
+	return nil
+}
+
 func validateTestRoute(req *enginev1.TestRouteRequest) error {
 	if req == nil {
 		return errors.New("test_route request is required")
 	}
+	if hasControlChars(req.GetProcessName()) {
+		return errors.New("test_route.process_name rejected by zero-trust validator")
+	}
 	if proc := strings.TrimSpace(req.GetProcessName()); proc != "" {
-		if hasControlChars(proc) || containsRawCLIFlags(proc) || containsPathTraversal(proc) || containsShellMeta(proc) {
+		if err := validateAppPathValue(proc); err != nil {
 			return errors.New("test_route.process_name rejected by zero-trust validator")
 		}
 	}

@@ -127,7 +127,84 @@ func TestRpcTestRouteDiagnosticsAndValidation(t *testing.T) {
 		t.Fatalf("expected default VPN route, got %+v", resDefault)
 	}
 
-	// 7. Negative tests preserve exact request_id and return INVALID_ARGUMENT.
+	// 7. IP/CIDR user rules match both Ip and Domain literal IP queries, and full process paths match.
+	settingsIP := orchestrator.DefaultSettings()
+	settingsIP.Rules.DirectRuPresetEnabled = true
+	settingsIP.Rules.AppPolicy = enginev1.AppRoutingPolicy_APP_ROUTING_POLICY_ONLY_SELECTED
+	settingsIP.Rules.AppRules = []string{
+		`C:\Program Files\My App - Client\app.exe`,
+		`C:\Games\Launcher`,
+	}
+	settingsIP.Rules.DomainRules = []*enginev1.DomainRule{
+		{Pattern: "10.20.0.0/16", Action: enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_DIRECT},
+		{Pattern: "198.51.100.42", Action: enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_BLOCK},
+		{Pattern: "203.0.113.0/24", Action: enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_PROXY},
+	}
+	setIPEnv := call("tr-settings-ip", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_SetSettings{
+			SetSettings: &enginev1.SetSettingsRequest{Settings: settingsIP},
+		},
+	})
+	if setIPEnv.GetResponse().GetError() != nil {
+		t.Fatalf("SetSettings (IP/ONLY_SELECTED) failed: %+v", setIPEnv.GetResponse().GetError())
+	}
+
+	resCIDR := call("tr-cidr-direct", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_TestRoute{
+			TestRoute: &enginev1.TestRouteRequest{Ip: "10.20.1.5"},
+		},
+	}).GetResponse().GetTestRoute()
+	if resCIDR == nil || resCIDR.GetViaVpn() || resCIDR.GetOutboundTag() != "direct" || !strings.Contains(resCIDR.GetMatchedRule(), "ip=10.20.0.0/16") {
+		t.Fatalf("expected direct CIDR match for 10.20.1.5, got %+v", resCIDR)
+	}
+
+	resSingleIPBlock := call("tr-ip-block", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_TestRoute{
+			TestRoute: &enginev1.TestRouteRequest{Domain: "198.51.100.42"},
+		},
+	}).GetResponse().GetTestRoute()
+	if resSingleIPBlock == nil || resSingleIPBlock.GetViaVpn() || !strings.Contains(resSingleIPBlock.GetOutboundTag(), "block") {
+		t.Fatalf("expected block match for literal IP 198.51.100.42, got %+v", resSingleIPBlock)
+	}
+
+	resFullProcVPN := call("tr-full-proc-vpn", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_TestRoute{
+			TestRoute: &enginev1.TestRouteRequest{
+				ProcessName: `C:\Program Files\My App - Client\app.exe`,
+				Domain:      "example.com",
+			},
+		},
+	}).GetResponse().GetTestRoute()
+	if resFullProcVPN == nil || !resFullProcVPN.GetViaVpn() || !strings.Contains(resFullProcVPN.GetMatchedRule(), "process=") {
+		t.Fatalf("expected selected full-path process to route via VPN, got %+v", resFullProcVPN)
+	}
+
+	resDirProcRu := call("tr-dir-proc-ru", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_TestRoute{
+			TestRoute: &enginev1.TestRouteRequest{
+				ProcessName: `C:\Games\Launcher\updater.exe`,
+				Domain:      "yandex.ru",
+			},
+		},
+	}).GetResponse().GetTestRoute()
+	if resDirProcRu == nil || resDirProcRu.GetViaVpn() || resDirProcRu.GetOutboundTag() != "direct" {
+		t.Fatalf("expected direct_ru to override ONLY_SELECTED process rule, got %+v", resDirProcRu)
+	}
+
+	resSelectedDNS := call("tr-selected-dns", &enginev1.EngineRequest{
+		Method: &enginev1.EngineRequest_TestRoute{
+			TestRoute: &enginev1.TestRouteRequest{
+				ProcessName: `C:\Program Files\My App - Client\app.exe`,
+				Port:        53,
+				Domain:      "example.com",
+			},
+		},
+	}).GetResponse().GetTestRoute()
+	if resSelectedDNS == nil || resSelectedDNS.GetViaVpn() || resSelectedDNS.GetOutboundTag() != "dns-out" {
+		t.Fatalf("expected port 53 for selected app to hit dns-out, got %+v", resSelectedDNS)
+	}
+
+	// 8. Negative tests preserve exact request_id and return INVALID_ARGUMENT.
 	negCases := []struct {
 		reqID string
 		tr    *enginev1.TestRouteRequest

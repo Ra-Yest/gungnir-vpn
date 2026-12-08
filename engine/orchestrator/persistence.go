@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -513,6 +513,11 @@ func matchRule(r map[string]any, req *enginev1.TestRouteRequest) (string, bool) 
 
 	if ips := toStringSlice(r["ip"]); len(ips) > 0 {
 		reqIP := strings.TrimSpace(req.GetIp())
+		if reqIP == "" {
+			if domAddr, err := netip.ParseAddr(strings.TrimSpace(req.GetDomain())); err == nil {
+				reqIP = domAddr.String()
+			}
+		}
 		pat, ok := matchIPList(ips, reqIP)
 		if !ok {
 			return "", false
@@ -558,10 +563,10 @@ func matchPortSpec(portVal any, port uint32) bool {
 }
 
 func matchProcessList(procs []string, target string) bool {
-	tLower := strings.ToLower(filepath.ToSlash(target))
-	tBase := strings.ToLower(filepath.Base(tLower))
+	tLower := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(target), `\`, `/`))
+	tBase := path.Base(tLower)
 	for _, p := range procs {
-		pLower := strings.ToLower(filepath.ToSlash(strings.TrimSpace(p)))
+		pLower := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(p), `\`, `/`))
 		if pLower == "" {
 			continue
 		}
