@@ -4,37 +4,44 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 )
 
 const defaultBootstrapDNS = "1.1.1.1"
 
-// SanitizeDNS inspects and sanitizes a provider's Xray `dns` section so that
-// Windows can safely run `xray.exe -set-dns=false` (TDD v3.5 ADR-003 Rule 8).
-//
-// Unsafe entries for `-set-dns=false`:
-//   - "localhost" or loopback IP addresses (127.0.0.0/8, ::1)
-//   - DoH/DoT/DoQ servers (https://, https+local://, tls://, quic://, h2c://, tcp://, udp://)
-//     whose host is a bare domain name without a valid non-loopback IP mapping in dns.hosts.
-//
-// Behavior:
-//   - If dnsObj is nil/empty, creates a minimal safe dns section using bootstrapDNS (default "1.1.1.1")
-//     and returns requireSystemDnsFallback = false.
-//   - If dnsObj has servers, removes unsafe entries. If at least one safe server remains,
-//     returns the sanitized dns section and requireSystemDnsFallback = false.
-//   - If ALL provider servers are unsafe (so safe sanitization is impossible without losing
-//     the provider's DNS configuration), preserves the cloned dns section and returns
-//     requireSystemDnsFallback = true so the daemon falls back to `-set-dns=true`.
+// SanitizeDNS inspects and sanitizes a provider's Xray `dns` section under the
+// default IPV6_POLICY_BLOCK policy.
 func SanitizeDNS(dnsObj map[string]any, bootstrapDNS string) (map[string]any, bool) {
-	fallbackIP := normalizeBootstrapDNS(bootstrapDNS)
+	return SanitizeDNSWithPolicy(dnsObj, bootstrapDNS, enginev1.Ipv6Policy_IPV6_POLICY_BLOCK)
+}
+
+// SanitizeDNSWithPolicy inspects and sanitizes a provider's Xray `dns` section so that
+// Windows can safely run `xray.exe -set-dns=false` (TDD v3.5 ADR-003 Rule 8) while
+// enforcing the configured Ipv6Policy:
+//   - IPV6_POLICY_BLOCK: forces queryStrategy="UseIPv4", strips IPv6 DNS servers, and
+//     falls back to a safe IPv4 server if only IPv6 servers remain after sanitization.
+//   - IPV6_POLICY_ROUTE_VIA_TUN / IPV6_POLICY_DIRECT: sets queryStrategy="UseIP" and
+//     preserves safe IPv4/IPv6 DNS servers.
+//
+// If ALL provider servers are unsafe for `-set-dns=false` (e.g. localhost or bare DoH
+// without dns.hosts mappings), preserves the cloned servers and returns
+// requireSystemDnsFallback = true so the daemon falls back to `-set-dns=true`.
+func SanitizeDNSWithPolicy(dnsObj map[string]any, bootstrapDNS string, policy enginev1.Ipv6Policy) (map[string]any, bool) {
+	resolvedPolicy := resolveIpv6Policy(policy)
+	queryStrategy := dnsQueryStrategyForPolicy(resolvedPolicy)
+	fallbackIP := normalizeBootstrapDNSForPolicy(bootstrapDNS, resolvedPolicy)
 
 	if len(dnsObj) == 0 {
 		return map[string]any{
-			"servers": []any{fallbackIP},
+			"queryStrategy": queryStrategy,
+			"servers":       []any{fallbackIP},
 		}, false
 	}
 
 	cloned := cloneMap(dnsObj)
-	hosts := extractValidDNSHosts(cloned["hosts"])
+	cloned["queryStrategy"] = queryStrategy
+	hosts := extractValidDNSHostsForPolicy(cloned["hosts"], resolvedPolicy)
 
 	rawServers, hasServers := cloned["servers"].([]any)
 	if !hasServers || len(rawServers) == 0 {
@@ -57,14 +64,44 @@ func SanitizeDNS(dnsObj map[string]any, bootstrapDNS string) (map[string]any, bo
 		return cloned, true
 	}
 
+	if resolvedPolicy == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK {
+		ipv4Only := make([]any, 0, len(safeServers))
+		for _, entry := range safeServers {
+			if !isIPv6DNSServer(entry) {
+				ipv4Only = append(ipv4Only, entry)
+			}
+		}
+		if len(ipv4Only) == 0 {
+			cloned["servers"] = []any{fallbackIP}
+			return cloned, false
+		}
+		cloned["servers"] = ipv4Only
+		return cloned, false
+	}
+
 	cloned["servers"] = safeServers
 	return cloned, false
 }
 
+func dnsQueryStrategyForPolicy(policy enginev1.Ipv6Policy) string {
+	if resolveIpv6Policy(policy) == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK {
+		return DefaultIPv4DomainStrategy
+	}
+	return DefaultSockoptDomainStrategy
+}
+
 func normalizeBootstrapDNS(bootstrapDNS string) string {
+	return normalizeBootstrapDNSForPolicy(bootstrapDNS, enginev1.Ipv6Policy_IPV6_POLICY_BLOCK)
+}
+
+func normalizeBootstrapDNSForPolicy(bootstrapDNS string, policy enginev1.Ipv6Policy) string {
 	s := strings.TrimSpace(bootstrapDNS)
 	if addr, err := netip.ParseAddr(s); err == nil && !addr.IsLoopback() && !addr.IsUnspecified() {
-		return addr.Unmap().String()
+		unmapped := addr.Unmap()
+		if resolveIpv6Policy(policy) == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK && unmapped.Is6() {
+			return defaultBootstrapDNS
+		}
+		return unmapped.String()
 	}
 	return defaultBootstrapDNS
 }
@@ -72,11 +109,16 @@ func normalizeBootstrapDNS(bootstrapDNS string) string {
 // extractValidDNSHosts returns the set of lowercased domain names in dns.hosts
 // that resolve to at least one valid non-loopback IP address.
 func extractValidDNSHosts(rawHosts any) map[string]bool {
+	return extractValidDNSHostsForPolicy(rawHosts, enginev1.Ipv6Policy_IPV6_POLICY_DIRECT)
+}
+
+func extractValidDNSHostsForPolicy(rawHosts any, policy enginev1.Ipv6Policy) map[string]bool {
 	out := make(map[string]bool)
 	m, ok := rawHosts.(map[string]any)
 	if !ok {
 		return out
 	}
+	requireIPv4 := resolveIpv6Policy(policy) == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK
 	for rawKey, val := range m {
 		key := strings.ToLower(strings.TrimSpace(rawKey))
 		key = strings.TrimPrefix(key, "domain:")
@@ -84,20 +126,20 @@ func extractValidDNSHosts(rawHosts any) map[string]bool {
 		if key == "" {
 			continue
 		}
-		if hasValidNonLoopbackIP(val) {
+		if hasValidNonLoopbackIPForPolicy(val, requireIPv4) {
 			out[key] = true
 		}
 	}
 	return out
 }
 
-func hasValidNonLoopbackIP(val any) bool {
+func hasValidNonLoopbackIPForPolicy(val any, requireIPv4 bool) bool {
 	switch v := val.(type) {
 	case string:
-		return isValidNonLoopbackIP(v)
+		return isValidNonLoopbackIPForPolicy(v, requireIPv4)
 	case []any:
 		for _, item := range v {
-			if s, ok := item.(string); ok && isValidNonLoopbackIP(s) {
+			if s, ok := item.(string); ok && isValidNonLoopbackIPForPolicy(s, requireIPv4) {
 				return true
 			}
 		}
@@ -105,28 +147,63 @@ func hasValidNonLoopbackIP(val any) bool {
 	return false
 }
 
-func isValidNonLoopbackIP(s string) bool {
+func isValidNonLoopbackIPForPolicy(s string, requireIPv4 bool) bool {
 	addr, err := netip.ParseAddr(strings.TrimSpace(s))
 	if err != nil {
 		return false
 	}
-	return !addr.IsLoopback() && !addr.IsUnspecified()
+	unmapped := addr.Unmap()
+	if unmapped.IsLoopback() || unmapped.IsUnspecified() {
+		return false
+	}
+	if requireIPv4 && unmapped.Is6() {
+		return false
+	}
+	return true
 }
 
-func isDNSServerSafeForNoSetDNS(entry any, hosts map[string]bool) bool {
-	var address string
+func extractDNSServerAddress(entry any) string {
 	switch v := entry.(type) {
 	case string:
-		address = strings.TrimSpace(v)
+		return strings.TrimSpace(v)
 	case map[string]any:
 		addr, ok := v["address"].(string)
 		if !ok {
-			return false
+			return ""
 		}
-		address = strings.TrimSpace(addr)
+		return strings.TrimSpace(addr)
 	default:
+		return ""
+	}
+}
+
+func isIPv6DNSServer(entry any) bool {
+	address := extractDNSServerAddress(entry)
+	if address == "" {
 		return false
 	}
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(address, "["), "]")
+	if addr, err := netip.ParseAddr(trimmed); err == nil {
+		return addr.Unmap().Is6()
+	}
+	if ap, err := netip.ParseAddrPort(address); err == nil {
+		return ap.Addr().Unmap().Is6()
+	}
+	if strings.Contains(address, "://") {
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" {
+			return false
+		}
+		host := strings.TrimSpace(u.Hostname())
+		if addr, err := netip.ParseAddr(host); err == nil {
+			return addr.Unmap().Is6()
+		}
+	}
+	return false
+}
+
+func isDNSServerSafeForNoSetDNS(entry any, hosts map[string]bool) bool {
+	address := extractDNSServerAddress(entry)
 	if address == "" {
 		return false
 	}

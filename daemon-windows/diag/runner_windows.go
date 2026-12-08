@@ -121,24 +121,103 @@ func (l *LogRing) Lines() []string {
 	return append([]string(nil), l.lines...)
 }
 
+// IPv6LeakProbeResult describes the outcome of a live IPv6 reachability / AAAA leak check.
+type IPv6LeakProbeResult struct {
+	IPv6Reachable bool     `json:"ipv6_reachable"`
+	ResolvedAAAA  []string `json:"resolved_aaaa,omitempty"`
+	Detail        string   `json:"detail,omitempty"`
+}
+
+// IPv6LeakProber tests whether IPv6 connectivity or AAAA DNS resolution leaks
+// while the VPN tunnel is active.
+type IPv6LeakProber interface {
+	ProbeIPv6Leak(ctx context.Context) (IPv6LeakProbeResult, error)
+}
+
+// IPv6LeakProberFunc adapts a function into an IPv6LeakProber.
+type IPv6LeakProberFunc func(ctx context.Context) (IPv6LeakProbeResult, error)
+
+// ProbeIPv6Leak calls f(ctx).
+func (f IPv6LeakProberFunc) ProbeIPv6Leak(ctx context.Context) (IPv6LeakProbeResult, error) {
+	return f(ctx)
+}
+
+type defaultIPv6LeakProber struct{}
+
+func (defaultIPv6LeakProber) ProbeIPv6Leak(ctx context.Context) (IPv6LeakProbeResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return IPv6LeakProbeResult{}, err
+	}
+
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	var (
+		wg          sync.WaitGroup
+		tcpOK       bool
+		tcpDetail   string
+		resolvedV6  []string
+	)
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		d := &net.Dialer{Timeout: 1500 * time.Millisecond}
+		conn, err := d.DialContext(probeCtx, "tcp6", "[2606:4700:4700::1111]:443")
+		if err == nil && conn != nil {
+			_ = conn.Close()
+			tcpOK = true
+			tcpDetail = "outbound IPv6 TCP connection to [2606:4700:4700::1111]:443 succeeded"
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		var res net.Resolver
+		ips, err := res.LookupIP(probeCtx, "ip6", defaultDiagDNSProbe)
+		if err != nil {
+			return
+		}
+		for _, ip := range ips {
+			if ip.To4() == nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+				resolvedV6 = append(resolvedV6, ip.String())
+			}
+		}
+	}()
+	wg.Wait()
+
+	if ctx.Err() != nil {
+		return IPv6LeakProbeResult{}, ctx.Err()
+	}
+
+	return IPv6LeakProbeResult{
+		IPv6Reachable: tcpOK,
+		ResolvedAAAA:  resolvedV6,
+		Detail:        tcpDetail,
+	}, nil
+}
+
 // RunnerConfig configures the diagnostics runner and ExportDiagnostics bundle writer.
 type RunnerConfig struct {
-	Actor        *orchestrator.Actor
-	Store        *store.Store
-	SubStore     *store.SubscriptionStore
-	Vault        *store.Vault
-	DirectProber watchdog.DirectProber
-	DoHResolver  netwatch.DoHResolver
-	Adapter      libxray.Adapter
-	Bus          *rpc.EventBus
-	XrayBinPath  string
-	WintunPath   string
-	WorkDir      string
-	ExportDir    string
-	LogFilePath  string
-	LogBuffer    *LogRing
-	Probes       StepProbes
-	Now          func() time.Time
+	Actor          *orchestrator.Actor
+	Store          *store.Store
+	SubStore       *store.SubscriptionStore
+	Vault          *store.Vault
+	DirectProber   watchdog.DirectProber
+	DoHResolver    netwatch.DoHResolver
+	IPv6LeakProber IPv6LeakProber
+	Adapter        libxray.Adapter
+	Bus            *rpc.EventBus
+	XrayBinPath    string
+	WintunPath     string
+	WorkDir        string
+	ExportDir      string
+	LogFilePath    string
+	LogBuffer      *LogRing
+	Probes         StepProbes
+	Now            func() time.Time
 }
 
 // Runner executes the cancellable 6-step diagnostics workflow and writes
@@ -166,6 +245,9 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	}
 	if cfg.DoHResolver == nil {
 		cfg.DoHResolver = netwatch.NewBuiltinDoHResolver(nil, nil)
+	}
+	if cfg.IPv6LeakProber == nil {
+		cfg.IPv6LeakProber = defaultIPv6LeakProber{}
 	}
 	if strings.TrimSpace(cfg.ExportDir) == "" {
 		if strings.TrimSpace(cfg.WorkDir) != "" {
@@ -632,6 +714,22 @@ func (r *Runner) defaultCheckTunnel(ctx context.Context) StepOutcome {
 	}
 }
 
+func isTunnelActiveState(state enginev1.ConnectionState) bool {
+	switch state {
+	case enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+		enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_UNVERIFIED,
+		enginev1.ConnectionState_CONNECTION_STATE_VERIFYING,
+		enginev1.ConnectionState_CONNECTION_STATE_DEGRADED,
+		enginev1.ConnectionState_CONNECTION_STATE_APPLYING,
+		enginev1.ConnectionState_CONNECTION_STATE_ROLLBACK,
+		enginev1.ConnectionState_CONNECTION_STATE_SWITCHING,
+		enginev1.ConnectionState_CONNECTION_STATE_FAILOVER:
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *Runner) defaultCheckLeaks(ctx context.Context) StepOutcome {
 	if r.cfg.Actor == nil {
 		return StepOutcome{
@@ -646,23 +744,91 @@ func (r *Runner) defaultCheckLeaks(ctx context.Context) StepOutcome {
 			Detail: fmt.Sprintf("unable to read settings: %v", err),
 		}
 	}
-	status, _ := r.cfg.Actor.Status(ctx)
+	status, statusErr := r.cfg.Actor.Status(ctx)
+
+	mode := settings.GetDefaultMode()
+	if statusErr == nil && status != nil && status.GetMode() != enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
+		mode = status.GetMode()
+	}
+	if mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_WARNING,
+			Detail: "Zapret mode active: Xray/WFP IPv6 leak protection is not active",
+		}
+	}
+
 	ipv6Policy := settings.GetIpv6Policy()
+	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_UNSPECIFIED {
+		ipv6Policy = enginev1.Ipv6Policy_IPV6_POLICY_BLOCK
+	}
 	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_DIRECT {
 		return StepOutcome{
 			Status: enginev1.StepStatus_STEP_STATUS_WARNING,
-			Detail: "IPv6 policy is set to DIRECT; IPv6 traffic bypasses tunnel",
+			Detail: "IPv6 policy is set to DIRECT; IPv6 traffic is allowed directly outside tunnel",
 		}
 	}
-	if status != nil && status.GetExitIp() != "" {
+
+	if statusErr != nil || status == nil || !isTunnelActiveState(status.GetState()) {
+		stateName := enginev1.ConnectionState_CONNECTION_STATE_UNSPECIFIED.String()
+		if status != nil {
+			stateName = status.GetState().String()
+		}
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_WARNING,
+			Detail: fmt.Sprintf("VPN tunnel is not active (state=%s); active IPv6 leak protection is not running", stateName),
+		}
+	}
+
+	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN {
+		if status.GetExitIp() != "" {
+			return StepOutcome{
+				Status: enginev1.StepStatus_STEP_STATUS_PASSED,
+				Detail: fmt.Sprintf("IPv6 routed via TUN with WFP leak protection; exit geolocation=%s (%s), ipv6_policy=%s", status.GetExitIp(), status.GetExitCountryCode(), ipv6Policy.String()),
+			}
+		}
 		return StepOutcome{
 			Status: enginev1.StepStatus_STEP_STATUS_PASSED,
-			Detail: fmt.Sprintf("exit geolocation=%s (%s), ipv6_policy=%s", status.GetExitIp(), status.GetExitCountryCode(), ipv6Policy.String()),
+			Detail: fmt.Sprintf("IPv6 routed via TUN with WFP leak protection (ipv6_policy=%s)", ipv6Policy.String()),
+		}
+	}
+
+	prober := r.cfg.IPv6LeakProber
+	if prober == nil {
+		prober = defaultIPv6LeakProber{}
+	}
+	probeRes, probeErr := prober.ProbeIPv6Leak(ctx)
+	if probeErr != nil {
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_WARNING,
+			Detail: fmt.Sprintf("IPv6 leak probe inconclusive: %v", probeErr),
+		}
+	}
+	if probeRes.IPv6Reachable {
+		detail := "IPv6 leak detected: outbound IPv6 connection succeeded while IPV6_POLICY_BLOCK is active"
+		if strings.TrimSpace(probeRes.Detail) != "" {
+			detail = fmt.Sprintf("IPv6 leak detected while IPV6_POLICY_BLOCK is active: %s", probeRes.Detail)
+		}
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_FAILED,
+			Detail: detail,
+		}
+	}
+	if len(probeRes.ResolvedAAAA) > 0 {
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_WARNING,
+			Detail: fmt.Sprintf("potential IPv6 DNS leak: AAAA lookup returned %s while IPV6_POLICY_BLOCK is active", strings.Join(probeRes.ResolvedAAAA, ", ")),
+		}
+	}
+
+	if status.GetExitIp() != "" {
+		return StepOutcome{
+			Status: enginev1.StepStatus_STEP_STATUS_PASSED,
+			Detail: fmt.Sprintf("IPv6 blocked as expected; exit geolocation=%s (%s), ipv6_policy=%s", status.GetExitIp(), status.GetExitCountryCode(), ipv6Policy.String()),
 		}
 	}
 	return StepOutcome{
 		Status: enginev1.StepStatus_STEP_STATUS_PASSED,
-		Detail: fmt.Sprintf("leak protection configured (ipv6_policy=%s)", ipv6Policy.String()),
+		Detail: fmt.Sprintf("IPv6 traffic and AAAA resolution blocked as expected (ipv6_policy=%s)", ipv6Policy.String()),
 	}
 }
 

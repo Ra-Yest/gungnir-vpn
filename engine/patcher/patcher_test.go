@@ -268,7 +268,7 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 		t.Fatalf("unexpected autoSystemWfpBlockLeak: %v", wfp)
 	}
 
-	// Rule 6, 7, 8: outbounds order & tags preserved, finalmask/xhttp/grpc/mux intact, sockopt.domainStrategy="UseIP".
+	// Rule 6, 7, 8: outbounds order & tags preserved, finalmask/xhttp/grpc/mux intact, sockopt.domainStrategy="UseIPv4" (default BLOCK policy).
 	outbounds := res.Config["outbounds"].([]any)
 	if len(outbounds) < 3 {
 		t.Fatalf("expected at least 3 outbounds, got %d", len(outbounds))
@@ -287,11 +287,11 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 		t.Fatalf("xhttpSettings was lost on outbound 0")
 	}
 	so0 := ss0["sockopt"].(map[string]any)
-	if so0["domainStrategy"] != "UseIP" || so0["tcpFastOpen"] != true {
+	if so0["domainStrategy"] != "UseIPv4" || so0["tcpFastOpen"] != true {
 		t.Fatalf("sockopt not properly patched on outbound 0: %#v", so0)
 	}
 	so1 := ob1["streamSettings"].(map[string]any)["sockopt"].(map[string]any)
-	if so1["domainStrategy"] != "UseIP" || so1["dialerProxy"] != "wifi-nl-1" {
+	if so1["domainStrategy"] != "UseIPv4" || so1["dialerProxy"] != "wifi-nl-1" {
 		t.Fatalf("sockopt not properly patched on outbound 1: %#v", so1)
 	}
 

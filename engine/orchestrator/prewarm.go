@@ -57,7 +57,7 @@ func NewPrewarmCache() *PrewarmCache {
 }
 
 // ComputePrewarmKey derives a deterministic SHA-256 cache key from
-// (rawJSON, settings, mode, targetTag, PatcherVersion).
+// (rawJSON, settings, mode, targetTag, ipv6Policy, PatcherVersion).
 func ComputePrewarmKey(
 	rawJSON []byte,
 	settings *enginev1.Settings,
@@ -70,6 +70,12 @@ func ComputePrewarmKey(
 	h.Write([]byte(mode.String()))
 	h.Write([]byte{0})
 	h.Write([]byte(targetTag))
+	h.Write([]byte{0})
+	ipv6Policy := settings.GetIpv6Policy()
+	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_UNSPECIFIED {
+		ipv6Policy = enginev1.Ipv6Policy_IPV6_POLICY_BLOCK
+	}
+	h.Write([]byte(ipv6Policy.String()))
 	h.Write([]byte{0})
 	if settings != nil {
 		b, err := (proto.MarshalOptions{Deterministic: true}).Marshal(settings)

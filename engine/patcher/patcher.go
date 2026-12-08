@@ -21,6 +21,8 @@ const (
 	DefaultTunMTU                = 1500
 	DefaultTunGateway            = "172.19.0.1/30"
 	DefaultTunDNS                = "172.19.0.2"
+	DefaultTunGatewayV6          = "fd00:172:19::1/126"
+	DefaultTunDNSV6              = "fd00:172:19::2"
 	DefaultAutoOutboundsIface    = "auto"
 	DefaultDirectTag             = "direct"
 	DefaultBlockTag              = "block"
@@ -30,6 +32,7 @@ const (
 	DefaultTunTag                = "tun"
 	DefaultProbeTag              = "probe"
 	DefaultSockoptDomainStrategy = "UseIP"
+	DefaultIPv4DomainStrategy    = "UseIPv4"
 )
 
 // AllocatedPorts holds the ephemeral loopback ports assigned to a patched config.
@@ -51,6 +54,7 @@ type PatchOptions struct {
 	Rules                  *enginev1.RulesConfig
 	MTU                    uint32
 	BootstrapDNS           string
+	Ipv6Policy             enginev1.Ipv6Policy
 	TunGateway             string
 	TunDNS                 string
 	AutoOutboundsInterface string
@@ -138,18 +142,20 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 	// Rule 13: Configure loopback gRPC API.
 	patchAPI(cfg, ports.APIPort)
 
+	ipv6Policy := resolveIpv6Policy(opts.Ipv6Policy)
+
 	// Rule 6, 7, 8: Preserve outbounds order/tags/transport/finalmask, enforce
-	// sockopt.domainStrategy="UseIP" on proxy outbounds, and ensure required
-	// auxiliary outbounds exist at the END (never inserted first).
+	// policy-appropriate domainStrategy on proxy and freedom outbounds, and ensure
+	// required auxiliary outbounds exist at the END (never inserted first).
 	outbounds, directTag, blockTag, dnsOutTag, primaryTarget, isBalancerTarget, err := patchOutbounds(cfg, opts)
 	if err != nil {
 		return nil, err
 	}
 	cfg["outbounds"] = outbounds
 
-	// Rule 8 (DNS): Sanitize dns section for Windows -set-dns=false.
+	// Rule 8 (DNS): Sanitize dns section for Windows -set-dns=false and enforce Ipv6Policy.
 	dnsMap, _ := cfg["dns"].(map[string]any)
-	sanitizedDNS, requireFallback := SanitizeDNS(dnsMap, opts.BootstrapDNS)
+	sanitizedDNS, requireFallback := SanitizeDNSWithPolicy(dnsMap, opts.BootstrapDNS, ipv6Policy)
 	cfg["dns"] = sanitizedDNS
 
 	// Rule 1 & Rule 10: Strip provider inbounds (incl. 10808/10809), build TUN + probe inbounds.
@@ -164,6 +170,11 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 	if err := validateGatewayAndDNS(tunGateway, tunDNS); err != nil {
 		return nil, err
 	}
+	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN {
+		if err := validateGatewayAndDNS(DefaultTunGatewayV6, DefaultTunDNSV6); err != nil {
+			return nil, err
+		}
+	}
 	mtu := int(opts.MTU)
 	if mtu <= 0 {
 		mtu = DefaultTunMTU
@@ -173,12 +184,12 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 		autoIface = DefaultAutoOutboundsIface
 	}
 	cfg["inbounds"] = []any{
-		buildTunInbound(tunGateway, tunDNS, mtu, autoIface),
+		buildTunInbound(tunGateway, tunDNS, mtu, autoIface, ipv6Policy),
 		buildProbeInbound(ports.ProbePort, auth),
 	}
 
 	// Rule 0 + Rule 14 + Rule 9 + Rule 10: Enforce strict routing rule priority:
-	// api (Rule 0) -> user rules (Rule 14) -> mode rules (Rule 9 + TUN port 53) -> provider rules.
+	// api (Rule 0) -> IPv6 block (if BLOCK) -> user rules (Rule 14) -> mode rules (Rule 9 + TUN port 53) -> provider rules.
 	if err := patchRouting(cfg, opts, directTag, blockTag, dnsOutTag, primaryTarget, isBalancerTarget); err != nil {
 		return nil, err
 	}
@@ -187,7 +198,7 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 	// xray.exe does not crash at startup with exit status 23.
 	hasGeosite, hasGeoip := resolveGeoAssetAvailability(opts.GeoDir)
 	if !hasGeosite || !hasGeoip {
-		sanitizeMissingGeoReferences(cfg, opts.BootstrapDNS, hasGeosite, hasGeoip)
+		sanitizeMissingGeoReferences(cfg, opts.BootstrapDNS, ipv6Policy, hasGeosite, hasGeoip)
 	}
 
 	// Rule 15 & Rule 11: Validate the FULL (untrimmed) patched config.
@@ -332,18 +343,51 @@ func validateGatewayAndDNS(gatewayCIDR, dnsIP string) error {
 	return nil
 }
 
-func buildTunInbound(gatewayCIDR, dnsIP string, mtu int, autoOutboundsIface string) map[string]any {
+func resolveIpv6Policy(policy enginev1.Ipv6Policy) enginev1.Ipv6Policy {
+	switch policy {
+	case enginev1.Ipv6Policy_IPV6_POLICY_BLOCK,
+		enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN,
+		enginev1.Ipv6Policy_IPV6_POLICY_DIRECT:
+		return policy
+	default:
+		return enginev1.Ipv6Policy_IPV6_POLICY_BLOCK
+	}
+}
+
+func domainStrategyForPolicy(policy enginev1.Ipv6Policy) string {
+	if resolveIpv6Policy(policy) == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK {
+		return DefaultIPv4DomainStrategy
+	}
+	return DefaultSockoptDomainStrategy
+}
+
+func buildTunInbound(gatewayCIDR, dnsIP string, mtu int, autoOutboundsIface string, ipv6Policy enginev1.Ipv6Policy) map[string]any {
+	policy := resolveIpv6Policy(ipv6Policy)
+	gateways := []any{gatewayCIDR}
+	dnsServers := []any{dnsIP}
+	routingTable := []any{"0.0.0.0/0"}
+	wfpBlockLeak := []any{"dns", "misconfigtun"}
+
+	switch policy {
+	case enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN:
+		gateways = append(gateways, DefaultTunGatewayV6)
+		dnsServers = append(dnsServers, DefaultTunDNSV6)
+		routingTable = append(routingTable, "::/0")
+	case enginev1.Ipv6Policy_IPV6_POLICY_DIRECT:
+		wfpBlockLeak = []any{"dns"}
+	}
+
 	return map[string]any{
 		"tag":      DefaultTunTag,
 		"protocol": "tun",
 		"settings": map[string]any{
 			"name":                   DefaultTunName,
 			"mtu":                    mtu,
-			"gateway":                []any{gatewayCIDR},
-			"dns":                    []any{dnsIP},
-			"autoSystemRoutingTable": []any{"0.0.0.0/0"},
+			"gateway":                gateways,
+			"dns":                    dnsServers,
+			"autoSystemRoutingTable": routingTable,
 			"autoOutboundsInterface": autoOutboundsIface,
-			"autoSystemWfpBlockLeak": []any{"dns", "misconfigtun"},
+			"autoSystemWfpBlockLeak": wfpBlockLeak,
 		},
 		"sniffing": map[string]any{
 			"enabled":      true,
@@ -385,6 +429,9 @@ func patchOutbounds(cfg map[string]any, opts PatchOptions) (
 		return nil, "", "", "", "", false, newConfigInvalid("outbounds must be a non-empty array")
 	}
 
+	ipv6Policy := resolveIpv6Policy(opts.Ipv6Policy)
+	domainStrategy := domainStrategyForPolicy(ipv6Policy)
+
 	tags := make(map[string]bool, len(rawOutbounds))
 	outbounds = make([]any, 0, len(rawOutbounds)+3)
 
@@ -404,6 +451,7 @@ func patchOutbounds(cfg map[string]any, opts PatchOptions) (
 			if directTag == "" && tag != "" {
 				directTag = tag
 			}
+			enforceFreedomDomainStrategy(ob, domainStrategy)
 		case "blackhole":
 			if blockTag == "" && tag != "" {
 				blockTag = tag
@@ -416,9 +464,9 @@ func patchOutbounds(cfg map[string]any, opts PatchOptions) (
 			if primaryTarget == "" && tag != "" {
 				primaryTarget = tag
 			}
-			// Rule 8: enforce sockopt.domainStrategy = "UseIP" on every proxy outbound
-			// without destroying mux, finalmask, xhttpSettings, grpcSettings, etc.
-			enforceUseIPDomainStrategy(ob)
+			// Rule 8: enforce policy-appropriate sockopt.domainStrategy on every proxy
+			// outbound without destroying mux, finalmask, xhttpSettings, grpcSettings, etc.
+			enforceOutboundSockoptDomainStrategy(ob, domainStrategy)
 		}
 		outbounds = append(outbounds, ob)
 	}
@@ -441,10 +489,12 @@ func patchOutbounds(cfg map[string]any, opts PatchOptions) (
 	// allocate a non-colliding tag so direct/dns/block rules never route into a proxy.
 	if directTag == "" {
 		directTag = allocateUniqueOutboundTag(DefaultDirectTag, tags)
-		outbounds = append(outbounds, map[string]any{
+		directOb := map[string]any{
 			"tag":      directTag,
 			"protocol": "freedom",
-		})
+		}
+		enforceFreedomDomainStrategy(directOb, domainStrategy)
+		outbounds = append(outbounds, directOb)
 		tags[directTag] = true
 	}
 	if dnsOutTag == "" {
@@ -455,7 +505,7 @@ func patchOutbounds(cfg map[string]any, opts PatchOptions) (
 		})
 		tags[dnsOutTag] = true
 	}
-	if blockTag == "" && hasUserBlockRule(opts.Rules) {
+	if blockTag == "" && (ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK || hasUserBlockRule(opts.Rules)) {
 		blockTag = allocateUniqueOutboundTag(DefaultBlockTag, tags)
 		outbounds = append(outbounds, map[string]any{
 			"tag":      blockTag,
@@ -483,7 +533,17 @@ func allocateUniqueOutboundTag(base string, used map[string]bool) string {
 	}
 }
 
-func enforceUseIPDomainStrategy(ob map[string]any) {
+func enforceFreedomDomainStrategy(ob map[string]any, strategy string) {
+	settings, ok := ob["settings"].(map[string]any)
+	if !ok || settings == nil {
+		settings = make(map[string]any)
+		ob["settings"] = settings
+	}
+	settings["domainStrategy"] = strategy
+	enforceOutboundSockoptDomainStrategy(ob, strategy)
+}
+
+func enforceOutboundSockoptDomainStrategy(ob map[string]any, strategy string) {
 	ss, ok := ob["streamSettings"].(map[string]any)
 	if !ok || ss == nil {
 		ss = make(map[string]any)
@@ -494,7 +554,7 @@ func enforceUseIPDomainStrategy(ob map[string]any) {
 		so = make(map[string]any)
 		ss["sockopt"] = so
 	}
-	so["domainStrategy"] = DefaultSockoptDomainStrategy
+	so["domainStrategy"] = strategy
 }
 
 func hasUserBlockRule(rules *enginev1.RulesConfig) bool {
@@ -527,6 +587,8 @@ func patchRouting(
 		routing["domainStrategy"] = "AsIs"
 	}
 
+	ipv6Policy := resolveIpv6Policy(opts.Ipv6Policy)
+
 	// 1. Rule 0: API Guard strictly at routing.rules[0].
 	rule0 := map[string]any{
 		"type":        "field",
@@ -544,7 +606,7 @@ func patchRouting(
 	}
 
 	// Build managed prefix and track canonical keys for idempotent deduplication (Rule 16).
-	finalRules := make([]any, 0, 1+len(userRules)+len(modeRules)+8)
+	finalRules := make([]any, 0, 2+len(userRules)+len(modeRules)+8)
 	managedKeys := make(map[string]struct{})
 
 	addManaged := func(r map[string]any) {
@@ -557,6 +619,13 @@ func patchRouting(
 	}
 
 	addManaged(rule0)
+	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_BLOCK && blockTag != "" {
+		addManaged(map[string]any{
+			"type":        "field",
+			"ip":          []any{"::/0"},
+			"outboundTag": blockTag,
+		})
+	}
 	for _, r := range userRules {
 		addManaged(r)
 	}
@@ -576,7 +645,7 @@ func patchRouting(
 				if !ok {
 					continue
 				}
-				if isAPIGuardRule(r) || isTunDNSRule(r, dnsOutTag) {
+				if isAPIGuardRule(r) || isTunDNSRule(r, dnsOutTag) || isIPv6BlockRule(r, blockTag) {
 					continue
 				}
 				if obTag := strings.TrimSpace(strVal(r, "outboundTag")); obTag != "" {
@@ -835,7 +904,7 @@ func resolveGeoAssetAvailability(geoDir string) (hasGeosite, hasGeoip bool) {
 	return hasGeosite, hasGeoip
 }
 
-func sanitizeMissingGeoReferences(cfg map[string]any, bootstrapDNS string, hasGeosite, hasGeoip bool) {
+func sanitizeMissingGeoReferences(cfg map[string]any, bootstrapDNS string, policy enginev1.Ipv6Policy, hasGeosite, hasGeoip bool) {
 	if routing, ok := cfg["routing"].(map[string]any); ok && routing != nil {
 		if rawRules, ok := routing["rules"].([]any); ok {
 			kept := make([]any, 0, len(rawRules))
@@ -912,7 +981,7 @@ func sanitizeMissingGeoReferences(cfg map[string]any, bootstrapDNS string, hasGe
 				kept = append(kept, srv)
 			}
 			if len(kept) == 0 {
-				kept = []any{normalizeBootstrapDNS(bootstrapDNS)}
+				kept = []any{normalizeBootstrapDNSForPolicy(bootstrapDNS, policy)}
 			}
 			dnsMap["servers"] = kept
 		}
@@ -1000,6 +1069,22 @@ func isTunDNSRule(r map[string]any, dnsOutTag string) bool {
 	default:
 		return false
 	}
+}
+
+func isIPv6BlockRule(r map[string]any, blockTag string) bool {
+	if blockTag == "" || !strings.EqualFold(strVal(r, "outboundTag"), blockTag) {
+		return false
+	}
+	ips := extractStringOrSlice(r["ip"])
+	if len(ips) != 1 || ips[0] != "::/0" {
+		return false
+	}
+	for _, k := range []string{"domain", "port", "process", "inboundTag", "protocol", "network"} {
+		if _, exists := r[k]; exists {
+			return false
+		}
+	}
+	return true
 }
 
 func isProxyOutbound(ob map[string]any) bool {

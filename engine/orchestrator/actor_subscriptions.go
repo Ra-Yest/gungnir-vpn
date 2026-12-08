@@ -244,6 +244,7 @@ func (a *Actor) prewarmServers(servers []store.StoredServer, settings *enginev1.
 			Rules:          settings.GetRules(),
 			MTU:            settings.GetMtu(),
 			BootstrapDNS:   settings.GetBootstrapDns(),
+			Ipv6Policy:     settings.GetIpv6Policy(),
 			ZapretDir:      a.cfg.zapretDir,
 			TargetProbeTag: targetTag,
 		})
@@ -284,6 +285,7 @@ func (a *Actor) preparePatchedConfig(
 		Rules:          settings.GetRules(),
 		MTU:            settings.GetMtu(),
 		BootstrapDNS:   settings.GetBootstrapDns(),
+		Ipv6Policy:     settings.GetIpv6Policy(),
 		ZapretDir:      zapretDir,
 		TargetProbeTag: probeTarget,
 	})
@@ -830,6 +832,7 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 				Rules:        snap.settings.GetRules(),
 				MTU:          snap.settings.GetMtu(),
 				BootstrapDNS: snap.settings.GetBootstrapDns(),
+				Ipv6Policy:   snap.settings.GetIpv6Policy(),
 				ZapretDir:    a.cfg.zapretDir,
 			}); err == nil {
 				cfg = res.Config
@@ -844,6 +847,7 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 			Rules:        snap.settings.GetRules(),
 			MTU:          snap.settings.GetMtu(),
 			BootstrapDNS: snap.settings.GetBootstrapDns(),
+			Ipv6Policy:   snap.settings.GetIpv6Policy(),
 			ZapretDir:    a.cfg.zapretDir,
 			FixedPorts:   &patcher.AllocatedPorts{ProbePort: 28001, MetricsPort: 28002, APIPort: 28003},
 			ProbeAuth:    &patcher.ProbeAuth{Username: "test", Password: "test"},

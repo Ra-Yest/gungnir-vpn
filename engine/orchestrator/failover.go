@@ -1250,6 +1250,7 @@ func (a *Actor) launchApplyRulesWorker(
 			Rules:          settings.GetRules(),
 			MTU:            settings.GetMtu(),
 			BootstrapDNS:   settings.GetBootstrapDns(),
+			Ipv6Policy:     settings.GetIpv6Policy(),
 			ZapretDir:      zapretDir,
 			TargetProbeTag: pickProbeTargetTag(srv, targetTag),
 			FixedPorts:     &prevPatch.Ports,
