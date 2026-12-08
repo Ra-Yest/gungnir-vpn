@@ -137,6 +137,19 @@ CREATE TABLE IF NOT EXISTS timeline (
 ALTER TABLE servers DROP COLUMN network_tags_json;
 `,
 	},
+	{
+		version: 3,
+		sql: `
+ALTER TABLE servers ADD COLUMN is_manual INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE servers ADD COLUMN secret_ref TEXT NOT NULL DEFAULT '';
+ALTER TABLE servers ADD COLUMN host TEXT NOT NULL DEFAULT '';
+ALTER TABLE servers ADD COLUMN port INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE servers ADD COLUMN protocol TEXT NOT NULL DEFAULT '';
+ALTER TABLE servers ADD COLUMN transport TEXT NOT NULL DEFAULT '';
+ALTER TABLE servers ADD COLUMN sni TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_servers_manual ON servers(is_manual);
+`,
+	},
 }
 
 // Migrate applies all pending versioned SQLite migrations idempotently.

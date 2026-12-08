@@ -256,10 +256,15 @@ enum EngineRequest_Method {
   toggleFavorite,
   pingServers,
   cancelPing,
+  setActiveSubscription,
+  addManualServer,
   getSettings,
   setSettings,
   resetHwid,
   testRoute,
+  deleteManualServer,
+  exportSettingsBackup,
+  importSettingsBackup,
   getZapretStatus,
   setZapretConfig,
   installOrUpdateZapret,
@@ -294,10 +299,15 @@ class EngineRequest extends $pb.GeneratedMessage {
     ToggleFavoriteRequest? toggleFavorite,
     PingServersRequest? pingServers,
     CancelPingRequest? cancelPing,
+    SetActiveSubscriptionRequest? setActiveSubscription,
+    AddManualServerRequest? addManualServer,
     GetSettingsRequest? getSettings,
     SetSettingsRequest? setSettings,
     ResetHwidRequest? resetHwid,
     TestRouteRequest? testRoute,
+    DeleteManualServerRequest? deleteManualServer,
+    ExportSettingsBackupRequest? exportSettingsBackup,
+    ImportSettingsBackupRequest? importSettingsBackup,
     GetZapretStatusRequest? getZapretStatus,
     SetZapretConfigRequest? setZapretConfig,
     InstallOrUpdateZapretRequest? installOrUpdateZapret,
@@ -331,10 +341,19 @@ class EngineRequest extends $pb.GeneratedMessage {
     if (toggleFavorite != null) result.toggleFavorite = toggleFavorite;
     if (pingServers != null) result.pingServers = pingServers;
     if (cancelPing != null) result.cancelPing = cancelPing;
+    if (setActiveSubscription != null)
+      result.setActiveSubscription = setActiveSubscription;
+    if (addManualServer != null) result.addManualServer = addManualServer;
     if (getSettings != null) result.getSettings = getSettings;
     if (setSettings != null) result.setSettings = setSettings;
     if (resetHwid != null) result.resetHwid = resetHwid;
     if (testRoute != null) result.testRoute = testRoute;
+    if (deleteManualServer != null)
+      result.deleteManualServer = deleteManualServer;
+    if (exportSettingsBackup != null)
+      result.exportSettingsBackup = exportSettingsBackup;
+    if (importSettingsBackup != null)
+      result.importSettingsBackup = importSettingsBackup;
     if (getZapretStatus != null) result.getZapretStatus = getZapretStatus;
     if (setZapretConfig != null) result.setZapretConfig = setZapretConfig;
     if (installOrUpdateZapret != null)
@@ -383,10 +402,15 @@ class EngineRequest extends $pb.GeneratedMessage {
     15: EngineRequest_Method.toggleFavorite,
     16: EngineRequest_Method.pingServers,
     17: EngineRequest_Method.cancelPing,
+    18: EngineRequest_Method.setActiveSubscription,
+    19: EngineRequest_Method.addManualServer,
     20: EngineRequest_Method.getSettings,
     21: EngineRequest_Method.setSettings,
     22: EngineRequest_Method.resetHwid,
     23: EngineRequest_Method.testRoute,
+    24: EngineRequest_Method.deleteManualServer,
+    25: EngineRequest_Method.exportSettingsBackup,
+    26: EngineRequest_Method.importSettingsBackup,
     30: EngineRequest_Method.getZapretStatus,
     31: EngineRequest_Method.setZapretConfig,
     32: EngineRequest_Method.installOrUpdateZapret,
@@ -424,10 +448,15 @@ class EngineRequest extends $pb.GeneratedMessage {
       15,
       16,
       17,
+      18,
+      19,
       20,
       21,
       22,
       23,
+      24,
+      25,
+      26,
       30,
       31,
       32,
@@ -474,6 +503,11 @@ class EngineRequest extends $pb.GeneratedMessage {
         subBuilder: PingServersRequest.$_createMessage)
     ..aOM<CancelPingRequest>(17, _omitFieldNames ? '' : 'cancelPing',
         subBuilder: CancelPingRequest.$_createMessage)
+    ..aOM<SetActiveSubscriptionRequest>(
+        18, _omitFieldNames ? '' : 'setActiveSubscription',
+        subBuilder: SetActiveSubscriptionRequest.$_createMessage)
+    ..aOM<AddManualServerRequest>(19, _omitFieldNames ? '' : 'addManualServer',
+        subBuilder: AddManualServerRequest.$_createMessage)
     ..aOM<GetSettingsRequest>(20, _omitFieldNames ? '' : 'getSettings',
         subBuilder: GetSettingsRequest.$_createMessage)
     ..aOM<SetSettingsRequest>(21, _omitFieldNames ? '' : 'setSettings',
@@ -482,6 +516,15 @@ class EngineRequest extends $pb.GeneratedMessage {
         subBuilder: ResetHwidRequest.$_createMessage)
     ..aOM<TestRouteRequest>(23, _omitFieldNames ? '' : 'testRoute',
         subBuilder: TestRouteRequest.$_createMessage)
+    ..aOM<DeleteManualServerRequest>(
+        24, _omitFieldNames ? '' : 'deleteManualServer',
+        subBuilder: DeleteManualServerRequest.$_createMessage)
+    ..aOM<ExportSettingsBackupRequest>(
+        25, _omitFieldNames ? '' : 'exportSettingsBackup',
+        subBuilder: ExportSettingsBackupRequest.$_createMessage)
+    ..aOM<ImportSettingsBackupRequest>(
+        26, _omitFieldNames ? '' : 'importSettingsBackup',
+        subBuilder: ImportSettingsBackupRequest.$_createMessage)
     ..aOM<GetZapretStatusRequest>(30, _omitFieldNames ? '' : 'getZapretStatus',
         subBuilder: GetZapretStatusRequest.$_createMessage)
     ..aOM<SetZapretConfigRequest>(31, _omitFieldNames ? '' : 'setZapretConfig',
@@ -558,10 +601,15 @@ class EngineRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
@@ -593,10 +641,15 @@ class EngineRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
@@ -772,225 +825,284 @@ class EngineRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   CancelPingRequest ensureCancelPing() => $_ensure(13);
 
+  @$pb.TagNumber(18)
+  SetActiveSubscriptionRequest get setActiveSubscription => $_getN(14);
+  @$pb.TagNumber(18)
+  set setActiveSubscription(SetActiveSubscriptionRequest value) =>
+      $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSetActiveSubscription() => $_has(14);
+  @$pb.TagNumber(18)
+  void clearSetActiveSubscription() => $_clearField(18);
+  @$pb.TagNumber(18)
+  SetActiveSubscriptionRequest ensureSetActiveSubscription() => $_ensure(14);
+
+  @$pb.TagNumber(19)
+  AddManualServerRequest get addManualServer => $_getN(15);
+  @$pb.TagNumber(19)
+  set addManualServer(AddManualServerRequest value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasAddManualServer() => $_has(15);
+  @$pb.TagNumber(19)
+  void clearAddManualServer() => $_clearField(19);
+  @$pb.TagNumber(19)
+  AddManualServerRequest ensureAddManualServer() => $_ensure(15);
+
   /// Settings, rules, HWID & route test
   @$pb.TagNumber(20)
-  GetSettingsRequest get getSettings => $_getN(14);
+  GetSettingsRequest get getSettings => $_getN(16);
   @$pb.TagNumber(20)
   set getSettings(GetSettingsRequest value) => $_setField(20, value);
   @$pb.TagNumber(20)
-  $core.bool hasGetSettings() => $_has(14);
+  $core.bool hasGetSettings() => $_has(16);
   @$pb.TagNumber(20)
   void clearGetSettings() => $_clearField(20);
   @$pb.TagNumber(20)
-  GetSettingsRequest ensureGetSettings() => $_ensure(14);
+  GetSettingsRequest ensureGetSettings() => $_ensure(16);
 
   @$pb.TagNumber(21)
-  SetSettingsRequest get setSettings => $_getN(15);
+  SetSettingsRequest get setSettings => $_getN(17);
   @$pb.TagNumber(21)
   set setSettings(SetSettingsRequest value) => $_setField(21, value);
   @$pb.TagNumber(21)
-  $core.bool hasSetSettings() => $_has(15);
+  $core.bool hasSetSettings() => $_has(17);
   @$pb.TagNumber(21)
   void clearSetSettings() => $_clearField(21);
   @$pb.TagNumber(21)
-  SetSettingsRequest ensureSetSettings() => $_ensure(15);
+  SetSettingsRequest ensureSetSettings() => $_ensure(17);
 
   @$pb.TagNumber(22)
-  ResetHwidRequest get resetHwid => $_getN(16);
+  ResetHwidRequest get resetHwid => $_getN(18);
   @$pb.TagNumber(22)
   set resetHwid(ResetHwidRequest value) => $_setField(22, value);
   @$pb.TagNumber(22)
-  $core.bool hasResetHwid() => $_has(16);
+  $core.bool hasResetHwid() => $_has(18);
   @$pb.TagNumber(22)
   void clearResetHwid() => $_clearField(22);
   @$pb.TagNumber(22)
-  ResetHwidRequest ensureResetHwid() => $_ensure(16);
+  ResetHwidRequest ensureResetHwid() => $_ensure(18);
 
   @$pb.TagNumber(23)
-  TestRouteRequest get testRoute => $_getN(17);
+  TestRouteRequest get testRoute => $_getN(19);
   @$pb.TagNumber(23)
   set testRoute(TestRouteRequest value) => $_setField(23, value);
   @$pb.TagNumber(23)
-  $core.bool hasTestRoute() => $_has(17);
+  $core.bool hasTestRoute() => $_has(19);
   @$pb.TagNumber(23)
   void clearTestRoute() => $_clearField(23);
   @$pb.TagNumber(23)
-  TestRouteRequest ensureTestRoute() => $_ensure(17);
+  TestRouteRequest ensureTestRoute() => $_ensure(19);
+
+  @$pb.TagNumber(24)
+  DeleteManualServerRequest get deleteManualServer => $_getN(20);
+  @$pb.TagNumber(24)
+  set deleteManualServer(DeleteManualServerRequest value) =>
+      $_setField(24, value);
+  @$pb.TagNumber(24)
+  $core.bool hasDeleteManualServer() => $_has(20);
+  @$pb.TagNumber(24)
+  void clearDeleteManualServer() => $_clearField(24);
+  @$pb.TagNumber(24)
+  DeleteManualServerRequest ensureDeleteManualServer() => $_ensure(20);
+
+  @$pb.TagNumber(25)
+  ExportSettingsBackupRequest get exportSettingsBackup => $_getN(21);
+  @$pb.TagNumber(25)
+  set exportSettingsBackup(ExportSettingsBackupRequest value) =>
+      $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasExportSettingsBackup() => $_has(21);
+  @$pb.TagNumber(25)
+  void clearExportSettingsBackup() => $_clearField(25);
+  @$pb.TagNumber(25)
+  ExportSettingsBackupRequest ensureExportSettingsBackup() => $_ensure(21);
+
+  @$pb.TagNumber(26)
+  ImportSettingsBackupRequest get importSettingsBackup => $_getN(22);
+  @$pb.TagNumber(26)
+  set importSettingsBackup(ImportSettingsBackupRequest value) =>
+      $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasImportSettingsBackup() => $_has(22);
+  @$pb.TagNumber(26)
+  void clearImportSettingsBackup() => $_clearField(26);
+  @$pb.TagNumber(26)
+  ImportSettingsBackupRequest ensureImportSettingsBackup() => $_ensure(22);
 
   /// Zapret (Windows)
   @$pb.TagNumber(30)
-  GetZapretStatusRequest get getZapretStatus => $_getN(18);
+  GetZapretStatusRequest get getZapretStatus => $_getN(23);
   @$pb.TagNumber(30)
   set getZapretStatus(GetZapretStatusRequest value) => $_setField(30, value);
   @$pb.TagNumber(30)
-  $core.bool hasGetZapretStatus() => $_has(18);
+  $core.bool hasGetZapretStatus() => $_has(23);
   @$pb.TagNumber(30)
   void clearGetZapretStatus() => $_clearField(30);
   @$pb.TagNumber(30)
-  GetZapretStatusRequest ensureGetZapretStatus() => $_ensure(18);
+  GetZapretStatusRequest ensureGetZapretStatus() => $_ensure(23);
 
   @$pb.TagNumber(31)
-  SetZapretConfigRequest get setZapretConfig => $_getN(19);
+  SetZapretConfigRequest get setZapretConfig => $_getN(24);
   @$pb.TagNumber(31)
   set setZapretConfig(SetZapretConfigRequest value) => $_setField(31, value);
   @$pb.TagNumber(31)
-  $core.bool hasSetZapretConfig() => $_has(19);
+  $core.bool hasSetZapretConfig() => $_has(24);
   @$pb.TagNumber(31)
   void clearSetZapretConfig() => $_clearField(31);
   @$pb.TagNumber(31)
-  SetZapretConfigRequest ensureSetZapretConfig() => $_ensure(19);
+  SetZapretConfigRequest ensureSetZapretConfig() => $_ensure(24);
 
   @$pb.TagNumber(32)
-  InstallOrUpdateZapretRequest get installOrUpdateZapret => $_getN(20);
+  InstallOrUpdateZapretRequest get installOrUpdateZapret => $_getN(25);
   @$pb.TagNumber(32)
   set installOrUpdateZapret(InstallOrUpdateZapretRequest value) =>
       $_setField(32, value);
   @$pb.TagNumber(32)
-  $core.bool hasInstallOrUpdateZapret() => $_has(20);
+  $core.bool hasInstallOrUpdateZapret() => $_has(25);
   @$pb.TagNumber(32)
   void clearInstallOrUpdateZapret() => $_clearField(32);
   @$pb.TagNumber(32)
-  InstallOrUpdateZapretRequest ensureInstallOrUpdateZapret() => $_ensure(20);
+  InstallOrUpdateZapretRequest ensureInstallOrUpdateZapret() => $_ensure(25);
 
   @$pb.TagNumber(33)
-  RollbackZapretRequest get rollbackZapret => $_getN(21);
+  RollbackZapretRequest get rollbackZapret => $_getN(26);
   @$pb.TagNumber(33)
   set rollbackZapret(RollbackZapretRequest value) => $_setField(33, value);
   @$pb.TagNumber(33)
-  $core.bool hasRollbackZapret() => $_has(21);
+  $core.bool hasRollbackZapret() => $_has(26);
   @$pb.TagNumber(33)
   void clearRollbackZapret() => $_clearField(33);
   @$pb.TagNumber(33)
-  RollbackZapretRequest ensureRollbackZapret() => $_ensure(21);
+  RollbackZapretRequest ensureRollbackZapret() => $_ensure(26);
 
   @$pb.TagNumber(34)
-  ReadZapretUserListRequest get readZapretUserList => $_getN(22);
+  ReadZapretUserListRequest get readZapretUserList => $_getN(27);
   @$pb.TagNumber(34)
   set readZapretUserList(ReadZapretUserListRequest value) =>
       $_setField(34, value);
   @$pb.TagNumber(34)
-  $core.bool hasReadZapretUserList() => $_has(22);
+  $core.bool hasReadZapretUserList() => $_has(27);
   @$pb.TagNumber(34)
   void clearReadZapretUserList() => $_clearField(34);
   @$pb.TagNumber(34)
-  ReadZapretUserListRequest ensureReadZapretUserList() => $_ensure(22);
+  ReadZapretUserListRequest ensureReadZapretUserList() => $_ensure(27);
 
   @$pb.TagNumber(35)
-  WriteZapretUserListRequest get writeZapretUserList => $_getN(23);
+  WriteZapretUserListRequest get writeZapretUserList => $_getN(28);
   @$pb.TagNumber(35)
   set writeZapretUserList(WriteZapretUserListRequest value) =>
       $_setField(35, value);
   @$pb.TagNumber(35)
-  $core.bool hasWriteZapretUserList() => $_has(23);
+  $core.bool hasWriteZapretUserList() => $_has(28);
   @$pb.TagNumber(35)
   void clearWriteZapretUserList() => $_clearField(35);
   @$pb.TagNumber(35)
-  WriteZapretUserListRequest ensureWriteZapretUserList() => $_ensure(23);
+  WriteZapretUserListRequest ensureWriteZapretUserList() => $_ensure(28);
 
   @$pb.TagNumber(36)
-  StartZapretAutoProbeRequest get startZapretAutoProbe => $_getN(24);
+  StartZapretAutoProbeRequest get startZapretAutoProbe => $_getN(29);
   @$pb.TagNumber(36)
   set startZapretAutoProbe(StartZapretAutoProbeRequest value) =>
       $_setField(36, value);
   @$pb.TagNumber(36)
-  $core.bool hasStartZapretAutoProbe() => $_has(24);
+  $core.bool hasStartZapretAutoProbe() => $_has(29);
   @$pb.TagNumber(36)
   void clearStartZapretAutoProbe() => $_clearField(36);
   @$pb.TagNumber(36)
-  StartZapretAutoProbeRequest ensureStartZapretAutoProbe() => $_ensure(24);
+  StartZapretAutoProbeRequest ensureStartZapretAutoProbe() => $_ensure(29);
 
   @$pb.TagNumber(37)
-  CancelStepOperationRequest get cancelStepOperation => $_getN(25);
+  CancelStepOperationRequest get cancelStepOperation => $_getN(30);
   @$pb.TagNumber(37)
   set cancelStepOperation(CancelStepOperationRequest value) =>
       $_setField(37, value);
   @$pb.TagNumber(37)
-  $core.bool hasCancelStepOperation() => $_has(25);
+  $core.bool hasCancelStepOperation() => $_has(30);
   @$pb.TagNumber(37)
   void clearCancelStepOperation() => $_clearField(37);
   @$pb.TagNumber(37)
-  CancelStepOperationRequest ensureCancelStepOperation() => $_ensure(25);
+  CancelStepOperationRequest ensureCancelStepOperation() => $_ensure(30);
 
   @$pb.TagNumber(38)
-  ClearDiscordCacheRequest get clearDiscordCache => $_getN(26);
+  ClearDiscordCacheRequest get clearDiscordCache => $_getN(31);
   @$pb.TagNumber(38)
   set clearDiscordCache(ClearDiscordCacheRequest value) =>
       $_setField(38, value);
   @$pb.TagNumber(38)
-  $core.bool hasClearDiscordCache() => $_has(26);
+  $core.bool hasClearDiscordCache() => $_has(31);
   @$pb.TagNumber(38)
   void clearClearDiscordCache() => $_clearField(38);
   @$pb.TagNumber(38)
-  ClearDiscordCacheRequest ensureClearDiscordCache() => $_ensure(26);
+  ClearDiscordCacheRequest ensureClearDiscordCache() => $_ensure(31);
 
   /// Diagnostics, timeline, network reset & export
   @$pb.TagNumber(40)
-  StartDiagnosticsRequest get startDiagnostics => $_getN(27);
+  StartDiagnosticsRequest get startDiagnostics => $_getN(32);
   @$pb.TagNumber(40)
   set startDiagnostics(StartDiagnosticsRequest value) => $_setField(40, value);
   @$pb.TagNumber(40)
-  $core.bool hasStartDiagnostics() => $_has(27);
+  $core.bool hasStartDiagnostics() => $_has(32);
   @$pb.TagNumber(40)
   void clearStartDiagnostics() => $_clearField(40);
   @$pb.TagNumber(40)
-  StartDiagnosticsRequest ensureStartDiagnostics() => $_ensure(27);
+  StartDiagnosticsRequest ensureStartDiagnostics() => $_ensure(32);
 
   @$pb.TagNumber(41)
-  GetTimelineRequest get getTimeline => $_getN(28);
+  GetTimelineRequest get getTimeline => $_getN(33);
   @$pb.TagNumber(41)
   set getTimeline(GetTimelineRequest value) => $_setField(41, value);
   @$pb.TagNumber(41)
-  $core.bool hasGetTimeline() => $_has(28);
+  $core.bool hasGetTimeline() => $_has(33);
   @$pb.TagNumber(41)
   void clearGetTimeline() => $_clearField(41);
   @$pb.TagNumber(41)
-  GetTimelineRequest ensureGetTimeline() => $_ensure(28);
+  GetTimelineRequest ensureGetTimeline() => $_ensure(33);
 
   @$pb.TagNumber(42)
-  ResetNetworkRequest get resetNetwork => $_getN(29);
+  ResetNetworkRequest get resetNetwork => $_getN(34);
   @$pb.TagNumber(42)
   set resetNetwork(ResetNetworkRequest value) => $_setField(42, value);
   @$pb.TagNumber(42)
-  $core.bool hasResetNetwork() => $_has(29);
+  $core.bool hasResetNetwork() => $_has(34);
   @$pb.TagNumber(42)
   void clearResetNetwork() => $_clearField(42);
   @$pb.TagNumber(42)
-  ResetNetworkRequest ensureResetNetwork() => $_ensure(29);
+  ResetNetworkRequest ensureResetNetwork() => $_ensure(34);
 
   @$pb.TagNumber(43)
-  ExportDiagnosticsRequest get exportDiagnostics => $_getN(30);
+  ExportDiagnosticsRequest get exportDiagnostics => $_getN(35);
   @$pb.TagNumber(43)
   set exportDiagnostics(ExportDiagnosticsRequest value) =>
       $_setField(43, value);
   @$pb.TagNumber(43)
-  $core.bool hasExportDiagnostics() => $_has(30);
+  $core.bool hasExportDiagnostics() => $_has(35);
   @$pb.TagNumber(43)
   void clearExportDiagnostics() => $_clearField(43);
   @$pb.TagNumber(43)
-  ExportDiagnosticsRequest ensureExportDiagnostics() => $_ensure(30);
+  ExportDiagnosticsRequest ensureExportDiagnostics() => $_ensure(35);
 
   /// Updates
   @$pb.TagNumber(50)
-  CheckUpdateRequest get checkUpdate => $_getN(31);
+  CheckUpdateRequest get checkUpdate => $_getN(36);
   @$pb.TagNumber(50)
   set checkUpdate(CheckUpdateRequest value) => $_setField(50, value);
   @$pb.TagNumber(50)
-  $core.bool hasCheckUpdate() => $_has(31);
+  $core.bool hasCheckUpdate() => $_has(36);
   @$pb.TagNumber(50)
   void clearCheckUpdate() => $_clearField(50);
   @$pb.TagNumber(50)
-  CheckUpdateRequest ensureCheckUpdate() => $_ensure(31);
+  CheckUpdateRequest ensureCheckUpdate() => $_ensure(36);
 
   @$pb.TagNumber(51)
-  DownloadUpdateRequest get downloadUpdate => $_getN(32);
+  DownloadUpdateRequest get downloadUpdate => $_getN(37);
   @$pb.TagNumber(51)
   set downloadUpdate(DownloadUpdateRequest value) => $_setField(51, value);
   @$pb.TagNumber(51)
-  $core.bool hasDownloadUpdate() => $_has(32);
+  $core.bool hasDownloadUpdate() => $_has(37);
   @$pb.TagNumber(51)
   void clearDownloadUpdate() => $_clearField(51);
   @$pb.TagNumber(51)
-  DownloadUpdateRequest ensureDownloadUpdate() => $_ensure(32);
+  DownloadUpdateRequest ensureDownloadUpdate() => $_ensure(37);
 }
 
 enum EngineResponse_Result {
@@ -1009,10 +1121,15 @@ enum EngineResponse_Result {
   toggleFavorite,
   pingServers,
   cancelPing,
+  setActiveSubscription,
+  addManualServer,
   getSettings,
   setSettings,
   resetHwid,
   testRoute,
+  deleteManualServer,
+  exportSettingsBackup,
+  importSettingsBackup,
   getZapretStatus,
   setZapretConfig,
   installOrUpdateZapret,
@@ -1048,10 +1165,15 @@ class EngineResponse extends $pb.GeneratedMessage {
     ToggleFavoriteResponse? toggleFavorite,
     PingServersResponse? pingServers,
     CancelPingResponse? cancelPing,
+    SetActiveSubscriptionResponse? setActiveSubscription,
+    AddManualServerResponse? addManualServer,
     GetSettingsResponse? getSettings,
     SetSettingsResponse? setSettings,
     ResetHwidResponse? resetHwid,
     TestRouteResponse? testRoute,
+    DeleteManualServerResponse? deleteManualServer,
+    ExportSettingsBackupResponse? exportSettingsBackup,
+    ImportSettingsBackupResponse? importSettingsBackup,
     GetZapretStatusResponse? getZapretStatus,
     SetZapretConfigResponse? setZapretConfig,
     InstallOrUpdateZapretResponse? installOrUpdateZapret,
@@ -1086,10 +1208,19 @@ class EngineResponse extends $pb.GeneratedMessage {
     if (toggleFavorite != null) result.toggleFavorite = toggleFavorite;
     if (pingServers != null) result.pingServers = pingServers;
     if (cancelPing != null) result.cancelPing = cancelPing;
+    if (setActiveSubscription != null)
+      result.setActiveSubscription = setActiveSubscription;
+    if (addManualServer != null) result.addManualServer = addManualServer;
     if (getSettings != null) result.getSettings = getSettings;
     if (setSettings != null) result.setSettings = setSettings;
     if (resetHwid != null) result.resetHwid = resetHwid;
     if (testRoute != null) result.testRoute = testRoute;
+    if (deleteManualServer != null)
+      result.deleteManualServer = deleteManualServer;
+    if (exportSettingsBackup != null)
+      result.exportSettingsBackup = exportSettingsBackup;
+    if (importSettingsBackup != null)
+      result.importSettingsBackup = importSettingsBackup;
     if (getZapretStatus != null) result.getZapretStatus = getZapretStatus;
     if (setZapretConfig != null) result.setZapretConfig = setZapretConfig;
     if (installOrUpdateZapret != null)
@@ -1139,10 +1270,15 @@ class EngineResponse extends $pb.GeneratedMessage {
     15: EngineResponse_Result.toggleFavorite,
     16: EngineResponse_Result.pingServers,
     17: EngineResponse_Result.cancelPing,
+    18: EngineResponse_Result.setActiveSubscription,
+    19: EngineResponse_Result.addManualServer,
     20: EngineResponse_Result.getSettings,
     21: EngineResponse_Result.setSettings,
     22: EngineResponse_Result.resetHwid,
     23: EngineResponse_Result.testRoute,
+    24: EngineResponse_Result.deleteManualServer,
+    25: EngineResponse_Result.exportSettingsBackup,
+    26: EngineResponse_Result.importSettingsBackup,
     30: EngineResponse_Result.getZapretStatus,
     31: EngineResponse_Result.setZapretConfig,
     32: EngineResponse_Result.installOrUpdateZapret,
@@ -1181,10 +1317,15 @@ class EngineResponse extends $pb.GeneratedMessage {
       15,
       16,
       17,
+      18,
+      19,
       20,
       21,
       22,
       23,
+      24,
+      25,
+      26,
       30,
       31,
       32,
@@ -1233,6 +1374,11 @@ class EngineResponse extends $pb.GeneratedMessage {
         subBuilder: PingServersResponse.$_createMessage)
     ..aOM<CancelPingResponse>(17, _omitFieldNames ? '' : 'cancelPing',
         subBuilder: CancelPingResponse.$_createMessage)
+    ..aOM<SetActiveSubscriptionResponse>(
+        18, _omitFieldNames ? '' : 'setActiveSubscription',
+        subBuilder: SetActiveSubscriptionResponse.$_createMessage)
+    ..aOM<AddManualServerResponse>(19, _omitFieldNames ? '' : 'addManualServer',
+        subBuilder: AddManualServerResponse.$_createMessage)
     ..aOM<GetSettingsResponse>(20, _omitFieldNames ? '' : 'getSettings',
         subBuilder: GetSettingsResponse.$_createMessage)
     ..aOM<SetSettingsResponse>(21, _omitFieldNames ? '' : 'setSettings',
@@ -1241,6 +1387,15 @@ class EngineResponse extends $pb.GeneratedMessage {
         subBuilder: ResetHwidResponse.$_createMessage)
     ..aOM<TestRouteResponse>(23, _omitFieldNames ? '' : 'testRoute',
         subBuilder: TestRouteResponse.$_createMessage)
+    ..aOM<DeleteManualServerResponse>(
+        24, _omitFieldNames ? '' : 'deleteManualServer',
+        subBuilder: DeleteManualServerResponse.$_createMessage)
+    ..aOM<ExportSettingsBackupResponse>(
+        25, _omitFieldNames ? '' : 'exportSettingsBackup',
+        subBuilder: ExportSettingsBackupResponse.$_createMessage)
+    ..aOM<ImportSettingsBackupResponse>(
+        26, _omitFieldNames ? '' : 'importSettingsBackup',
+        subBuilder: ImportSettingsBackupResponse.$_createMessage)
     ..aOM<GetZapretStatusResponse>(30, _omitFieldNames ? '' : 'getZapretStatus',
         subBuilder: GetZapretStatusResponse.$_createMessage)
     ..aOM<SetZapretConfigResponse>(31, _omitFieldNames ? '' : 'setZapretConfig',
@@ -1318,10 +1473,15 @@ class EngineResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
@@ -1354,10 +1514,15 @@ class EngineResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
@@ -1544,225 +1709,284 @@ class EngineResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   CancelPingResponse ensureCancelPing() => $_ensure(14);
 
+  @$pb.TagNumber(18)
+  SetActiveSubscriptionResponse get setActiveSubscription => $_getN(15);
+  @$pb.TagNumber(18)
+  set setActiveSubscription(SetActiveSubscriptionResponse value) =>
+      $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSetActiveSubscription() => $_has(15);
+  @$pb.TagNumber(18)
+  void clearSetActiveSubscription() => $_clearField(18);
+  @$pb.TagNumber(18)
+  SetActiveSubscriptionResponse ensureSetActiveSubscription() => $_ensure(15);
+
+  @$pb.TagNumber(19)
+  AddManualServerResponse get addManualServer => $_getN(16);
+  @$pb.TagNumber(19)
+  set addManualServer(AddManualServerResponse value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasAddManualServer() => $_has(16);
+  @$pb.TagNumber(19)
+  void clearAddManualServer() => $_clearField(19);
+  @$pb.TagNumber(19)
+  AddManualServerResponse ensureAddManualServer() => $_ensure(16);
+
   /// Settings, rules, HWID & route test
   @$pb.TagNumber(20)
-  GetSettingsResponse get getSettings => $_getN(15);
+  GetSettingsResponse get getSettings => $_getN(17);
   @$pb.TagNumber(20)
   set getSettings(GetSettingsResponse value) => $_setField(20, value);
   @$pb.TagNumber(20)
-  $core.bool hasGetSettings() => $_has(15);
+  $core.bool hasGetSettings() => $_has(17);
   @$pb.TagNumber(20)
   void clearGetSettings() => $_clearField(20);
   @$pb.TagNumber(20)
-  GetSettingsResponse ensureGetSettings() => $_ensure(15);
+  GetSettingsResponse ensureGetSettings() => $_ensure(17);
 
   @$pb.TagNumber(21)
-  SetSettingsResponse get setSettings => $_getN(16);
+  SetSettingsResponse get setSettings => $_getN(18);
   @$pb.TagNumber(21)
   set setSettings(SetSettingsResponse value) => $_setField(21, value);
   @$pb.TagNumber(21)
-  $core.bool hasSetSettings() => $_has(16);
+  $core.bool hasSetSettings() => $_has(18);
   @$pb.TagNumber(21)
   void clearSetSettings() => $_clearField(21);
   @$pb.TagNumber(21)
-  SetSettingsResponse ensureSetSettings() => $_ensure(16);
+  SetSettingsResponse ensureSetSettings() => $_ensure(18);
 
   @$pb.TagNumber(22)
-  ResetHwidResponse get resetHwid => $_getN(17);
+  ResetHwidResponse get resetHwid => $_getN(19);
   @$pb.TagNumber(22)
   set resetHwid(ResetHwidResponse value) => $_setField(22, value);
   @$pb.TagNumber(22)
-  $core.bool hasResetHwid() => $_has(17);
+  $core.bool hasResetHwid() => $_has(19);
   @$pb.TagNumber(22)
   void clearResetHwid() => $_clearField(22);
   @$pb.TagNumber(22)
-  ResetHwidResponse ensureResetHwid() => $_ensure(17);
+  ResetHwidResponse ensureResetHwid() => $_ensure(19);
 
   @$pb.TagNumber(23)
-  TestRouteResponse get testRoute => $_getN(18);
+  TestRouteResponse get testRoute => $_getN(20);
   @$pb.TagNumber(23)
   set testRoute(TestRouteResponse value) => $_setField(23, value);
   @$pb.TagNumber(23)
-  $core.bool hasTestRoute() => $_has(18);
+  $core.bool hasTestRoute() => $_has(20);
   @$pb.TagNumber(23)
   void clearTestRoute() => $_clearField(23);
   @$pb.TagNumber(23)
-  TestRouteResponse ensureTestRoute() => $_ensure(18);
+  TestRouteResponse ensureTestRoute() => $_ensure(20);
+
+  @$pb.TagNumber(24)
+  DeleteManualServerResponse get deleteManualServer => $_getN(21);
+  @$pb.TagNumber(24)
+  set deleteManualServer(DeleteManualServerResponse value) =>
+      $_setField(24, value);
+  @$pb.TagNumber(24)
+  $core.bool hasDeleteManualServer() => $_has(21);
+  @$pb.TagNumber(24)
+  void clearDeleteManualServer() => $_clearField(24);
+  @$pb.TagNumber(24)
+  DeleteManualServerResponse ensureDeleteManualServer() => $_ensure(21);
+
+  @$pb.TagNumber(25)
+  ExportSettingsBackupResponse get exportSettingsBackup => $_getN(22);
+  @$pb.TagNumber(25)
+  set exportSettingsBackup(ExportSettingsBackupResponse value) =>
+      $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasExportSettingsBackup() => $_has(22);
+  @$pb.TagNumber(25)
+  void clearExportSettingsBackup() => $_clearField(25);
+  @$pb.TagNumber(25)
+  ExportSettingsBackupResponse ensureExportSettingsBackup() => $_ensure(22);
+
+  @$pb.TagNumber(26)
+  ImportSettingsBackupResponse get importSettingsBackup => $_getN(23);
+  @$pb.TagNumber(26)
+  set importSettingsBackup(ImportSettingsBackupResponse value) =>
+      $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasImportSettingsBackup() => $_has(23);
+  @$pb.TagNumber(26)
+  void clearImportSettingsBackup() => $_clearField(26);
+  @$pb.TagNumber(26)
+  ImportSettingsBackupResponse ensureImportSettingsBackup() => $_ensure(23);
 
   /// Zapret (Windows)
   @$pb.TagNumber(30)
-  GetZapretStatusResponse get getZapretStatus => $_getN(19);
+  GetZapretStatusResponse get getZapretStatus => $_getN(24);
   @$pb.TagNumber(30)
   set getZapretStatus(GetZapretStatusResponse value) => $_setField(30, value);
   @$pb.TagNumber(30)
-  $core.bool hasGetZapretStatus() => $_has(19);
+  $core.bool hasGetZapretStatus() => $_has(24);
   @$pb.TagNumber(30)
   void clearGetZapretStatus() => $_clearField(30);
   @$pb.TagNumber(30)
-  GetZapretStatusResponse ensureGetZapretStatus() => $_ensure(19);
+  GetZapretStatusResponse ensureGetZapretStatus() => $_ensure(24);
 
   @$pb.TagNumber(31)
-  SetZapretConfigResponse get setZapretConfig => $_getN(20);
+  SetZapretConfigResponse get setZapretConfig => $_getN(25);
   @$pb.TagNumber(31)
   set setZapretConfig(SetZapretConfigResponse value) => $_setField(31, value);
   @$pb.TagNumber(31)
-  $core.bool hasSetZapretConfig() => $_has(20);
+  $core.bool hasSetZapretConfig() => $_has(25);
   @$pb.TagNumber(31)
   void clearSetZapretConfig() => $_clearField(31);
   @$pb.TagNumber(31)
-  SetZapretConfigResponse ensureSetZapretConfig() => $_ensure(20);
+  SetZapretConfigResponse ensureSetZapretConfig() => $_ensure(25);
 
   @$pb.TagNumber(32)
-  InstallOrUpdateZapretResponse get installOrUpdateZapret => $_getN(21);
+  InstallOrUpdateZapretResponse get installOrUpdateZapret => $_getN(26);
   @$pb.TagNumber(32)
   set installOrUpdateZapret(InstallOrUpdateZapretResponse value) =>
       $_setField(32, value);
   @$pb.TagNumber(32)
-  $core.bool hasInstallOrUpdateZapret() => $_has(21);
+  $core.bool hasInstallOrUpdateZapret() => $_has(26);
   @$pb.TagNumber(32)
   void clearInstallOrUpdateZapret() => $_clearField(32);
   @$pb.TagNumber(32)
-  InstallOrUpdateZapretResponse ensureInstallOrUpdateZapret() => $_ensure(21);
+  InstallOrUpdateZapretResponse ensureInstallOrUpdateZapret() => $_ensure(26);
 
   @$pb.TagNumber(33)
-  RollbackZapretResponse get rollbackZapret => $_getN(22);
+  RollbackZapretResponse get rollbackZapret => $_getN(27);
   @$pb.TagNumber(33)
   set rollbackZapret(RollbackZapretResponse value) => $_setField(33, value);
   @$pb.TagNumber(33)
-  $core.bool hasRollbackZapret() => $_has(22);
+  $core.bool hasRollbackZapret() => $_has(27);
   @$pb.TagNumber(33)
   void clearRollbackZapret() => $_clearField(33);
   @$pb.TagNumber(33)
-  RollbackZapretResponse ensureRollbackZapret() => $_ensure(22);
+  RollbackZapretResponse ensureRollbackZapret() => $_ensure(27);
 
   @$pb.TagNumber(34)
-  ReadZapretUserListResponse get readZapretUserList => $_getN(23);
+  ReadZapretUserListResponse get readZapretUserList => $_getN(28);
   @$pb.TagNumber(34)
   set readZapretUserList(ReadZapretUserListResponse value) =>
       $_setField(34, value);
   @$pb.TagNumber(34)
-  $core.bool hasReadZapretUserList() => $_has(23);
+  $core.bool hasReadZapretUserList() => $_has(28);
   @$pb.TagNumber(34)
   void clearReadZapretUserList() => $_clearField(34);
   @$pb.TagNumber(34)
-  ReadZapretUserListResponse ensureReadZapretUserList() => $_ensure(23);
+  ReadZapretUserListResponse ensureReadZapretUserList() => $_ensure(28);
 
   @$pb.TagNumber(35)
-  WriteZapretUserListResponse get writeZapretUserList => $_getN(24);
+  WriteZapretUserListResponse get writeZapretUserList => $_getN(29);
   @$pb.TagNumber(35)
   set writeZapretUserList(WriteZapretUserListResponse value) =>
       $_setField(35, value);
   @$pb.TagNumber(35)
-  $core.bool hasWriteZapretUserList() => $_has(24);
+  $core.bool hasWriteZapretUserList() => $_has(29);
   @$pb.TagNumber(35)
   void clearWriteZapretUserList() => $_clearField(35);
   @$pb.TagNumber(35)
-  WriteZapretUserListResponse ensureWriteZapretUserList() => $_ensure(24);
+  WriteZapretUserListResponse ensureWriteZapretUserList() => $_ensure(29);
 
   @$pb.TagNumber(36)
-  StartZapretAutoProbeResponse get startZapretAutoProbe => $_getN(25);
+  StartZapretAutoProbeResponse get startZapretAutoProbe => $_getN(30);
   @$pb.TagNumber(36)
   set startZapretAutoProbe(StartZapretAutoProbeResponse value) =>
       $_setField(36, value);
   @$pb.TagNumber(36)
-  $core.bool hasStartZapretAutoProbe() => $_has(25);
+  $core.bool hasStartZapretAutoProbe() => $_has(30);
   @$pb.TagNumber(36)
   void clearStartZapretAutoProbe() => $_clearField(36);
   @$pb.TagNumber(36)
-  StartZapretAutoProbeResponse ensureStartZapretAutoProbe() => $_ensure(25);
+  StartZapretAutoProbeResponse ensureStartZapretAutoProbe() => $_ensure(30);
 
   @$pb.TagNumber(37)
-  CancelStepOperationResponse get cancelStepOperation => $_getN(26);
+  CancelStepOperationResponse get cancelStepOperation => $_getN(31);
   @$pb.TagNumber(37)
   set cancelStepOperation(CancelStepOperationResponse value) =>
       $_setField(37, value);
   @$pb.TagNumber(37)
-  $core.bool hasCancelStepOperation() => $_has(26);
+  $core.bool hasCancelStepOperation() => $_has(31);
   @$pb.TagNumber(37)
   void clearCancelStepOperation() => $_clearField(37);
   @$pb.TagNumber(37)
-  CancelStepOperationResponse ensureCancelStepOperation() => $_ensure(26);
+  CancelStepOperationResponse ensureCancelStepOperation() => $_ensure(31);
 
   @$pb.TagNumber(38)
-  ClearDiscordCacheResponse get clearDiscordCache => $_getN(27);
+  ClearDiscordCacheResponse get clearDiscordCache => $_getN(32);
   @$pb.TagNumber(38)
   set clearDiscordCache(ClearDiscordCacheResponse value) =>
       $_setField(38, value);
   @$pb.TagNumber(38)
-  $core.bool hasClearDiscordCache() => $_has(27);
+  $core.bool hasClearDiscordCache() => $_has(32);
   @$pb.TagNumber(38)
   void clearClearDiscordCache() => $_clearField(38);
   @$pb.TagNumber(38)
-  ClearDiscordCacheResponse ensureClearDiscordCache() => $_ensure(27);
+  ClearDiscordCacheResponse ensureClearDiscordCache() => $_ensure(32);
 
   /// Diagnostics, timeline, network reset & export
   @$pb.TagNumber(40)
-  StartDiagnosticsResponse get startDiagnostics => $_getN(28);
+  StartDiagnosticsResponse get startDiagnostics => $_getN(33);
   @$pb.TagNumber(40)
   set startDiagnostics(StartDiagnosticsResponse value) => $_setField(40, value);
   @$pb.TagNumber(40)
-  $core.bool hasStartDiagnostics() => $_has(28);
+  $core.bool hasStartDiagnostics() => $_has(33);
   @$pb.TagNumber(40)
   void clearStartDiagnostics() => $_clearField(40);
   @$pb.TagNumber(40)
-  StartDiagnosticsResponse ensureStartDiagnostics() => $_ensure(28);
+  StartDiagnosticsResponse ensureStartDiagnostics() => $_ensure(33);
 
   @$pb.TagNumber(41)
-  GetTimelineResponse get getTimeline => $_getN(29);
+  GetTimelineResponse get getTimeline => $_getN(34);
   @$pb.TagNumber(41)
   set getTimeline(GetTimelineResponse value) => $_setField(41, value);
   @$pb.TagNumber(41)
-  $core.bool hasGetTimeline() => $_has(29);
+  $core.bool hasGetTimeline() => $_has(34);
   @$pb.TagNumber(41)
   void clearGetTimeline() => $_clearField(41);
   @$pb.TagNumber(41)
-  GetTimelineResponse ensureGetTimeline() => $_ensure(29);
+  GetTimelineResponse ensureGetTimeline() => $_ensure(34);
 
   @$pb.TagNumber(42)
-  ResetNetworkResponse get resetNetwork => $_getN(30);
+  ResetNetworkResponse get resetNetwork => $_getN(35);
   @$pb.TagNumber(42)
   set resetNetwork(ResetNetworkResponse value) => $_setField(42, value);
   @$pb.TagNumber(42)
-  $core.bool hasResetNetwork() => $_has(30);
+  $core.bool hasResetNetwork() => $_has(35);
   @$pb.TagNumber(42)
   void clearResetNetwork() => $_clearField(42);
   @$pb.TagNumber(42)
-  ResetNetworkResponse ensureResetNetwork() => $_ensure(30);
+  ResetNetworkResponse ensureResetNetwork() => $_ensure(35);
 
   @$pb.TagNumber(43)
-  ExportDiagnosticsResponse get exportDiagnostics => $_getN(31);
+  ExportDiagnosticsResponse get exportDiagnostics => $_getN(36);
   @$pb.TagNumber(43)
   set exportDiagnostics(ExportDiagnosticsResponse value) =>
       $_setField(43, value);
   @$pb.TagNumber(43)
-  $core.bool hasExportDiagnostics() => $_has(31);
+  $core.bool hasExportDiagnostics() => $_has(36);
   @$pb.TagNumber(43)
   void clearExportDiagnostics() => $_clearField(43);
   @$pb.TagNumber(43)
-  ExportDiagnosticsResponse ensureExportDiagnostics() => $_ensure(31);
+  ExportDiagnosticsResponse ensureExportDiagnostics() => $_ensure(36);
 
   /// Updates
   @$pb.TagNumber(50)
-  CheckUpdateResponse get checkUpdate => $_getN(32);
+  CheckUpdateResponse get checkUpdate => $_getN(37);
   @$pb.TagNumber(50)
   set checkUpdate(CheckUpdateResponse value) => $_setField(50, value);
   @$pb.TagNumber(50)
-  $core.bool hasCheckUpdate() => $_has(32);
+  $core.bool hasCheckUpdate() => $_has(37);
   @$pb.TagNumber(50)
   void clearCheckUpdate() => $_clearField(50);
   @$pb.TagNumber(50)
-  CheckUpdateResponse ensureCheckUpdate() => $_ensure(32);
+  CheckUpdateResponse ensureCheckUpdate() => $_ensure(37);
 
   @$pb.TagNumber(51)
-  DownloadUpdateResponse get downloadUpdate => $_getN(33);
+  DownloadUpdateResponse get downloadUpdate => $_getN(38);
   @$pb.TagNumber(51)
   set downloadUpdate(DownloadUpdateResponse value) => $_setField(51, value);
   @$pb.TagNumber(51)
-  $core.bool hasDownloadUpdate() => $_has(33);
+  $core.bool hasDownloadUpdate() => $_has(38);
   @$pb.TagNumber(51)
   void clearDownloadUpdate() => $_clearField(51);
   @$pb.TagNumber(51)
-  DownloadUpdateResponse ensureDownloadUpdate() => $_ensure(33);
+  DownloadUpdateResponse ensureDownloadUpdate() => $_ensure(38);
 }
 
 class NetworkFingerprint extends $pb.GeneratedMessage {
@@ -2282,6 +2506,8 @@ class SubscriptionInfo extends $pb.GeneratedMessage {
     HwidInfo? hwid,
     $fixnum.Int64? lastUpdatedUnix,
     $core.bool? isStub,
+    $core.bool? isActive,
+    $core.String? maskedUrl,
   }) {
     final result = SubscriptionInfo._();
     if (id != null) result.id = id;
@@ -2317,6 +2543,8 @@ class SubscriptionInfo extends $pb.GeneratedMessage {
     if (hwid != null) result.hwid = hwid;
     if (lastUpdatedUnix != null) result.lastUpdatedUnix = lastUpdatedUnix;
     if (isStub != null) result.isStub = isStub;
+    if (isActive != null) result.isActive = isActive;
+    if (maskedUrl != null) result.maskedUrl = maskedUrl;
     return result;
   }
 
@@ -2375,6 +2603,8 @@ class SubscriptionInfo extends $pb.GeneratedMessage {
         subBuilder: HwidInfo.$_createMessage)
     ..aInt64(30, _omitFieldNames ? '' : 'lastUpdatedUnix')
     ..aOB(31, _omitFieldNames ? '' : 'isStub')
+    ..aOB(32, _omitFieldNames ? '' : 'isActive')
+    ..aOS(33, _omitFieldNames ? '' : 'maskedUrl')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2675,6 +2905,24 @@ class SubscriptionInfo extends $pb.GeneratedMessage {
   $core.bool hasIsStub() => $_has(30);
   @$pb.TagNumber(31)
   void clearIsStub() => $_clearField(31);
+
+  @$pb.TagNumber(32)
+  $core.bool get isActive => $_getBF(31);
+  @$pb.TagNumber(32)
+  set isActive($core.bool value) => $_setBool(31, value);
+  @$pb.TagNumber(32)
+  $core.bool hasIsActive() => $_has(31);
+  @$pb.TagNumber(32)
+  void clearIsActive() => $_clearField(32);
+
+  @$pb.TagNumber(33)
+  $core.String get maskedUrl => $_getSZ(32);
+  @$pb.TagNumber(33)
+  set maskedUrl($core.String value) => $_setString(32, value);
+  @$pb.TagNumber(33)
+  $core.bool hasMaskedUrl() => $_has(32);
+  @$pb.TagNumber(33)
+  void clearMaskedUrl() => $_clearField(33);
 }
 
 class ServerSummary extends $pb.GeneratedMessage {
@@ -2694,6 +2942,7 @@ class ServerSummary extends $pb.GeneratedMessage {
     $fixnum.Int64? quarantineUntilUnix,
     $core.int? nodeCount,
     $core.String? activeOutboundTag,
+    $core.bool? isManual,
   }) {
     final result = ServerSummary._();
     if (entryId != null) result.entryId = entryId;
@@ -2712,6 +2961,7 @@ class ServerSummary extends $pb.GeneratedMessage {
       result.quarantineUntilUnix = quarantineUntilUnix;
     if (nodeCount != null) result.nodeCount = nodeCount;
     if (activeOutboundTag != null) result.activeOutboundTag = activeOutboundTag;
+    if (isManual != null) result.isManual = isManual;
     return result;
   }
 
@@ -2745,6 +2995,7 @@ class ServerSummary extends $pb.GeneratedMessage {
     ..aInt64(14, _omitFieldNames ? '' : 'quarantineUntilUnix')
     ..aI(15, _omitFieldNames ? '' : 'nodeCount', fieldType: $pb.PbFieldType.OU3)
     ..aOS(16, _omitFieldNames ? '' : 'activeOutboundTag')
+    ..aOB(17, _omitFieldNames ? '' : 'isManual')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2903,6 +3154,15 @@ class ServerSummary extends $pb.GeneratedMessage {
   $core.bool hasActiveOutboundTag() => $_has(14);
   @$pb.TagNumber(16)
   void clearActiveOutboundTag() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.bool get isManual => $_getBF(15);
+  @$pb.TagNumber(17)
+  set isManual($core.bool value) => $_setBool(15, value);
+  @$pb.TagNumber(17)
+  $core.bool hasIsManual() => $_has(15);
+  @$pb.TagNumber(17)
+  void clearIsManual() => $_clearField(17);
 }
 
 class DomainRule extends $pb.GeneratedMessage {
@@ -3999,6 +4259,8 @@ class GetSnapshotResponse extends $pb.GeneratedMessage {
     Settings? settings,
     ZapretStatus? zapret,
     $core.Iterable<TimelineEntry>? recentTimeline,
+    $core.Iterable<SubscriptionInfo>? subscriptions,
+    $core.String? activeSubscriptionId,
   }) {
     final result = GetSnapshotResponse._();
     if (currentSeq != null) result.currentSeq = currentSeq;
@@ -4008,6 +4270,9 @@ class GetSnapshotResponse extends $pb.GeneratedMessage {
     if (settings != null) result.settings = settings;
     if (zapret != null) result.zapret = zapret;
     if (recentTimeline != null) result.recentTimeline.addAll(recentTimeline);
+    if (subscriptions != null) result.subscriptions.addAll(subscriptions);
+    if (activeSubscriptionId != null)
+      result.activeSubscriptionId = activeSubscriptionId;
     return result;
   }
 
@@ -4040,6 +4305,9 @@ class GetSnapshotResponse extends $pb.GeneratedMessage {
         subBuilder: ZapretStatus.$_createMessage)
     ..pPM<TimelineEntry>(7, _omitFieldNames ? '' : 'recentTimeline',
         subBuilder: TimelineEntry.$_createMessage)
+    ..pPM<SubscriptionInfo>(8, _omitFieldNames ? '' : 'subscriptions',
+        subBuilder: SubscriptionInfo.$_createMessage)
+    ..aOS(9, _omitFieldNames ? '' : 'activeSubscriptionId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4123,6 +4391,18 @@ class GetSnapshotResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(7)
   $pb.PbList<TimelineEntry> get recentTimeline => $_getList(6);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<SubscriptionInfo> get subscriptions => $_getList(7);
+
+  @$pb.TagNumber(9)
+  $core.String get activeSubscriptionId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set activeSubscriptionId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasActiveSubscriptionId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearActiveSubscriptionId() => $_clearField(9);
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {
@@ -6232,6 +6512,669 @@ class DeleteSubscriptionResponse extends $pb.GeneratedMessage {
   $core.bool hasDeleted() => $_has(0);
   @$pb.TagNumber(1)
   void clearDeleted() => $_clearField(1);
+}
+
+class SetActiveSubscriptionRequest extends $pb.GeneratedMessage {
+  factory SetActiveSubscriptionRequest({
+    $core.String? subscriptionId,
+  }) {
+    final result = SetActiveSubscriptionRequest._();
+    if (subscriptionId != null) result.subscriptionId = subscriptionId;
+    return result;
+  }
+
+  SetActiveSubscriptionRequest._();
+
+  factory SetActiveSubscriptionRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetActiveSubscriptionRequest()..mergeFromBuffer(data, registry);
+  factory SetActiveSubscriptionRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetActiveSubscriptionRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetActiveSubscriptionRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: SetActiveSubscriptionRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'subscriptionId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetActiveSubscriptionRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetActiveSubscriptionRequest copyWith(
+          void Function(SetActiveSubscriptionRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetActiveSubscriptionRequest))
+          as SetActiveSubscriptionRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetActiveSubscriptionRequest() / SetActiveSubscriptionRequest.new instead')
+  static SetActiveSubscriptionRequest create() =>
+      SetActiveSubscriptionRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetActiveSubscriptionRequest._();
+  @$core.override
+  SetActiveSubscriptionRequest createEmptyInstance() =>
+      SetActiveSubscriptionRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SetActiveSubscriptionRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetActiveSubscriptionRequest>(
+          SetActiveSubscriptionRequest.$_createMessage);
+  static SetActiveSubscriptionRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get subscriptionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set subscriptionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSubscriptionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSubscriptionId() => $_clearField(1);
+}
+
+class SetActiveSubscriptionResponse extends $pb.GeneratedMessage {
+  factory SetActiveSubscriptionResponse({
+    $core.String? activeSubscriptionId,
+  }) {
+    final result = SetActiveSubscriptionResponse._();
+    if (activeSubscriptionId != null)
+      result.activeSubscriptionId = activeSubscriptionId;
+    return result;
+  }
+
+  SetActiveSubscriptionResponse._();
+
+  factory SetActiveSubscriptionResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetActiveSubscriptionResponse()..mergeFromBuffer(data, registry);
+  factory SetActiveSubscriptionResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetActiveSubscriptionResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetActiveSubscriptionResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: SetActiveSubscriptionResponse.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'activeSubscriptionId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetActiveSubscriptionResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetActiveSubscriptionResponse copyWith(
+          void Function(SetActiveSubscriptionResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetActiveSubscriptionResponse))
+          as SetActiveSubscriptionResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetActiveSubscriptionResponse() / SetActiveSubscriptionResponse.new instead')
+  static SetActiveSubscriptionResponse create() =>
+      SetActiveSubscriptionResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetActiveSubscriptionResponse._();
+  @$core.override
+  SetActiveSubscriptionResponse createEmptyInstance() =>
+      SetActiveSubscriptionResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SetActiveSubscriptionResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetActiveSubscriptionResponse>(
+          SetActiveSubscriptionResponse.$_createMessage);
+  static SetActiveSubscriptionResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get activeSubscriptionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set activeSubscriptionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasActiveSubscriptionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearActiveSubscriptionId() => $_clearField(1);
+}
+
+class AddManualServerRequest extends $pb.GeneratedMessage {
+  factory AddManualServerRequest({
+    $core.String? uri,
+    $core.String? name,
+  }) {
+    final result = AddManualServerRequest._();
+    if (uri != null) result.uri = uri;
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  AddManualServerRequest._();
+
+  factory AddManualServerRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      AddManualServerRequest()..mergeFromBuffer(data, registry);
+  factory AddManualServerRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      AddManualServerRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AddManualServerRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: AddManualServerRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'uri')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AddManualServerRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AddManualServerRequest copyWith(
+          void Function(AddManualServerRequest) updates) =>
+      super.copyWith((message) => updates(message as AddManualServerRequest))
+          as AddManualServerRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use AddManualServerRequest() / AddManualServerRequest.new instead')
+  static AddManualServerRequest create() => AddManualServerRequest._();
+  static $pb.GeneratedMessage $_createMessage() => AddManualServerRequest._();
+  @$core.override
+  AddManualServerRequest createEmptyInstance() => AddManualServerRequest._();
+  @$core.pragma('dart2js:noInline')
+  static AddManualServerRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AddManualServerRequest>(
+          AddManualServerRequest.$_createMessage);
+  static AddManualServerRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get uri => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set uri($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUri() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUri() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+}
+
+class AddManualServerResponse extends $pb.GeneratedMessage {
+  factory AddManualServerResponse({
+    ServerSummary? server,
+  }) {
+    final result = AddManualServerResponse._();
+    if (server != null) result.server = server;
+    return result;
+  }
+
+  AddManualServerResponse._();
+
+  factory AddManualServerResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      AddManualServerResponse()..mergeFromBuffer(data, registry);
+  factory AddManualServerResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      AddManualServerResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AddManualServerResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: AddManualServerResponse.$_createMessage)
+    ..aOM<ServerSummary>(1, _omitFieldNames ? '' : 'server',
+        subBuilder: ServerSummary.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AddManualServerResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AddManualServerResponse copyWith(
+          void Function(AddManualServerResponse) updates) =>
+      super.copyWith((message) => updates(message as AddManualServerResponse))
+          as AddManualServerResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use AddManualServerResponse() / AddManualServerResponse.new instead')
+  static AddManualServerResponse create() => AddManualServerResponse._();
+  static $pb.GeneratedMessage $_createMessage() => AddManualServerResponse._();
+  @$core.override
+  AddManualServerResponse createEmptyInstance() => AddManualServerResponse._();
+  @$core.pragma('dart2js:noInline')
+  static AddManualServerResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AddManualServerResponse>(
+          AddManualServerResponse.$_createMessage);
+  static AddManualServerResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ServerSummary get server => $_getN(0);
+  @$pb.TagNumber(1)
+  set server(ServerSummary value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasServer() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearServer() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ServerSummary ensureServer() => $_ensure(0);
+}
+
+class DeleteManualServerRequest extends $pb.GeneratedMessage {
+  factory DeleteManualServerRequest({
+    $core.String? serverId,
+  }) {
+    final result = DeleteManualServerRequest._();
+    if (serverId != null) result.serverId = serverId;
+    return result;
+  }
+
+  DeleteManualServerRequest._();
+
+  factory DeleteManualServerRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteManualServerRequest()..mergeFromBuffer(data, registry);
+  factory DeleteManualServerRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteManualServerRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteManualServerRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: DeleteManualServerRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'serverId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteManualServerRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteManualServerRequest copyWith(
+          void Function(DeleteManualServerRequest) updates) =>
+      super.copyWith((message) => updates(message as DeleteManualServerRequest))
+          as DeleteManualServerRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteManualServerRequest() / DeleteManualServerRequest.new instead')
+  static DeleteManualServerRequest create() => DeleteManualServerRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeleteManualServerRequest._();
+  @$core.override
+  DeleteManualServerRequest createEmptyInstance() =>
+      DeleteManualServerRequest._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteManualServerRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteManualServerRequest>(
+          DeleteManualServerRequest.$_createMessage);
+  static DeleteManualServerRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get serverId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set serverId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasServerId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearServerId() => $_clearField(1);
+}
+
+class DeleteManualServerResponse extends $pb.GeneratedMessage {
+  factory DeleteManualServerResponse({
+    $core.bool? deleted,
+  }) {
+    final result = DeleteManualServerResponse._();
+    if (deleted != null) result.deleted = deleted;
+    return result;
+  }
+
+  DeleteManualServerResponse._();
+
+  factory DeleteManualServerResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteManualServerResponse()..mergeFromBuffer(data, registry);
+  factory DeleteManualServerResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteManualServerResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteManualServerResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: DeleteManualServerResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'deleted')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteManualServerResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteManualServerResponse copyWith(
+          void Function(DeleteManualServerResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as DeleteManualServerResponse))
+          as DeleteManualServerResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteManualServerResponse() / DeleteManualServerResponse.new instead')
+  static DeleteManualServerResponse create() => DeleteManualServerResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeleteManualServerResponse._();
+  @$core.override
+  DeleteManualServerResponse createEmptyInstance() =>
+      DeleteManualServerResponse._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteManualServerResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteManualServerResponse>(
+          DeleteManualServerResponse.$_createMessage);
+  static DeleteManualServerResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get deleted => $_getBF(0);
+  @$pb.TagNumber(1)
+  set deleted($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDeleted() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDeleted() => $_clearField(1);
+}
+
+class ExportSettingsBackupRequest extends $pb.GeneratedMessage {
+  factory ExportSettingsBackupRequest({
+    $core.bool? includeSecrets,
+  }) {
+    final result = ExportSettingsBackupRequest._();
+    if (includeSecrets != null) result.includeSecrets = includeSecrets;
+    return result;
+  }
+
+  ExportSettingsBackupRequest._();
+
+  factory ExportSettingsBackupRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportSettingsBackupRequest()..mergeFromBuffer(data, registry);
+  factory ExportSettingsBackupRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportSettingsBackupRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExportSettingsBackupRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ExportSettingsBackupRequest.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'includeSecrets')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportSettingsBackupRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportSettingsBackupRequest copyWith(
+          void Function(ExportSettingsBackupRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as ExportSettingsBackupRequest))
+          as ExportSettingsBackupRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExportSettingsBackupRequest() / ExportSettingsBackupRequest.new instead')
+  static ExportSettingsBackupRequest create() =>
+      ExportSettingsBackupRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExportSettingsBackupRequest._();
+  @$core.override
+  ExportSettingsBackupRequest createEmptyInstance() =>
+      ExportSettingsBackupRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ExportSettingsBackupRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ExportSettingsBackupRequest>(
+          ExportSettingsBackupRequest.$_createMessage);
+  static ExportSettingsBackupRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get includeSecrets => $_getBF(0);
+  @$pb.TagNumber(1)
+  set includeSecrets($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasIncludeSecrets() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearIncludeSecrets() => $_clearField(1);
+}
+
+class ExportSettingsBackupResponse extends $pb.GeneratedMessage {
+  factory ExportSettingsBackupResponse({
+    $core.List<$core.int>? payload,
+  }) {
+    final result = ExportSettingsBackupResponse._();
+    if (payload != null) result.payload = payload;
+    return result;
+  }
+
+  ExportSettingsBackupResponse._();
+
+  factory ExportSettingsBackupResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportSettingsBackupResponse()..mergeFromBuffer(data, registry);
+  factory ExportSettingsBackupResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportSettingsBackupResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExportSettingsBackupResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ExportSettingsBackupResponse.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'payload', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportSettingsBackupResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportSettingsBackupResponse copyWith(
+          void Function(ExportSettingsBackupResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as ExportSettingsBackupResponse))
+          as ExportSettingsBackupResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExportSettingsBackupResponse() / ExportSettingsBackupResponse.new instead')
+  static ExportSettingsBackupResponse create() =>
+      ExportSettingsBackupResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExportSettingsBackupResponse._();
+  @$core.override
+  ExportSettingsBackupResponse createEmptyInstance() =>
+      ExportSettingsBackupResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ExportSettingsBackupResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ExportSettingsBackupResponse>(
+          ExportSettingsBackupResponse.$_createMessage);
+  static ExportSettingsBackupResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get payload => $_getN(0);
+  @$pb.TagNumber(1)
+  set payload($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPayload() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPayload() => $_clearField(1);
+}
+
+class ImportSettingsBackupRequest extends $pb.GeneratedMessage {
+  factory ImportSettingsBackupRequest({
+    $core.List<$core.int>? payload,
+  }) {
+    final result = ImportSettingsBackupRequest._();
+    if (payload != null) result.payload = payload;
+    return result;
+  }
+
+  ImportSettingsBackupRequest._();
+
+  factory ImportSettingsBackupRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ImportSettingsBackupRequest()..mergeFromBuffer(data, registry);
+  factory ImportSettingsBackupRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ImportSettingsBackupRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ImportSettingsBackupRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ImportSettingsBackupRequest.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'payload', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ImportSettingsBackupRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ImportSettingsBackupRequest copyWith(
+          void Function(ImportSettingsBackupRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as ImportSettingsBackupRequest))
+          as ImportSettingsBackupRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ImportSettingsBackupRequest() / ImportSettingsBackupRequest.new instead')
+  static ImportSettingsBackupRequest create() =>
+      ImportSettingsBackupRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ImportSettingsBackupRequest._();
+  @$core.override
+  ImportSettingsBackupRequest createEmptyInstance() =>
+      ImportSettingsBackupRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ImportSettingsBackupRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ImportSettingsBackupRequest>(
+          ImportSettingsBackupRequest.$_createMessage);
+  static ImportSettingsBackupRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get payload => $_getN(0);
+  @$pb.TagNumber(1)
+  set payload($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPayload() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPayload() => $_clearField(1);
+}
+
+class ImportSettingsBackupResponse extends $pb.GeneratedMessage {
+  factory ImportSettingsBackupResponse({
+    $core.int? subscriptionsImported,
+    $core.int? manualServersImported,
+  }) {
+    final result = ImportSettingsBackupResponse._();
+    if (subscriptionsImported != null)
+      result.subscriptionsImported = subscriptionsImported;
+    if (manualServersImported != null)
+      result.manualServersImported = manualServersImported;
+    return result;
+  }
+
+  ImportSettingsBackupResponse._();
+
+  factory ImportSettingsBackupResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ImportSettingsBackupResponse()..mergeFromBuffer(data, registry);
+  factory ImportSettingsBackupResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ImportSettingsBackupResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ImportSettingsBackupResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ImportSettingsBackupResponse.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'subscriptionsImported',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'manualServersImported',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ImportSettingsBackupResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ImportSettingsBackupResponse copyWith(
+          void Function(ImportSettingsBackupResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as ImportSettingsBackupResponse))
+          as ImportSettingsBackupResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ImportSettingsBackupResponse() / ImportSettingsBackupResponse.new instead')
+  static ImportSettingsBackupResponse create() =>
+      ImportSettingsBackupResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ImportSettingsBackupResponse._();
+  @$core.override
+  ImportSettingsBackupResponse createEmptyInstance() =>
+      ImportSettingsBackupResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ImportSettingsBackupResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ImportSettingsBackupResponse>(
+          ImportSettingsBackupResponse.$_createMessage);
+  static ImportSettingsBackupResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get subscriptionsImported => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set subscriptionsImported($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSubscriptionsImported() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSubscriptionsImported() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get manualServersImported => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set manualServersImported($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasManualServersImported() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearManualServersImported() => $_clearField(2);
 }
 
 class ListServersRequest extends $pb.GeneratedMessage {

@@ -77,13 +77,13 @@ func TestStoreMigrationsIdempotencyAndVault(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 
-	// Idempotent repeat migration must succeed and keep the latest schema version (2).
+	// Idempotent repeat migration must succeed and keep the latest schema version (3).
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatalf("repeat Migrate: %v", err)
 	}
 	ver, err := st.SchemaVersion(ctx)
-	if err != nil || ver != 2 {
-		t.Fatalf("SchemaVersion = %d, err=%v, want 2", ver, err)
+	if err != nil || ver != 3 {
+		t.Fatalf("SchemaVersion = %d, err=%v, want 3", ver, err)
 	}
 
 	vault, err := store.NewVault(st)

@@ -84,7 +84,7 @@ func (s StoredSubscription) ToProto() *enginev1.SubscriptionInfo {
 		SupportUrl: s.SupportURL, UpdateIntervalHours: s.UpdateIntervalHours,
 		AnnounceText: s.AnnounceText, AnnounceSha256: s.AnnounceSHA256, AnnounceUrl: s.AnnounceURL,
 		AlwaysHwidEnabled: s.AlwaysHwidEnabled, ProviderAppMode: s.ProviderAppMode,
-		ProviderAppList: append([]string(nil), s.ProviderAppList...),
+		ProviderAppList:    append([]string(nil), s.ProviderAppList...),
 		AutoconnectEnabled: s.AutoconnectEnabled, AutoconnectType: s.AutoconnectType,
 		NoLimitXhttp: s.NoLimitXhttp,
 		Hwid: &enginev1.HwidInfo{
@@ -112,6 +112,12 @@ type StoredServer struct {
 	RoutingRuleHash     string
 	DNSRaw              json.RawMessage
 	RawJSON             json.RawMessage
+	IsManual            bool
+	SecretRef           string
+	Host                string
+	Port                int
+	Transport           string
+	SNI                 string
 	IsFavorite          bool
 	IsLastUsed          bool
 	LatencyMs           int32
@@ -143,6 +149,7 @@ func (s StoredServer) ToProto() *enginev1.ServerSummary {
 		ExitIp: s.ExitIP, GeoCountryCode: s.GeoCountryCode,
 		QuarantineUntilUnix: s.QuarantineUntilUnix, NodeCount: s.NodeCount,
 		ActiveOutboundTag: activeTag,
+		IsManual:          s.IsManual,
 	}
 }
 
@@ -416,6 +423,48 @@ func (ss *SubscriptionStore) GetSubscription(ctx context.Context, id string) (*S
 	return &sub, nil
 }
 
+// ListSubscriptions returns provider subscriptions in stable order. The local
+// manual group is an implementation detail and is excluded.
+func (ss *SubscriptionStore) ListSubscriptions(ctx context.Context) ([]StoredSubscription, error) {
+	rows, err := ss.store.db.QueryContext(ctx, `SELECT id FROM subscriptions WHERE id != 'manual' ORDER BY last_updated_unix DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	out := make([]StoredSubscription, 0, len(ids))
+	for _, id := range ids {
+		sub, err := ss.GetSubscription(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *sub)
+	}
+	return out, nil
+}
+
+// SaveImportedSubscription preserves an offline subscription URL reference for
+// a later explicit refresh without requiring network access during import.
+func (ss *SubscriptionStore) SaveImportedSubscription(ctx context.Context, id, title, ref string) error {
+	if id == "" || id == "manual" || ref != "sub:"+id {
+		return ErrInvalidStoreArgument
+	}
+	_, err := ss.store.db.ExecContext(ctx, `INSERT INTO subscriptions(id,title,url_secret_ref) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,url_secret_ref=excluded.url_secret_ref`, id, title, ref)
+	return err
+}
+
 // UpdateHWID updates X-HWID on an existing subscription after validating it.
 func (ss *SubscriptionStore) UpdateHWID(ctx context.Context, subID string, newHWID string) error {
 	if !subscription.ValidateHWID(newHWID) {
@@ -524,7 +573,7 @@ func (ss *SubscriptionStore) queryServers(ctx context.Context, suffix string, ar
 		SELECT entry_id, subscription_id, sort_order, remarks, description, country_code, server_class,
 			node_count, nodes_json, balancer_tags_json, routing_rule_hash, dns_raw, raw_json,
 			is_favorite, is_last_used, latency_ms, ping_cached_at_unix, exit_ip, geo_country_code,
-			quarantine_until_unix, active_outbound_tag
+			quarantine_until_unix, active_outbound_tag, is_manual, secret_ref, host, port, transport, sni
 		FROM servers `+suffix, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: query servers: %w", err)
@@ -537,20 +586,26 @@ func (ss *SubscriptionStore) queryServers(ctx context.Context, suffix string, ar
 			s                                         StoredServer
 			classEnum                                 int32
 			nodesJSON, balancerTagsJSON, dnsRaw, rawJ string
-			isFav, isLastUsed                         int
+			isFav, isLastUsed, isManual               int
 		)
 		if err := rows.Scan(
 			&s.EntryID, &s.SubscriptionID, &s.SortOrder, &s.Remarks, &s.Description, &s.CountryCode, &classEnum,
 			&s.NodeCount, &nodesJSON, &balancerTagsJSON, &s.RoutingRuleHash, &dnsRaw, &rawJ,
 			&isFav, &isLastUsed, &s.LatencyMs, &s.PingCachedAtUnix, &s.ExitIP, &s.GeoCountryCode,
-			&s.QuarantineUntilUnix, &s.ActiveOutboundTag,
+			&s.QuarantineUntilUnix, &s.ActiveOutboundTag, &isManual, &s.SecretRef, &s.Host, &s.Port, &s.Transport, &s.SNI,
 		); err != nil {
 			return nil, fmt.Errorf("store: scan server: %w", err)
 		}
 		s.Class = serverClassFromProto(enginev1.ServerClass(classEnum))
 		s.IsFavorite, s.IsLastUsed = isFav != 0, isLastUsed != 0
+		s.IsManual = isManual != 0
+		if s.IsManual {
+			s.Nodes = []subscription.NodeInfo{{Tag: "proxy", Protocol: "vless", Address: s.Host, Port: s.Port, Transport: s.Transport, SNI: s.SNI}}
+		}
 		s.DNSRaw, s.RawJSON = json.RawMessage(dnsRaw), json.RawMessage(rawJ)
-		_ = json.Unmarshal([]byte(nodesJSON), &s.Nodes)
+		if !s.IsManual {
+			_ = json.Unmarshal([]byte(nodesJSON), &s.Nodes)
+		}
 		_ = json.Unmarshal([]byte(balancerTagsJSON), &s.BalancerTags)
 		s.LastGoodCache = make(map[string]LastGoodEntry)
 		out = append(out, s)

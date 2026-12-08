@@ -541,6 +541,24 @@ const EngineRequest$json = {
       '10': 'cancelPing'
     },
     {
+      '1': 'set_active_subscription',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.SetActiveSubscriptionRequest',
+      '9': 0,
+      '10': 'setActiveSubscription'
+    },
+    {
+      '1': 'add_manual_server',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.AddManualServerRequest',
+      '9': 0,
+      '10': 'addManualServer'
+    },
+    {
       '1': 'get_settings',
       '3': 20,
       '4': 1,
@@ -575,6 +593,33 @@ const EngineRequest$json = {
       '6': '.gungnir.engine.v1.TestRouteRequest',
       '9': 0,
       '10': 'testRoute'
+    },
+    {
+      '1': 'delete_manual_server',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.DeleteManualServerRequest',
+      '9': 0,
+      '10': 'deleteManualServer'
+    },
+    {
+      '1': 'export_settings_backup',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ExportSettingsBackupRequest',
+      '9': 0,
+      '10': 'exportSettingsBackup'
+    },
+    {
+      '1': 'import_settings_backup',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ImportSettingsBackupRequest',
+      '9': 0,
+      '10': 'importSettingsBackup'
     },
     {
       '1': 'get_zapret_status',
@@ -739,37 +784,46 @@ final $typed_data.Uint8List engineRequestDescriptor = $convert.base64Decode(
     'VSZXF1ZXN0SABSDnRvZ2dsZUZhdm9yaXRlEkoKDHBpbmdfc2VydmVycxgQIAEoCzIlLmd1bmdu'
     'aXIuZW5naW5lLnYxLlBpbmdTZXJ2ZXJzUmVxdWVzdEgAUgtwaW5nU2VydmVycxJHCgtjYW5jZW'
     'xfcGluZxgRIAEoCzIkLmd1bmduaXIuZW5naW5lLnYxLkNhbmNlbFBpbmdSZXF1ZXN0SABSCmNh'
-    'bmNlbFBpbmcSSgoMZ2V0X3NldHRpbmdzGBQgASgLMiUuZ3VuZ25pci5lbmdpbmUudjEuR2V0U2'
-    'V0dGluZ3NSZXF1ZXN0SABSC2dldFNldHRpbmdzEkoKDHNldF9zZXR0aW5ncxgVIAEoCzIlLmd1'
-    'bmduaXIuZW5naW5lLnYxLlNldFNldHRpbmdzUmVxdWVzdEgAUgtzZXRTZXR0aW5ncxJECgpyZX'
-    'NldF9od2lkGBYgASgLMiMuZ3VuZ25pci5lbmdpbmUudjEuUmVzZXRId2lkUmVxdWVzdEgAUgly'
-    'ZXNldEh3aWQSRAoKdGVzdF9yb3V0ZRgXIAEoCzIjLmd1bmduaXIuZW5naW5lLnYxLlRlc3RSb3'
-    'V0ZVJlcXVlc3RIAFIJdGVzdFJvdXRlElcKEWdldF96YXByZXRfc3RhdHVzGB4gASgLMikuZ3Vu'
-    'Z25pci5lbmdpbmUudjEuR2V0WmFwcmV0U3RhdHVzUmVxdWVzdEgAUg9nZXRaYXByZXRTdGF0dX'
-    'MSVwoRc2V0X3phcHJldF9jb25maWcYHyABKAsyKS5ndW5nbmlyLmVuZ2luZS52MS5TZXRaYXBy'
-    'ZXRDb25maWdSZXF1ZXN0SABSD3NldFphcHJldENvbmZpZxJqChhpbnN0YWxsX29yX3VwZGF0ZV'
-    '96YXByZXQYICABKAsyLy5ndW5nbmlyLmVuZ2luZS52MS5JbnN0YWxsT3JVcGRhdGVaYXByZXRS'
-    'ZXF1ZXN0SABSFWluc3RhbGxPclVwZGF0ZVphcHJldBJTCg9yb2xsYmFja196YXByZXQYISABKA'
-    'syKC5ndW5nbmlyLmVuZ2luZS52MS5Sb2xsYmFja1phcHJldFJlcXVlc3RIAFIOcm9sbGJhY2ta'
-    'YXByZXQSYQoVcmVhZF96YXByZXRfdXNlcl9saXN0GCIgASgLMiwuZ3VuZ25pci5lbmdpbmUudj'
-    'EuUmVhZFphcHJldFVzZXJMaXN0UmVxdWVzdEgAUhJyZWFkWmFwcmV0VXNlckxpc3QSZAoWd3Jp'
-    'dGVfemFwcmV0X3VzZXJfbGlzdBgjIAEoCzItLmd1bmduaXIuZW5naW5lLnYxLldyaXRlWmFwcm'
-    'V0VXNlckxpc3RSZXF1ZXN0SABSE3dyaXRlWmFwcmV0VXNlckxpc3QSZwoXc3RhcnRfemFwcmV0'
-    'X2F1dG9fcHJvYmUYJCABKAsyLi5ndW5nbmlyLmVuZ2luZS52MS5TdGFydFphcHJldEF1dG9Qcm'
-    '9iZVJlcXVlc3RIAFIUc3RhcnRaYXByZXRBdXRvUHJvYmUSYwoVY2FuY2VsX3N0ZXBfb3BlcmF0'
-    'aW9uGCUgASgLMi0uZ3VuZ25pci5lbmdpbmUudjEuQ2FuY2VsU3RlcE9wZXJhdGlvblJlcXVlc3'
-    'RIAFITY2FuY2VsU3RlcE9wZXJhdGlvbhJdChNjbGVhcl9kaXNjb3JkX2NhY2hlGCYgASgLMisu'
-    'Z3VuZ25pci5lbmdpbmUudjEuQ2xlYXJEaXNjb3JkQ2FjaGVSZXF1ZXN0SABSEWNsZWFyRGlzY2'
-    '9yZENhY2hlElkKEXN0YXJ0X2RpYWdub3N0aWNzGCggASgLMiouZ3VuZ25pci5lbmdpbmUudjEu'
-    'U3RhcnREaWFnbm9zdGljc1JlcXVlc3RIAFIQc3RhcnREaWFnbm9zdGljcxJKCgxnZXRfdGltZW'
-    'xpbmUYKSABKAsyJS5ndW5nbmlyLmVuZ2luZS52MS5HZXRUaW1lbGluZVJlcXVlc3RIAFILZ2V0'
-    'VGltZWxpbmUSTQoNcmVzZXRfbmV0d29yaxgqIAEoCzImLmd1bmduaXIuZW5naW5lLnYxLlJlc2'
-    'V0TmV0d29ya1JlcXVlc3RIAFIMcmVzZXROZXR3b3JrElwKEmV4cG9ydF9kaWFnbm9zdGljcxgr'
-    'IAEoCzIrLmd1bmduaXIuZW5naW5lLnYxLkV4cG9ydERpYWdub3N0aWNzUmVxdWVzdEgAUhFleH'
-    'BvcnREaWFnbm9zdGljcxJKCgxjaGVja191cGRhdGUYMiABKAsyJS5ndW5nbmlyLmVuZ2luZS52'
-    'MS5DaGVja1VwZGF0ZVJlcXVlc3RIAFILY2hlY2tVcGRhdGUSUwoPZG93bmxvYWRfdXBkYXRlGD'
-    'MgASgLMiguZ3VuZ25pci5lbmdpbmUudjEuRG93bmxvYWRVcGRhdGVSZXF1ZXN0SABSDmRvd25s'
-    'b2FkVXBkYXRlQggKBm1ldGhvZA==');
+    'bmNlbFBpbmcSaQoXc2V0X2FjdGl2ZV9zdWJzY3JpcHRpb24YEiABKAsyLy5ndW5nbmlyLmVuZ2'
+    'luZS52MS5TZXRBY3RpdmVTdWJzY3JpcHRpb25SZXF1ZXN0SABSFXNldEFjdGl2ZVN1YnNjcmlw'
+    'dGlvbhJXChFhZGRfbWFudWFsX3NlcnZlchgTIAEoCzIpLmd1bmduaXIuZW5naW5lLnYxLkFkZE'
+    '1hbnVhbFNlcnZlclJlcXVlc3RIAFIPYWRkTWFudWFsU2VydmVyEkoKDGdldF9zZXR0aW5ncxgU'
+    'IAEoCzIlLmd1bmduaXIuZW5naW5lLnYxLkdldFNldHRpbmdzUmVxdWVzdEgAUgtnZXRTZXR0aW'
+    '5ncxJKCgxzZXRfc2V0dGluZ3MYFSABKAsyJS5ndW5nbmlyLmVuZ2luZS52MS5TZXRTZXR0aW5n'
+    'c1JlcXVlc3RIAFILc2V0U2V0dGluZ3MSRAoKcmVzZXRfaHdpZBgWIAEoCzIjLmd1bmduaXIuZW'
+    '5naW5lLnYxLlJlc2V0SHdpZFJlcXVlc3RIAFIJcmVzZXRId2lkEkQKCnRlc3Rfcm91dGUYFyAB'
+    'KAsyIy5ndW5nbmlyLmVuZ2luZS52MS5UZXN0Um91dGVSZXF1ZXN0SABSCXRlc3RSb3V0ZRJgCh'
+    'RkZWxldGVfbWFudWFsX3NlcnZlchgYIAEoCzIsLmd1bmduaXIuZW5naW5lLnYxLkRlbGV0ZU1h'
+    'bnVhbFNlcnZlclJlcXVlc3RIAFISZGVsZXRlTWFudWFsU2VydmVyEmYKFmV4cG9ydF9zZXR0aW'
+    '5nc19iYWNrdXAYGSABKAsyLi5ndW5nbmlyLmVuZ2luZS52MS5FeHBvcnRTZXR0aW5nc0JhY2t1'
+    'cFJlcXVlc3RIAFIUZXhwb3J0U2V0dGluZ3NCYWNrdXASZgoWaW1wb3J0X3NldHRpbmdzX2JhY2'
+    't1cBgaIAEoCzIuLmd1bmduaXIuZW5naW5lLnYxLkltcG9ydFNldHRpbmdzQmFja3VwUmVxdWVz'
+    'dEgAUhRpbXBvcnRTZXR0aW5nc0JhY2t1cBJXChFnZXRfemFwcmV0X3N0YXR1cxgeIAEoCzIpLm'
+    'd1bmduaXIuZW5naW5lLnYxLkdldFphcHJldFN0YXR1c1JlcXVlc3RIAFIPZ2V0WmFwcmV0U3Rh'
+    'dHVzElcKEXNldF96YXByZXRfY29uZmlnGB8gASgLMikuZ3VuZ25pci5lbmdpbmUudjEuU2V0Wm'
+    'FwcmV0Q29uZmlnUmVxdWVzdEgAUg9zZXRaYXByZXRDb25maWcSagoYaW5zdGFsbF9vcl91cGRh'
+    'dGVfemFwcmV0GCAgASgLMi8uZ3VuZ25pci5lbmdpbmUudjEuSW5zdGFsbE9yVXBkYXRlWmFwcm'
+    'V0UmVxdWVzdEgAUhVpbnN0YWxsT3JVcGRhdGVaYXByZXQSUwoPcm9sbGJhY2tfemFwcmV0GCEg'
+    'ASgLMiguZ3VuZ25pci5lbmdpbmUudjEuUm9sbGJhY2taYXByZXRSZXF1ZXN0SABSDnJvbGxiYW'
+    'NrWmFwcmV0EmEKFXJlYWRfemFwcmV0X3VzZXJfbGlzdBgiIAEoCzIsLmd1bmduaXIuZW5naW5l'
+    'LnYxLlJlYWRaYXByZXRVc2VyTGlzdFJlcXVlc3RIAFIScmVhZFphcHJldFVzZXJMaXN0EmQKFn'
+    'dyaXRlX3phcHJldF91c2VyX2xpc3QYIyABKAsyLS5ndW5nbmlyLmVuZ2luZS52MS5Xcml0ZVph'
+    'cHJldFVzZXJMaXN0UmVxdWVzdEgAUhN3cml0ZVphcHJldFVzZXJMaXN0EmcKF3N0YXJ0X3phcH'
+    'JldF9hdXRvX3Byb2JlGCQgASgLMi4uZ3VuZ25pci5lbmdpbmUudjEuU3RhcnRaYXByZXRBdXRv'
+    'UHJvYmVSZXF1ZXN0SABSFHN0YXJ0WmFwcmV0QXV0b1Byb2JlEmMKFWNhbmNlbF9zdGVwX29wZX'
+    'JhdGlvbhglIAEoCzItLmd1bmduaXIuZW5naW5lLnYxLkNhbmNlbFN0ZXBPcGVyYXRpb25SZXF1'
+    'ZXN0SABSE2NhbmNlbFN0ZXBPcGVyYXRpb24SXQoTY2xlYXJfZGlzY29yZF9jYWNoZRgmIAEoCz'
+    'IrLmd1bmduaXIuZW5naW5lLnYxLkNsZWFyRGlzY29yZENhY2hlUmVxdWVzdEgAUhFjbGVhckRp'
+    'c2NvcmRDYWNoZRJZChFzdGFydF9kaWFnbm9zdGljcxgoIAEoCzIqLmd1bmduaXIuZW5naW5lLn'
+    'YxLlN0YXJ0RGlhZ25vc3RpY3NSZXF1ZXN0SABSEHN0YXJ0RGlhZ25vc3RpY3MSSgoMZ2V0X3Rp'
+    'bWVsaW5lGCkgASgLMiUuZ3VuZ25pci5lbmdpbmUudjEuR2V0VGltZWxpbmVSZXF1ZXN0SABSC2'
+    'dldFRpbWVsaW5lEk0KDXJlc2V0X25ldHdvcmsYKiABKAsyJi5ndW5nbmlyLmVuZ2luZS52MS5S'
+    'ZXNldE5ldHdvcmtSZXF1ZXN0SABSDHJlc2V0TmV0d29yaxJcChJleHBvcnRfZGlhZ25vc3RpY3'
+    'MYKyABKAsyKy5ndW5nbmlyLmVuZ2luZS52MS5FeHBvcnREaWFnbm9zdGljc1JlcXVlc3RIAFIR'
+    'ZXhwb3J0RGlhZ25vc3RpY3MSSgoMY2hlY2tfdXBkYXRlGDIgASgLMiUuZ3VuZ25pci5lbmdpbm'
+    'UudjEuQ2hlY2tVcGRhdGVSZXF1ZXN0SABSC2NoZWNrVXBkYXRlElMKD2Rvd25sb2FkX3VwZGF0'
+    'ZRgzIAEoCzIoLmd1bmduaXIuZW5naW5lLnYxLkRvd25sb2FkVXBkYXRlUmVxdWVzdEgAUg5kb3'
+    'dubG9hZFVwZGF0ZUIICgZtZXRob2Q=');
 
 @$core.Deprecated('Use engineResponseDescriptor instead')
 const EngineResponse$json = {
@@ -911,6 +965,24 @@ const EngineResponse$json = {
       '10': 'cancelPing'
     },
     {
+      '1': 'set_active_subscription',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.SetActiveSubscriptionResponse',
+      '9': 0,
+      '10': 'setActiveSubscription'
+    },
+    {
+      '1': 'add_manual_server',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.AddManualServerResponse',
+      '9': 0,
+      '10': 'addManualServer'
+    },
+    {
       '1': 'get_settings',
       '3': 20,
       '4': 1,
@@ -945,6 +1017,33 @@ const EngineResponse$json = {
       '6': '.gungnir.engine.v1.TestRouteResponse',
       '9': 0,
       '10': 'testRoute'
+    },
+    {
+      '1': 'delete_manual_server',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.DeleteManualServerResponse',
+      '9': 0,
+      '10': 'deleteManualServer'
+    },
+    {
+      '1': 'export_settings_backup',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ExportSettingsBackupResponse',
+      '9': 0,
+      '10': 'exportSettingsBackup'
+    },
+    {
+      '1': 'import_settings_backup',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ImportSettingsBackupResponse',
+      '9': 0,
+      '10': 'importSettingsBackup'
     },
     {
       '1': 'get_zapret_status',
@@ -1110,37 +1209,47 @@ final $typed_data.Uint8List engineResponseDescriptor = $convert.base64Decode(
     'bGVGYXZvcml0ZVJlc3BvbnNlSABSDnRvZ2dsZUZhdm9yaXRlEksKDHBpbmdfc2VydmVycxgQIA'
     'EoCzImLmd1bmduaXIuZW5naW5lLnYxLlBpbmdTZXJ2ZXJzUmVzcG9uc2VIAFILcGluZ1NlcnZl'
     'cnMSSAoLY2FuY2VsX3BpbmcYESABKAsyJS5ndW5nbmlyLmVuZ2luZS52MS5DYW5jZWxQaW5nUm'
-    'VzcG9uc2VIAFIKY2FuY2VsUGluZxJLCgxnZXRfc2V0dGluZ3MYFCABKAsyJi5ndW5nbmlyLmVu'
-    'Z2luZS52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlSABSC2dldFNldHRpbmdzEksKDHNldF9zZXR0aW'
-    '5ncxgVIAEoCzImLmd1bmduaXIuZW5naW5lLnYxLlNldFNldHRpbmdzUmVzcG9uc2VIAFILc2V0'
-    'U2V0dGluZ3MSRQoKcmVzZXRfaHdpZBgWIAEoCzIkLmd1bmduaXIuZW5naW5lLnYxLlJlc2V0SH'
-    'dpZFJlc3BvbnNlSABSCXJlc2V0SHdpZBJFCgp0ZXN0X3JvdXRlGBcgASgLMiQuZ3VuZ25pci5l'
-    'bmdpbmUudjEuVGVzdFJvdXRlUmVzcG9uc2VIAFIJdGVzdFJvdXRlElgKEWdldF96YXByZXRfc3'
-    'RhdHVzGB4gASgLMiouZ3VuZ25pci5lbmdpbmUudjEuR2V0WmFwcmV0U3RhdHVzUmVzcG9uc2VI'
-    'AFIPZ2V0WmFwcmV0U3RhdHVzElgKEXNldF96YXByZXRfY29uZmlnGB8gASgLMiouZ3VuZ25pci'
-    '5lbmdpbmUudjEuU2V0WmFwcmV0Q29uZmlnUmVzcG9uc2VIAFIPc2V0WmFwcmV0Q29uZmlnEmsK'
-    'GGluc3RhbGxfb3JfdXBkYXRlX3phcHJldBggIAEoCzIwLmd1bmduaXIuZW5naW5lLnYxLkluc3'
-    'RhbGxPclVwZGF0ZVphcHJldFJlc3BvbnNlSABSFWluc3RhbGxPclVwZGF0ZVphcHJldBJUCg9y'
-    'b2xsYmFja196YXByZXQYISABKAsyKS5ndW5nbmlyLmVuZ2luZS52MS5Sb2xsYmFja1phcHJldF'
-    'Jlc3BvbnNlSABSDnJvbGxiYWNrWmFwcmV0EmIKFXJlYWRfemFwcmV0X3VzZXJfbGlzdBgiIAEo'
-    'CzItLmd1bmduaXIuZW5naW5lLnYxLlJlYWRaYXByZXRVc2VyTGlzdFJlc3BvbnNlSABSEnJlYW'
-    'RaYXByZXRVc2VyTGlzdBJlChZ3cml0ZV96YXByZXRfdXNlcl9saXN0GCMgASgLMi4uZ3VuZ25p'
-    'ci5lbmdpbmUudjEuV3JpdGVaYXByZXRVc2VyTGlzdFJlc3BvbnNlSABSE3dyaXRlWmFwcmV0VX'
-    'Nlckxpc3QSaAoXc3RhcnRfemFwcmV0X2F1dG9fcHJvYmUYJCABKAsyLy5ndW5nbmlyLmVuZ2lu'
-    'ZS52MS5TdGFydFphcHJldEF1dG9Qcm9iZVJlc3BvbnNlSABSFHN0YXJ0WmFwcmV0QXV0b1Byb2'
-    'JlEmQKFWNhbmNlbF9zdGVwX29wZXJhdGlvbhglIAEoCzIuLmd1bmduaXIuZW5naW5lLnYxLkNh'
-    'bmNlbFN0ZXBPcGVyYXRpb25SZXNwb25zZUgAUhNjYW5jZWxTdGVwT3BlcmF0aW9uEl4KE2NsZW'
-    'FyX2Rpc2NvcmRfY2FjaGUYJiABKAsyLC5ndW5nbmlyLmVuZ2luZS52MS5DbGVhckRpc2NvcmRD'
-    'YWNoZVJlc3BvbnNlSABSEWNsZWFyRGlzY29yZENhY2hlEloKEXN0YXJ0X2RpYWdub3N0aWNzGC'
-    'ggASgLMisuZ3VuZ25pci5lbmdpbmUudjEuU3RhcnREaWFnbm9zdGljc1Jlc3BvbnNlSABSEHN0'
-    'YXJ0RGlhZ25vc3RpY3MSSwoMZ2V0X3RpbWVsaW5lGCkgASgLMiYuZ3VuZ25pci5lbmdpbmUudj'
-    'EuR2V0VGltZWxpbmVSZXNwb25zZUgAUgtnZXRUaW1lbGluZRJOCg1yZXNldF9uZXR3b3JrGCog'
-    'ASgLMicuZ3VuZ25pci5lbmdpbmUudjEuUmVzZXROZXR3b3JrUmVzcG9uc2VIAFIMcmVzZXROZX'
-    'R3b3JrEl0KEmV4cG9ydF9kaWFnbm9zdGljcxgrIAEoCzIsLmd1bmduaXIuZW5naW5lLnYxLkV4'
-    'cG9ydERpYWdub3N0aWNzUmVzcG9uc2VIAFIRZXhwb3J0RGlhZ25vc3RpY3MSSwoMY2hlY2tfdX'
-    'BkYXRlGDIgASgLMiYuZ3VuZ25pci5lbmdpbmUudjEuQ2hlY2tVcGRhdGVSZXNwb25zZUgAUgtj'
-    'aGVja1VwZGF0ZRJUCg9kb3dubG9hZF91cGRhdGUYMyABKAsyKS5ndW5nbmlyLmVuZ2luZS52MS'
-    '5Eb3dubG9hZFVwZGF0ZVJlc3BvbnNlSABSDmRvd25sb2FkVXBkYXRlQggKBnJlc3VsdA==');
+    'VzcG9uc2VIAFIKY2FuY2VsUGluZxJqChdzZXRfYWN0aXZlX3N1YnNjcmlwdGlvbhgSIAEoCzIw'
+    'Lmd1bmduaXIuZW5naW5lLnYxLlNldEFjdGl2ZVN1YnNjcmlwdGlvblJlc3BvbnNlSABSFXNldE'
+    'FjdGl2ZVN1YnNjcmlwdGlvbhJYChFhZGRfbWFudWFsX3NlcnZlchgTIAEoCzIqLmd1bmduaXIu'
+    'ZW5naW5lLnYxLkFkZE1hbnVhbFNlcnZlclJlc3BvbnNlSABSD2FkZE1hbnVhbFNlcnZlchJLCg'
+    'xnZXRfc2V0dGluZ3MYFCABKAsyJi5ndW5nbmlyLmVuZ2luZS52MS5HZXRTZXR0aW5nc1Jlc3Bv'
+    'bnNlSABSC2dldFNldHRpbmdzEksKDHNldF9zZXR0aW5ncxgVIAEoCzImLmd1bmduaXIuZW5naW'
+    '5lLnYxLlNldFNldHRpbmdzUmVzcG9uc2VIAFILc2V0U2V0dGluZ3MSRQoKcmVzZXRfaHdpZBgW'
+    'IAEoCzIkLmd1bmduaXIuZW5naW5lLnYxLlJlc2V0SHdpZFJlc3BvbnNlSABSCXJlc2V0SHdpZB'
+    'JFCgp0ZXN0X3JvdXRlGBcgASgLMiQuZ3VuZ25pci5lbmdpbmUudjEuVGVzdFJvdXRlUmVzcG9u'
+    'c2VIAFIJdGVzdFJvdXRlEmEKFGRlbGV0ZV9tYW51YWxfc2VydmVyGBggASgLMi0uZ3VuZ25pci'
+    '5lbmdpbmUudjEuRGVsZXRlTWFudWFsU2VydmVyUmVzcG9uc2VIAFISZGVsZXRlTWFudWFsU2Vy'
+    'dmVyEmcKFmV4cG9ydF9zZXR0aW5nc19iYWNrdXAYGSABKAsyLy5ndW5nbmlyLmVuZ2luZS52MS'
+    '5FeHBvcnRTZXR0aW5nc0JhY2t1cFJlc3BvbnNlSABSFGV4cG9ydFNldHRpbmdzQmFja3VwEmcK'
+    'FmltcG9ydF9zZXR0aW5nc19iYWNrdXAYGiABKAsyLy5ndW5nbmlyLmVuZ2luZS52MS5JbXBvcn'
+    'RTZXR0aW5nc0JhY2t1cFJlc3BvbnNlSABSFGltcG9ydFNldHRpbmdzQmFja3VwElgKEWdldF96'
+    'YXByZXRfc3RhdHVzGB4gASgLMiouZ3VuZ25pci5lbmdpbmUudjEuR2V0WmFwcmV0U3RhdHVzUm'
+    'VzcG9uc2VIAFIPZ2V0WmFwcmV0U3RhdHVzElgKEXNldF96YXByZXRfY29uZmlnGB8gASgLMiou'
+    'Z3VuZ25pci5lbmdpbmUudjEuU2V0WmFwcmV0Q29uZmlnUmVzcG9uc2VIAFIPc2V0WmFwcmV0Q2'
+    '9uZmlnEmsKGGluc3RhbGxfb3JfdXBkYXRlX3phcHJldBggIAEoCzIwLmd1bmduaXIuZW5naW5l'
+    'LnYxLkluc3RhbGxPclVwZGF0ZVphcHJldFJlc3BvbnNlSABSFWluc3RhbGxPclVwZGF0ZVphcH'
+    'JldBJUCg9yb2xsYmFja196YXByZXQYISABKAsyKS5ndW5nbmlyLmVuZ2luZS52MS5Sb2xsYmFj'
+    'a1phcHJldFJlc3BvbnNlSABSDnJvbGxiYWNrWmFwcmV0EmIKFXJlYWRfemFwcmV0X3VzZXJfbG'
+    'lzdBgiIAEoCzItLmd1bmduaXIuZW5naW5lLnYxLlJlYWRaYXByZXRVc2VyTGlzdFJlc3BvbnNl'
+    'SABSEnJlYWRaYXByZXRVc2VyTGlzdBJlChZ3cml0ZV96YXByZXRfdXNlcl9saXN0GCMgASgLMi'
+    '4uZ3VuZ25pci5lbmdpbmUudjEuV3JpdGVaYXByZXRVc2VyTGlzdFJlc3BvbnNlSABSE3dyaXRl'
+    'WmFwcmV0VXNlckxpc3QSaAoXc3RhcnRfemFwcmV0X2F1dG9fcHJvYmUYJCABKAsyLy5ndW5nbm'
+    'lyLmVuZ2luZS52MS5TdGFydFphcHJldEF1dG9Qcm9iZVJlc3BvbnNlSABSFHN0YXJ0WmFwcmV0'
+    'QXV0b1Byb2JlEmQKFWNhbmNlbF9zdGVwX29wZXJhdGlvbhglIAEoCzIuLmd1bmduaXIuZW5naW'
+    '5lLnYxLkNhbmNlbFN0ZXBPcGVyYXRpb25SZXNwb25zZUgAUhNjYW5jZWxTdGVwT3BlcmF0aW9u'
+    'El4KE2NsZWFyX2Rpc2NvcmRfY2FjaGUYJiABKAsyLC5ndW5nbmlyLmVuZ2luZS52MS5DbGVhck'
+    'Rpc2NvcmRDYWNoZVJlc3BvbnNlSABSEWNsZWFyRGlzY29yZENhY2hlEloKEXN0YXJ0X2RpYWdu'
+    'b3N0aWNzGCggASgLMisuZ3VuZ25pci5lbmdpbmUudjEuU3RhcnREaWFnbm9zdGljc1Jlc3Bvbn'
+    'NlSABSEHN0YXJ0RGlhZ25vc3RpY3MSSwoMZ2V0X3RpbWVsaW5lGCkgASgLMiYuZ3VuZ25pci5l'
+    'bmdpbmUudjEuR2V0VGltZWxpbmVSZXNwb25zZUgAUgtnZXRUaW1lbGluZRJOCg1yZXNldF9uZX'
+    'R3b3JrGCogASgLMicuZ3VuZ25pci5lbmdpbmUudjEuUmVzZXROZXR3b3JrUmVzcG9uc2VIAFIM'
+    'cmVzZXROZXR3b3JrEl0KEmV4cG9ydF9kaWFnbm9zdGljcxgrIAEoCzIsLmd1bmduaXIuZW5naW'
+    '5lLnYxLkV4cG9ydERpYWdub3N0aWNzUmVzcG9uc2VIAFIRZXhwb3J0RGlhZ25vc3RpY3MSSwoM'
+    'Y2hlY2tfdXBkYXRlGDIgASgLMiYuZ3VuZ25pci5lbmdpbmUudjEuQ2hlY2tVcGRhdGVSZXNwb2'
+    '5zZUgAUgtjaGVja1VwZGF0ZRJUCg9kb3dubG9hZF91cGRhdGUYMyABKAsyKS5ndW5nbmlyLmVu'
+    'Z2luZS52MS5Eb3dubG9hZFVwZGF0ZVJlc3BvbnNlSABSDmRvd25sb2FkVXBkYXRlQggKBnJlc3'
+    'VsdA==');
 
 @$core.Deprecated('Use networkFingerprintDescriptor instead')
 const NetworkFingerprint$json = {
@@ -1391,6 +1500,8 @@ const SubscriptionInfo$json = {
       '10': 'lastUpdatedUnix'
     },
     {'1': 'is_stub', '3': 31, '4': 1, '5': 8, '10': 'isStub'},
+    {'1': 'is_active', '3': 32, '4': 1, '5': 8, '10': 'isActive'},
+    {'1': 'masked_url', '3': 33, '4': 1, '5': 9, '10': 'maskedUrl'},
   ],
 };
 
@@ -1418,7 +1529,8 @@ final $typed_data.Uint8List subscriptionInfoDescriptor = $convert.base64Decode(
     '9ubmVjdEVuYWJsZWQSKQoQYXV0b2Nvbm5lY3RfdHlwZRgbIAEoCVIPYXV0b2Nvbm5lY3RUeXBl'
     'EiQKDm5vX2xpbWl0X3hodHRwGBwgASgIUgxub0xpbWl0WGh0dHASLwoEaHdpZBgdIAEoCzIbLm'
     'd1bmduaXIuZW5naW5lLnYxLkh3aWRJbmZvUgRod2lkEioKEWxhc3RfdXBkYXRlZF91bml4GB4g'
-    'ASgDUg9sYXN0VXBkYXRlZFVuaXgSFwoHaXNfc3R1YhgfIAEoCFIGaXNTdHVi');
+    'ASgDUg9sYXN0VXBkYXRlZFVuaXgSFwoHaXNfc3R1YhgfIAEoCFIGaXNTdHViEhsKCWlzX2FjdG'
+    'l2ZRggIAEoCFIIaXNBY3RpdmUSHQoKbWFza2VkX3VybBghIAEoCVIJbWFza2VkVXJs');
 
 @$core.Deprecated('Use serverSummaryDescriptor instead')
 const ServerSummary$json = {
@@ -1464,6 +1576,7 @@ const ServerSummary$json = {
       '5': 9,
       '10': 'activeOutboundTag'
     },
+    {'1': 'is_manual', '3': 17, '4': 1, '5': 8, '10': 'isManual'},
   ],
   '9': [
     {'1': 7, '2': 8},
@@ -1483,7 +1596,8 @@ final $typed_data.Uint8List serverSummaryDescriptor = $convert.base64Decode(
     'l4EhcKB2V4aXRfaXAYDCABKAlSBmV4aXRJcBIoChBnZW9fY291bnRyeV9jb2RlGA0gASgJUg5n'
     'ZW9Db3VudHJ5Q29kZRIyChVxdWFyYW50aW5lX3VudGlsX3VuaXgYDiABKANSE3F1YXJhbnRpbm'
     'VVbnRpbFVuaXgSHQoKbm9kZV9jb3VudBgPIAEoDVIJbm9kZUNvdW50Ei4KE2FjdGl2ZV9vdXRi'
-    'b3VuZF90YWcYECABKAlSEWFjdGl2ZU91dGJvdW5kVGFnSgQIBxAIUgxuZXR3b3JrX3RhZ3M=');
+    'b3VuZF90YWcYECABKAlSEWFjdGl2ZU91dGJvdW5kVGFnEhsKCWlzX21hbnVhbBgRIAEoCFIIaX'
+    'NNYW51YWxKBAgHEAhSDG5ldHdvcmtfdGFncw==');
 
 @$core.Deprecated('Use domainRuleDescriptor instead')
 const DomainRule$json = {
@@ -1894,6 +2008,21 @@ const GetSnapshotResponse$json = {
       '6': '.gungnir.engine.v1.TimelineEntry',
       '10': 'recentTimeline'
     },
+    {
+      '1': 'subscriptions',
+      '3': 8,
+      '4': 3,
+      '5': 11,
+      '6': '.gungnir.engine.v1.SubscriptionInfo',
+      '10': 'subscriptions'
+    },
+    {
+      '1': 'active_subscription_id',
+      '3': 9,
+      '4': 1,
+      '5': 9,
+      '10': 'activeSubscriptionId'
+    },
   ],
 };
 
@@ -1906,7 +2035,10 @@ final $typed_data.Uint8List getSnapshotResponseDescriptor = $convert.base64Decod
     'U2VydmVyU3VtbWFyeVIHc2VydmVycxI3CghzZXR0aW5ncxgFIAEoCzIbLmd1bmduaXIuZW5naW'
     '5lLnYxLlNldHRpbmdzUghzZXR0aW5ncxI3CgZ6YXByZXQYBiABKAsyHy5ndW5nbmlyLmVuZ2lu'
     'ZS52MS5aYXByZXRTdGF0dXNSBnphcHJldBJJCg9yZWNlbnRfdGltZWxpbmUYByADKAsyIC5ndW'
-    '5nbmlyLmVuZ2luZS52MS5UaW1lbGluZUVudHJ5Ug5yZWNlbnRUaW1lbGluZQ==');
+    '5nbmlyLmVuZ2luZS52MS5UaW1lbGluZUVudHJ5Ug5yZWNlbnRUaW1lbGluZRJJCg1zdWJzY3Jp'
+    'cHRpb25zGAggAygLMiMuZ3VuZ25pci5lbmdpbmUudjEuU3Vic2NyaXB0aW9uSW5mb1INc3Vic2'
+    'NyaXB0aW9ucxI0ChZhY3RpdmVfc3Vic2NyaXB0aW9uX2lkGAkgASgJUhRhY3RpdmVTdWJzY3Jp'
+    'cHRpb25JZA==');
 
 @$core.Deprecated('Use connectRequestDescriptor instead')
 const ConnectRequest$json = {
@@ -2534,6 +2666,173 @@ const DeleteSubscriptionResponse$json = {
 final $typed_data.Uint8List deleteSubscriptionResponseDescriptor =
     $convert.base64Decode(
         'ChpEZWxldGVTdWJzY3JpcHRpb25SZXNwb25zZRIYCgdkZWxldGVkGAEgASgIUgdkZWxldGVk');
+
+@$core.Deprecated('Use setActiveSubscriptionRequestDescriptor instead')
+const SetActiveSubscriptionRequest$json = {
+  '1': 'SetActiveSubscriptionRequest',
+  '2': [
+    {'1': 'subscription_id', '3': 1, '4': 1, '5': 9, '10': 'subscriptionId'},
+  ],
+};
+
+/// Descriptor for `SetActiveSubscriptionRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setActiveSubscriptionRequestDescriptor =
+    $convert.base64Decode(
+        'ChxTZXRBY3RpdmVTdWJzY3JpcHRpb25SZXF1ZXN0EicKD3N1YnNjcmlwdGlvbl9pZBgBIAEoCV'
+        'IOc3Vic2NyaXB0aW9uSWQ=');
+
+@$core.Deprecated('Use setActiveSubscriptionResponseDescriptor instead')
+const SetActiveSubscriptionResponse$json = {
+  '1': 'SetActiveSubscriptionResponse',
+  '2': [
+    {
+      '1': 'active_subscription_id',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '10': 'activeSubscriptionId'
+    },
+  ],
+};
+
+/// Descriptor for `SetActiveSubscriptionResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setActiveSubscriptionResponseDescriptor =
+    $convert.base64Decode(
+        'Ch1TZXRBY3RpdmVTdWJzY3JpcHRpb25SZXNwb25zZRI0ChZhY3RpdmVfc3Vic2NyaXB0aW9uX2'
+        'lkGAEgASgJUhRhY3RpdmVTdWJzY3JpcHRpb25JZA==');
+
+@$core.Deprecated('Use addManualServerRequestDescriptor instead')
+const AddManualServerRequest$json = {
+  '1': 'AddManualServerRequest',
+  '2': [
+    {'1': 'uri', '3': 1, '4': 1, '5': 9, '10': 'uri'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+  ],
+};
+
+/// Descriptor for `AddManualServerRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List addManualServerRequestDescriptor =
+    $convert.base64Decode(
+        'ChZBZGRNYW51YWxTZXJ2ZXJSZXF1ZXN0EhAKA3VyaRgBIAEoCVIDdXJpEhIKBG5hbWUYAiABKA'
+        'lSBG5hbWU=');
+
+@$core.Deprecated('Use addManualServerResponseDescriptor instead')
+const AddManualServerResponse$json = {
+  '1': 'AddManualServerResponse',
+  '2': [
+    {
+      '1': 'server',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ServerSummary',
+      '10': 'server'
+    },
+  ],
+};
+
+/// Descriptor for `AddManualServerResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List addManualServerResponseDescriptor =
+    $convert.base64Decode(
+        'ChdBZGRNYW51YWxTZXJ2ZXJSZXNwb25zZRI4CgZzZXJ2ZXIYASABKAsyIC5ndW5nbmlyLmVuZ2'
+        'luZS52MS5TZXJ2ZXJTdW1tYXJ5UgZzZXJ2ZXI=');
+
+@$core.Deprecated('Use deleteManualServerRequestDescriptor instead')
+const DeleteManualServerRequest$json = {
+  '1': 'DeleteManualServerRequest',
+  '2': [
+    {'1': 'server_id', '3': 1, '4': 1, '5': 9, '10': 'serverId'},
+  ],
+};
+
+/// Descriptor for `DeleteManualServerRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteManualServerRequestDescriptor =
+    $convert.base64Decode(
+        'ChlEZWxldGVNYW51YWxTZXJ2ZXJSZXF1ZXN0EhsKCXNlcnZlcl9pZBgBIAEoCVIIc2VydmVySW'
+        'Q=');
+
+@$core.Deprecated('Use deleteManualServerResponseDescriptor instead')
+const DeleteManualServerResponse$json = {
+  '1': 'DeleteManualServerResponse',
+  '2': [
+    {'1': 'deleted', '3': 1, '4': 1, '5': 8, '10': 'deleted'},
+  ],
+};
+
+/// Descriptor for `DeleteManualServerResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteManualServerResponseDescriptor =
+    $convert.base64Decode(
+        'ChpEZWxldGVNYW51YWxTZXJ2ZXJSZXNwb25zZRIYCgdkZWxldGVkGAEgASgIUgdkZWxldGVk');
+
+@$core.Deprecated('Use exportSettingsBackupRequestDescriptor instead')
+const ExportSettingsBackupRequest$json = {
+  '1': 'ExportSettingsBackupRequest',
+  '2': [
+    {'1': 'include_secrets', '3': 1, '4': 1, '5': 8, '10': 'includeSecrets'},
+  ],
+};
+
+/// Descriptor for `ExportSettingsBackupRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List exportSettingsBackupRequestDescriptor =
+    $convert.base64Decode(
+        'ChtFeHBvcnRTZXR0aW5nc0JhY2t1cFJlcXVlc3QSJwoPaW5jbHVkZV9zZWNyZXRzGAEgASgIUg'
+        '5pbmNsdWRlU2VjcmV0cw==');
+
+@$core.Deprecated('Use exportSettingsBackupResponseDescriptor instead')
+const ExportSettingsBackupResponse$json = {
+  '1': 'ExportSettingsBackupResponse',
+  '2': [
+    {'1': 'payload', '3': 1, '4': 1, '5': 12, '10': 'payload'},
+  ],
+};
+
+/// Descriptor for `ExportSettingsBackupResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List exportSettingsBackupResponseDescriptor =
+    $convert.base64Decode(
+        'ChxFeHBvcnRTZXR0aW5nc0JhY2t1cFJlc3BvbnNlEhgKB3BheWxvYWQYASABKAxSB3BheWxvYW'
+        'Q=');
+
+@$core.Deprecated('Use importSettingsBackupRequestDescriptor instead')
+const ImportSettingsBackupRequest$json = {
+  '1': 'ImportSettingsBackupRequest',
+  '2': [
+    {'1': 'payload', '3': 1, '4': 1, '5': 12, '10': 'payload'},
+  ],
+};
+
+/// Descriptor for `ImportSettingsBackupRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List importSettingsBackupRequestDescriptor =
+    $convert.base64Decode(
+        'ChtJbXBvcnRTZXR0aW5nc0JhY2t1cFJlcXVlc3QSGAoHcGF5bG9hZBgBIAEoDFIHcGF5bG9hZA'
+        '==');
+
+@$core.Deprecated('Use importSettingsBackupResponseDescriptor instead')
+const ImportSettingsBackupResponse$json = {
+  '1': 'ImportSettingsBackupResponse',
+  '2': [
+    {
+      '1': 'subscriptions_imported',
+      '3': 1,
+      '4': 1,
+      '5': 13,
+      '10': 'subscriptionsImported'
+    },
+    {
+      '1': 'manual_servers_imported',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '10': 'manualServersImported'
+    },
+  ],
+};
+
+/// Descriptor for `ImportSettingsBackupResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List importSettingsBackupResponseDescriptor =
+    $convert.base64Decode(
+        'ChxJbXBvcnRTZXR0aW5nc0JhY2t1cFJlc3BvbnNlEjUKFnN1YnNjcmlwdGlvbnNfaW1wb3J0ZW'
+        'QYASABKA1SFXN1YnNjcmlwdGlvbnNJbXBvcnRlZBI2ChdtYW51YWxfc2VydmVyc19pbXBvcnRl'
+        'ZBgCIAEoDVIVbWFudWFsU2VydmVyc0ltcG9ydGVk');
 
 @$core.Deprecated('Use listServersRequestDescriptor instead')
 const ListServersRequest$json = {

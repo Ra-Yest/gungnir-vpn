@@ -13,7 +13,9 @@ import (
 	"unicode"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/backup"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/rpc"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/subscription"
 )
 
 const (
@@ -115,6 +117,34 @@ func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
 		return validateSettings(m.SetSettings)
 	case *enginev1.EngineRequest_AddSubscription:
 		return validateAddSubscription(m.AddSubscription)
+	case *enginev1.EngineRequest_AddManualServer:
+		if m.AddManualServer == nil || len(m.AddManualServer.GetUri()) > 16*1024 || len(m.AddManualServer.GetName()) > 256 || !strings.HasPrefix(m.AddManualServer.GetUri(), "vless://") {
+			return errors.New("invalid manual VLESS server")
+		}
+		if _, err := subscription.ParseVLESSLink(m.AddManualServer.GetUri(), m.AddManualServer.GetName()); err != nil {
+			return errors.New("invalid manual VLESS server")
+		}
+	case *enginev1.EngineRequest_DeleteManualServer:
+		return validateIdentifier("server_id", m.DeleteManualServer.GetServerId(), true)
+	case *enginev1.EngineRequest_SetActiveSubscription:
+		return validateIdentifier("subscription_id", m.SetActiveSubscription.GetSubscriptionId(), true)
+	case *enginev1.EngineRequest_ExportSettingsBackup:
+		if m.ExportSettingsBackup == nil {
+			return errors.New("export_settings_backup request is required")
+		}
+	case *enginev1.EngineRequest_ImportSettingsBackup:
+		if m.ImportSettingsBackup == nil {
+			return errors.New("import_settings_backup request is required")
+		}
+		doc, _, err := backup.Parse(m.ImportSettingsBackup.GetPayload())
+		if err != nil {
+			return err
+		}
+		if doc.Zapret.StrategyID != "" {
+			if err := v.validateSetZapretConfig(&enginev1.SetZapretConfigRequest{StrategyId: doc.Zapret.StrategyID, GameFilterMode: enginev1.ZapretGameFilterMode(doc.Zapret.GameFilterMode), IpsetMode: enginev1.ZapretIpsetMode(doc.Zapret.IpsetMode)}); err != nil {
+				return err
+			}
+		}
 	case *enginev1.EngineRequest_Connect:
 		return validateConnect(m.Connect)
 	case *enginev1.EngineRequest_SelectServer:

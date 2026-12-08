@@ -269,7 +269,7 @@ func findDefaultSubscriptionID(ctx context.Context, st *store.Store) (string, er
 		return "", store.ErrNotFound
 	}
 	var id string
-	err := st.DB().QueryRowContext(ctx, `SELECT id FROM subscriptions ORDER BY last_updated_unix DESC, id ASC LIMIT 1`).Scan(&id)
+	err := st.DB().QueryRowContext(ctx, `SELECT id FROM subscriptions WHERE id != 'manual' ORDER BY last_updated_unix DESC, id ASC LIMIT 1`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", store.ErrNotFound
 	}

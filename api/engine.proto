@@ -62,12 +62,17 @@ message EngineRequest {
     ToggleFavoriteRequest toggle_favorite = 15;
     PingServersRequest ping_servers = 16;
     CancelPingRequest cancel_ping = 17;
+    SetActiveSubscriptionRequest set_active_subscription = 18;
+    AddManualServerRequest add_manual_server = 19;
 
     // Settings, rules, HWID & route test
     GetSettingsRequest get_settings = 20;
     SetSettingsRequest set_settings = 21;
     ResetHwidRequest reset_hwid = 22;
     TestRouteRequest test_route = 23;
+    DeleteManualServerRequest delete_manual_server = 24;
+    ExportSettingsBackupRequest export_settings_backup = 25;
+    ImportSettingsBackupRequest import_settings_backup = 26;
 
     // Zapret (Windows)
     GetZapretStatusRequest get_zapret_status = 30;
@@ -113,12 +118,17 @@ message EngineResponse {
     ToggleFavoriteResponse toggle_favorite = 15;
     PingServersResponse ping_servers = 16;
     CancelPingResponse cancel_ping = 17;
+    SetActiveSubscriptionResponse set_active_subscription = 18;
+    AddManualServerResponse add_manual_server = 19;
 
     // Settings, rules, HWID & route test
     GetSettingsResponse get_settings = 20;
     SetSettingsResponse set_settings = 21;
     ResetHwidResponse reset_hwid = 22;
     TestRouteResponse test_route = 23;
+    DeleteManualServerResponse delete_manual_server = 24;
+    ExportSettingsBackupResponse export_settings_backup = 25;
+    ImportSettingsBackupResponse import_settings_backup = 26;
 
     // Zapret (Windows)
     GetZapretStatusResponse get_zapret_status = 30;
@@ -353,6 +363,8 @@ message SubscriptionInfo {
   HwidInfo hwid = 29;
   int64 last_updated_unix = 30;
   bool is_stub = 31;
+  bool is_active = 32;
+  string masked_url = 33;
 }
 
 message ServerSummary {
@@ -373,6 +385,7 @@ message ServerSummary {
   int64 quarantine_until_unix = 14;
   uint32 node_count = 15;
   string active_outbound_tag = 16;
+  bool is_manual = 17;
 }
 
 message DomainRule {
@@ -470,6 +483,8 @@ message GetSnapshotResponse {
   Settings settings = 5;
   ZapretStatus zapret = 6;
   repeated TimelineEntry recent_timeline = 7;
+  repeated SubscriptionInfo subscriptions = 8;
+  string active_subscription_id = 9;
 }
 
 message ConnectRequest {
@@ -620,6 +635,17 @@ message DeleteSubscriptionRequest {
 message DeleteSubscriptionResponse {
   bool deleted = 1;
 }
+
+message SetActiveSubscriptionRequest { string subscription_id = 1; }
+message SetActiveSubscriptionResponse { string active_subscription_id = 1; }
+message AddManualServerRequest { string uri = 1; string name = 2; }
+message AddManualServerResponse { ServerSummary server = 1; }
+message DeleteManualServerRequest { string server_id = 1; }
+message DeleteManualServerResponse { bool deleted = 1; }
+message ExportSettingsBackupRequest { bool include_secrets = 1; }
+message ExportSettingsBackupResponse { bytes payload = 1; }
+message ImportSettingsBackupRequest { bytes payload = 1; }
+message ImportSettingsBackupResponse { uint32 subscriptions_imported = 1; uint32 manual_servers_imported = 2; }
 
 message ListServersRequest {
   string subscription_id = 1;

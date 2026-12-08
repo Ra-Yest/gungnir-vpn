@@ -2,6 +2,8 @@ package enginesim
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -76,6 +78,9 @@ type Simulator struct {
 	fromApplying        bool
 	status              *enginev1.EngineStatus
 	subscription        *enginev1.SubscriptionInfo
+	subscriptions       []*enginev1.SubscriptionInfo
+	subURLs             map[string]string
+	manualURIs          map[string]string
 	servers             []*enginev1.ServerSummary
 	settings            *enginev1.Settings
 	prevWorkingSettings *enginev1.Settings
@@ -144,6 +149,9 @@ func (s *Simulator) initFromScenario(sc *Scenario) {
 	}
 
 	s.subscription = buildProtoSubscription(sc.Subscription)
+	s.subscriptions = []*enginev1.SubscriptionInfo{s.subscription}
+	s.subURLs = make(map[string]string)
+	s.manualURIs = make(map[string]string)
 	s.servers = make([]*enginev1.ServerSummary, 0, len(sc.Servers))
 	for _, srv := range sc.Servers {
 		s.servers = append(s.servers, buildProtoServer(srv))
@@ -438,6 +446,11 @@ func (s *Simulator) registerHandlers() {
 	s.handlers[rpc.MethodAddSubscription] = s.handleAddSubscription
 	s.handlers[rpc.MethodRefreshSubscription] = s.handleRefreshSubscription
 	s.handlers[rpc.MethodDeleteSubscription] = s.handleDeleteSubscription
+	s.handlers[rpc.MethodSetActiveSubscription] = s.handleSetActiveSubscription
+	s.handlers[rpc.MethodAddManualServer] = s.handleAddManualServer
+	s.handlers[rpc.MethodDeleteManualServer] = s.handleDeleteManualServer
+	s.handlers[rpc.MethodExportSettingsBackup] = s.handleExportSettingsBackup
+	s.handlers[rpc.MethodImportSettingsBackup] = s.handleImportSettingsBackup
 	s.handlers[rpc.MethodListServers] = s.handleListServers
 	s.handlers[rpc.MethodSelectServer] = s.handleSelectServer
 	s.handlers[rpc.MethodToggleFavorite] = s.handleToggleFavorite
@@ -487,11 +500,23 @@ func (s *Simulator) handleGetSnapshot(_ context.Context, req *enginev1.EngineReq
 
 	gs := req.GetGetSnapshot()
 	snap := &enginev1.GetSnapshotResponse{
-		CurrentSeq:   s.bus.CurrentSeq(),
-		Status:       proto.Clone(s.status).(*enginev1.EngineStatus),
-		Subscription: proto.Clone(s.subscription).(*enginev1.SubscriptionInfo),
-		Settings:     proto.Clone(s.settings).(*enginev1.Settings),
-		Zapret:       proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+		CurrentSeq: s.bus.CurrentSeq(),
+		Status:     proto.Clone(s.status).(*enginev1.EngineStatus),
+		Settings:   proto.Clone(s.settings).(*enginev1.Settings),
+		Zapret:     proto.Clone(s.zapret).(*enginev1.ZapretStatus),
+	}
+	if s.subscription != nil {
+		snap.Subscription = proto.Clone(s.subscription).(*enginev1.SubscriptionInfo)
+	}
+	if s.subscription != nil {
+		snap.ActiveSubscriptionId = s.subscription.GetId()
+	}
+	for _, sub := range s.subscriptions {
+		if sub != nil {
+			cp := proto.Clone(sub).(*enginev1.SubscriptionInfo)
+			cp.IsActive = s.subscription != nil && cp.GetId() == s.subscription.GetId()
+			snap.Subscriptions = append(snap.Subscriptions, cp)
+		}
 	}
 	if gs.GetIncludeServers() {
 		snap.Servers = make([]*enginev1.ServerSummary, 0, len(s.servers))
@@ -689,6 +714,21 @@ func (s *Simulator) handleAddSubscription(_ context.Context, req *enginev1.Engin
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	sum := sha256.Sum256([]byte(strings.TrimSpace(add.GetUrl())))
+	id := "sub-" + hex.EncodeToString(sum[:8])
+	var existing *enginev1.SubscriptionInfo
+	for _, candidate := range s.subscriptions {
+		if candidate.GetId() == id {
+			existing = candidate
+			break
+		}
+	}
+	if existing == nil {
+		existing = &enginev1.SubscriptionInfo{Id: id}
+		s.subscriptions = append(s.subscriptions, existing)
+	}
+	s.subscription = existing
+	s.subURLs[id] = add.GetUrl()
 	if strings.TrimSpace(add.GetTitleOverride()) != "" {
 		s.subscription.Title = strings.TrimSpace(add.GetTitleOverride())
 	}
@@ -708,10 +748,23 @@ func (s *Simulator) handleAddSubscription(_ context.Context, req *enginev1.Engin
 	}
 }
 
-func (s *Simulator) handleRefreshSubscription(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
+func (s *Simulator) handleRefreshSubscription(_ context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.subscription.LastUpdatedUnix = s.now().Unix()
+	target := s.subscription
+	if id := req.GetRefreshSubscription().GetSubscriptionId(); id != "" {
+		target = nil
+		for _, sub := range s.subscriptions {
+			if sub.GetId() == id {
+				target = sub
+				break
+			}
+		}
+	}
+	if target == nil {
+		return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "subscription not found", 0)
+	}
+	target.LastUpdatedUnix = s.now().Unix()
 	srvCopies := make([]*enginev1.ServerSummary, 0, len(s.servers))
 	for _, srv := range s.servers {
 		srvCopies = append(srvCopies, proto.Clone(srv).(*enginev1.ServerSummary))
@@ -719,7 +772,7 @@ func (s *Simulator) handleRefreshSubscription(_ context.Context, _ *enginev1.Eng
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_RefreshSubscription{
 			RefreshSubscription: &enginev1.RefreshSubscriptionResponse{
-				Subscription: proto.Clone(s.subscription).(*enginev1.SubscriptionInfo),
+				Subscription: proto.Clone(target).(*enginev1.SubscriptionInfo),
 				Servers:      srvCopies,
 				ReasonCode:   s.status.GetReasonCode(),
 			},
@@ -734,10 +787,36 @@ func (s *Simulator) handleDeleteSubscription(_ context.Context, req *enginev1.En
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.subscription.GetId() != del.GetSubscriptionId() {
+	var found bool
+	for _, sub := range s.subscriptions {
+		if sub.GetId() == del.GetSubscriptionId() {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return simErrResp(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, "subscription not found", enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
-	s.servers = nil
+	for i, sub := range s.subscriptions {
+		if sub.GetId() == del.GetSubscriptionId() {
+			s.subscriptions = append(s.subscriptions[:i], s.subscriptions[i+1:]...)
+			break
+		}
+	}
+	delete(s.subURLs, del.GetSubscriptionId())
+	if s.subscription != nil && s.subscription.GetId() == del.GetSubscriptionId() {
+		s.subscription = nil
+		if len(s.subscriptions) > 0 {
+			s.subscription = s.subscriptions[0]
+		}
+	}
+	filtered := s.servers[:0]
+	for _, srv := range s.servers {
+		if srv.GetSubscriptionId() != del.GetSubscriptionId() {
+			filtered = append(filtered, srv)
+		}
+	}
+	s.servers = filtered
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_DeleteSubscription{
 			DeleteSubscription: &enginev1.DeleteSubscriptionResponse{Deleted: true},

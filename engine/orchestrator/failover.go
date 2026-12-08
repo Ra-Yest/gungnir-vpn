@@ -1242,6 +1242,9 @@ func (a *Actor) launchApplyRulesWorker(
 	zapretDir := a.cfg.zapretDir
 
 	go func() {
+		if err := a.materializeServer(opCtx, &srv); err != nil {
+			return
+		}
 		patchRes, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
 			Mode:           mode,
 			Rules:          settings.GetRules(),

@@ -269,6 +269,9 @@ func (a *Actor) preparePatchedConfig(
 	zapretDir string,
 	cache *PrewarmCache,
 ) (*patcher.PatchResult, error) {
+	if err := a.materializeServer(a.ctx, &srv); err != nil {
+		return nil, err
+	}
 	probeTarget := pickProbeTargetTag(srv, targetTag)
 	key := ComputePrewarmKey(srv.RawJSON, settings, mode, probeTarget)
 	if cache != nil {
@@ -319,9 +322,17 @@ func (a *Actor) DeleteSubscription(ctx context.Context, subID string) (bool, err
 	if a.cfg.vault != nil {
 		_ = a.cfg.vault.DeleteSecret(ctx, "sub:"+trimmed)
 	}
+	subs, err := a.cfg.subStore.ListSubscriptions(ctx)
+	if err != nil {
+		return false, err
+	}
+	nextID := ""
+	if len(subs) > 0 {
+		nextID = subs[0].ID
+	}
 	_ = a.do(ctx, func(st *actorState) {
 		if st.activeSubID == trimmed {
-			st.activeSubID = ""
+			st.activeSubID = nextID
 			st.activeEntryID = ""
 			_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 				ActiveMode: st.mode,
@@ -330,6 +341,105 @@ func (a *Actor) DeleteSubscription(ctx context.Context, subID string) (bool, err
 		}
 	})
 	return true, nil
+}
+
+func (a *Actor) SetActiveSubscription(ctx context.Context, id string) (string, error) {
+	if a.cfg.subStore == nil || id == "manual" || strings.TrimSpace(id) == "" {
+		return "", ErrInvalidArgument
+	}
+	if _, err := a.cfg.subStore.GetSubscription(ctx, id); err != nil {
+		return "", err
+	}
+	a.setActiveSubscription(ctx, id)
+	return id, nil
+}
+
+// AddManualServer keeps the credential in Vault and only metadata in SQLite.
+func (a *Actor) AddManualServer(ctx context.Context, uri, name string) (*enginev1.ServerSummary, error) {
+	if a.cfg.subStore == nil || a.cfg.vault == nil {
+		return nil, errors.New("orchestrator: store and vault are required")
+	}
+	if len(uri) > 16*1024 || len(name) > 256 {
+		return nil, ErrInvalidArgument
+	}
+	entry, err := subscription.ParseVLESSLink(uri, name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidArgument, err)
+	}
+	ref := "manual_server:" + entry.EntryID
+	if err := a.cfg.vault.PutSecret(ctx, ref, []byte(uri)); err != nil {
+		return nil, err
+	}
+	if err := a.cfg.subStore.SaveManualServer(ctx, entry, ref); err != nil {
+		_ = a.cfg.vault.DeleteSecret(ctx, ref)
+		return nil, err
+	}
+	stored, err := a.cfg.subStore.GetServer(ctx, entry.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	return stored.ToProto(), nil
+}
+
+func (a *Actor) DeleteManualServer(ctx context.Context, id string) (bool, error) {
+	if a.cfg.subStore == nil || a.cfg.vault == nil {
+		return false, errors.New("orchestrator: store and vault are required")
+	}
+	srv, err := a.cfg.subStore.GetServer(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if !srv.IsManual {
+		return false, ErrInvalidArgument
+	}
+	status, err := a.Status(ctx)
+	if err != nil {
+		return false, err
+	}
+	if status.GetActiveEntryId() == id && a.isCoreActiveForPing(ctx) {
+		if _, err := a.Disconnect(ctx); err != nil {
+			return false, err
+		}
+	}
+	ref, err := a.cfg.subStore.DeleteManualServer(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if err := a.cfg.vault.DeleteSecret(ctx, ref); err != nil {
+		return false, err
+	}
+	_, err = callActor(a, ctx, func(st *actorState) bool {
+		if st.activeEntryID == id {
+			st.activeEntryID = ""
+			st.activeTag = ""
+			st.activeSubID = ""
+			_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{ActiveMode: st.mode, Settings: st.settings}, a.cfg.now())
+		}
+		return true
+	})
+	return err == nil, err
+}
+
+func (a *Actor) materializeServer(ctx context.Context, srv *store.StoredServer) error {
+	if !srv.IsManual {
+		return nil
+	}
+	if a.cfg.vault == nil || srv.SecretRef != "manual_server:"+srv.EntryID {
+		return ErrInvalidArgument
+	}
+	uri, err := a.cfg.vault.GetSecret(ctx, srv.SecretRef)
+	if err != nil {
+		return err
+	}
+	entry, err := subscription.ParseVLESSLink(string(uri), srv.Remarks)
+	if err != nil {
+		return err
+	}
+	if entry.EntryID != srv.EntryID {
+		return ErrInvalidArgument
+	}
+	srv.RawJSON, srv.Nodes = entry.RawJSON, entry.Nodes
+	return nil
 }
 
 // ListServers returns ServerSummary items from SQLite without exposing RawJSON.
@@ -483,6 +593,9 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 	}
 	list := make([]probeItem, 0, len(targets))
 	for _, s := range targets {
+		if err := a.materializeServer(ctx, &s); err != nil {
+			return nil, err
+		}
 		pc, pErr := patcher.BuildProbeConfig(s.RawJSON, pickProbeTargetTag(s, ""))
 		if pErr != nil {
 			log.Printf("orchestrator: ping build probe config %s failed: %v", s.EntryID, pErr)
@@ -709,6 +822,9 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 			}
 		}
 		if srv != nil {
+			if err := a.materializeServer(ctx, srv); err != nil {
+				return nil, err
+			}
 			if res, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
 				Mode:         snap.mode,
 				Rules:        snap.settings.GetRules(),
@@ -770,7 +886,19 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, err
 		}
-		if subID != "" {
+		if subID != "manual" {
+			resp.ActiveSubscriptionId = subID
+		}
+		subs, err := a.cfg.subStore.ListSubscriptions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for i := range subs {
+			p := a.subscriptionToProto(&subs[i])
+			p.IsActive = subs[i].ID == subID
+			resp.Subscriptions = append(resp.Subscriptions, p)
+		}
+		if subID != "" && subID != "manual" {
 			sub, sErr := a.cfg.subStore.GetSubscription(ctx, subID)
 			if sErr != nil && !errors.Is(sErr, store.ErrNotFound) {
 				return nil, sErr
@@ -779,7 +907,7 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 				resp.Subscription = a.subscriptionToProto(sub)
 			}
 			if req == nil || req.GetIncludeServers() {
-				rows, lErr := a.cfg.subStore.ListServers(ctx, subID, false, "")
+				rows, lErr := a.cfg.subStore.ListServers(ctx, "", false, "")
 				if lErr != nil {
 					return nil, lErr
 				}
@@ -787,6 +915,15 @@ func (a *Actor) Snapshot(ctx context.Context, req *enginev1.GetSnapshotRequest) 
 				for _, r := range rows {
 					resp.Servers = append(resp.Servers, r.ToProto())
 				}
+			}
+		}
+		if (subID == "" || subID == "manual") && (req == nil || req.GetIncludeServers()) {
+			rows, lErr := a.cfg.subStore.ListServers(ctx, "manual", false, "")
+			if lErr != nil {
+				return nil, lErr
+			}
+			for _, r := range rows {
+				resp.Servers = append(resp.Servers, r.ToProto())
 			}
 		}
 	}
@@ -879,6 +1016,9 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 		if srv.Class == subscription.ClassStub {
 			return nil, nil
 		}
+		if err := a.materializeServer(a.ctx, srv); err != nil {
+			return nil, err
+		}
 		return []store.StoredServer{*srv}, nil
 	}
 	rows, err := a.cfg.subStore.ListServers(a.ctx, subID, false, "")
@@ -888,6 +1028,9 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 	out := make([]store.StoredServer, 0, len(rows))
 	for _, r := range rows {
 		if r.Class != subscription.ClassStub {
+			if err := a.materializeServer(a.ctx, &r); err != nil {
+				return nil, err
+			}
 			out = append(out, r)
 		}
 	}

@@ -173,6 +173,9 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 		}
 		var probes []candidateProbe
 		for _, srv := range candidates {
+			if err := a.materializeServer(opCtx, &srv); err != nil {
+				continue
+			}
 			pc, err := patcher.BuildProbeConfig(srv.RawJSON, pickProbeTargetTag(srv, requestedTag))
 			if err != nil {
 				continue

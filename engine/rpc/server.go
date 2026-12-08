@@ -32,39 +32,44 @@ var DefaultFeatures = []string{
 
 // Canonical EngineRequest.method oneof names for RegisterHandler hooks.
 const (
-	MethodHello                = "hello"
-	MethodGetSnapshot          = "get_snapshot"
-	MethodConnect              = "connect"
-	MethodDisconnect           = "disconnect"
-	MethodResetError           = "reset_error"
-	MethodSubscribeEvents      = "subscribe_events"
-	MethodAddSubscription      = "add_subscription"
-	MethodRefreshSubscription  = "refresh_subscription"
-	MethodDeleteSubscription   = "delete_subscription"
-	MethodListServers          = "list_servers"
-	MethodSelectServer         = "select_server"
-	MethodToggleFavorite       = "toggle_favorite"
-	MethodPingServers          = "ping_servers"
-	MethodCancelPing           = "cancel_ping"
-	MethodGetSettings          = "get_settings"
-	MethodSetSettings          = "set_settings"
-	MethodResetHwid            = "reset_hwid"
-	MethodTestRoute            = "test_route"
-	MethodGetZapretStatus      = "get_zapret_status"
-	MethodSetZapretConfig      = "set_zapret_config"
-	MethodInstallOrUpdateZap   = "install_or_update_zapret"
-	MethodRollbackZapret       = "rollback_zapret"
-	MethodReadZapretUserList   = "read_zapret_user_list"
-	MethodWriteZapretUserList  = "write_zapret_user_list"
-	MethodStartZapretAutoProbe = "start_zapret_auto_probe"
-	MethodCancelStepOperation  = "cancel_step_operation"
-	MethodClearDiscordCache    = "clear_discord_cache"
-	MethodStartDiagnostics     = "start_diagnostics"
-	MethodGetTimeline          = "get_timeline"
-	MethodResetNetwork         = "reset_network"
-	MethodExportDiagnostics    = "export_diagnostics"
-	MethodCheckUpdate          = "check_update"
-	MethodDownloadUpdate       = "download_update"
+	MethodHello                 = "hello"
+	MethodGetSnapshot           = "get_snapshot"
+	MethodConnect               = "connect"
+	MethodDisconnect            = "disconnect"
+	MethodResetError            = "reset_error"
+	MethodSubscribeEvents       = "subscribe_events"
+	MethodAddSubscription       = "add_subscription"
+	MethodRefreshSubscription   = "refresh_subscription"
+	MethodDeleteSubscription    = "delete_subscription"
+	MethodSetActiveSubscription = "set_active_subscription"
+	MethodAddManualServer       = "add_manual_server"
+	MethodDeleteManualServer    = "delete_manual_server"
+	MethodExportSettingsBackup  = "export_settings_backup"
+	MethodImportSettingsBackup  = "import_settings_backup"
+	MethodListServers           = "list_servers"
+	MethodSelectServer          = "select_server"
+	MethodToggleFavorite        = "toggle_favorite"
+	MethodPingServers           = "ping_servers"
+	MethodCancelPing            = "cancel_ping"
+	MethodGetSettings           = "get_settings"
+	MethodSetSettings           = "set_settings"
+	MethodResetHwid             = "reset_hwid"
+	MethodTestRoute             = "test_route"
+	MethodGetZapretStatus       = "get_zapret_status"
+	MethodSetZapretConfig       = "set_zapret_config"
+	MethodInstallOrUpdateZap    = "install_or_update_zapret"
+	MethodRollbackZapret        = "rollback_zapret"
+	MethodReadZapretUserList    = "read_zapret_user_list"
+	MethodWriteZapretUserList   = "write_zapret_user_list"
+	MethodStartZapretAutoProbe  = "start_zapret_auto_probe"
+	MethodCancelStepOperation   = "cancel_step_operation"
+	MethodClearDiscordCache     = "clear_discord_cache"
+	MethodStartDiagnostics      = "start_diagnostics"
+	MethodGetTimeline           = "get_timeline"
+	MethodResetNetwork          = "reset_network"
+	MethodExportDiagnostics     = "export_diagnostics"
+	MethodCheckUpdate           = "check_update"
+	MethodDownloadUpdate        = "download_update"
 )
 
 // HandlerFunc processes an EngineRequest and returns an EngineResponse.
@@ -220,6 +225,11 @@ func (s *Server) registerCoreHandlers() {
 	s.RegisterHandler(MethodAddSubscription, s.requireActor(s.handleAddSubscription))
 	s.RegisterHandler(MethodRefreshSubscription, s.requireActor(s.handleRefreshSubscription))
 	s.RegisterHandler(MethodDeleteSubscription, s.requireActor(s.handleDeleteSubscription))
+	s.RegisterHandler(MethodSetActiveSubscription, s.requireActor(s.handleSetActiveSubscription))
+	s.RegisterHandler(MethodAddManualServer, s.requireActor(s.handleAddManualServer))
+	s.RegisterHandler(MethodDeleteManualServer, s.requireActor(s.handleDeleteManualServer))
+	s.RegisterHandler(MethodExportSettingsBackup, s.requireActor(s.handleExportSettingsBackup))
+	s.RegisterHandler(MethodImportSettingsBackup, s.requireActor(s.handleImportSettingsBackup))
 	s.RegisterHandler(MethodListServers, s.requireActor(s.handleListServers))
 	s.RegisterHandler(MethodSelectServer, s.requireActor(s.handleSelectServer))
 	s.RegisterHandler(MethodToggleFavorite, s.requireActor(s.handleToggleFavorite))
@@ -399,6 +409,58 @@ func (s *Server) handleDeleteSubscription(ctx context.Context, req *enginev1.Eng
 			DeleteSubscription: &enginev1.DeleteSubscriptionResponse{Deleted: deleted},
 		},
 	}
+}
+
+func (s *Server) handleSetActiveSubscription(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	id, err := s.actor.SetActiveSubscription(ctx, req.GetSetActiveSubscription().GetSubscriptionId())
+	if err != nil {
+		return mapErrResp(err)
+	}
+	return &enginev1.EngineResponse{Result: &enginev1.EngineResponse_SetActiveSubscription{SetActiveSubscription: &enginev1.SetActiveSubscriptionResponse{ActiveSubscriptionId: id}}}
+}
+
+func (s *Server) handleAddManualServer(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	m := req.GetAddManualServer()
+	if m == nil {
+		return mapErrResp(orchestrator.ErrInvalidArgument)
+	}
+	server, err := s.actor.AddManualServer(ctx, m.GetUri(), m.GetName())
+	if err != nil {
+		return mapErrResp(err)
+	}
+	return &enginev1.EngineResponse{Result: &enginev1.EngineResponse_AddManualServer{AddManualServer: &enginev1.AddManualServerResponse{Server: server}}}
+}
+
+func (s *Server) handleDeleteManualServer(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	m := req.GetDeleteManualServer()
+	if m == nil {
+		return mapErrResp(orchestrator.ErrInvalidArgument)
+	}
+	deleted, err := s.actor.DeleteManualServer(ctx, m.GetServerId())
+	if err != nil {
+		return mapErrResp(err)
+	}
+	return &enginev1.EngineResponse{Result: &enginev1.EngineResponse_DeleteManualServer{DeleteManualServer: &enginev1.DeleteManualServerResponse{Deleted: deleted}}}
+}
+
+func (s *Server) handleExportSettingsBackup(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	payload, err := s.actor.ExportSettingsBackup(ctx, req.GetExportSettingsBackup().GetIncludeSecrets())
+	if err != nil {
+		return mapErrResp(err)
+	}
+	return &enginev1.EngineResponse{Result: &enginev1.EngineResponse_ExportSettingsBackup{ExportSettingsBackup: &enginev1.ExportSettingsBackupResponse{Payload: payload}}}
+}
+
+func (s *Server) handleImportSettingsBackup(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
+	m := req.GetImportSettingsBackup()
+	if m == nil {
+		return mapErrResp(orchestrator.ErrInvalidArgument)
+	}
+	subs, manuals, err := s.actor.ImportSettingsBackup(ctx, m.GetPayload())
+	if err != nil {
+		return mapErrResp(err)
+	}
+	return &enginev1.EngineResponse{Result: &enginev1.EngineResponse_ImportSettingsBackup{ImportSettingsBackup: &enginev1.ImportSettingsBackupResponse{SubscriptionsImported: subs, ManualServersImported: manuals}}}
 }
 
 func (s *Server) handleListServers(ctx context.Context, req *enginev1.EngineRequest) *enginev1.EngineResponse {
