@@ -430,8 +430,9 @@ func evaluatePatchedRoute(cfg map[string]any, req *enginev1.TestRouteRequest, ac
 				if !ok {
 					continue
 				}
-				// Skip API Guard rule unless explicitly querying api inbound.
-				if inTags := toStringSlice(r["inboundTag"]); len(inTags) == 1 && strings.EqualFold(inTags[0], patcher.DefaultAPITag) {
+				// TestRoute evaluates traffic entering from the TUN inbound; skip rules
+				// scoped exclusively to non-TUN inbounds (e.g. api, dns-in, probe).
+				if inTags := toStringSlice(r["inboundTag"]); len(inTags) > 0 && !containsFold(inTags, patcher.DefaultTunTag) {
 					continue
 				}
 				matchedDesc, ok := matchRule(r, req)

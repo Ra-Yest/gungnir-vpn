@@ -26,6 +26,7 @@ const (
 	DefaultAutoOutboundsIface    = "auto"
 	DefaultDirectTag             = "direct"
 	DefaultBlockTag              = "block"
+	DefaultDNSInTag              = "dns-in"
 	DefaultDNSOutTag             = "dns-out"
 	DefaultAPITag                = "api"
 	DefaultMetricsTag            = "metrics"
@@ -635,6 +636,12 @@ func patchRouting(
 		})
 	}
 	addManaged(tunDNSRule)
+	if primaryTarget != "" {
+		addManaged(appendRoutingRuleTarget(map[string]any{
+			"type":       "field",
+			"inboundTag": []any{DefaultDNSInTag},
+		}, primaryTarget, isBalancerTarget))
+	}
 	for _, r := range userRules {
 		addManaged(r)
 	}
@@ -654,7 +661,7 @@ func patchRouting(
 				if !ok {
 					continue
 				}
-				if isAPIGuardRule(r) || isTunDNSRule(r, dnsOutTag) || isIPv6BlockRule(r, blockTag) {
+				if isAPIGuardRule(r) || isTunDNSRule(r, dnsOutTag) || isDNSInRule(r) || isIPv6BlockRule(r, blockTag) {
 					continue
 				}
 				if obTag := strings.TrimSpace(strVal(r, "outboundTag")); obTag != "" {
@@ -894,7 +901,22 @@ func buildModeRules(opts PatchOptions, directTag, primaryTarget string, isBalanc
 	}
 
 	// Direct RU preset (optional user toggle), also placed above process rules.
+	// Route known Russian DoH/DoT browser resolvers via primaryTarget above direct_ru
+	// so browser Secure DNS cannot bypass the VPN via domain:ru -> direct.
 	if opts.Rules != nil && opts.Rules.GetDirectRuPresetEnabled() {
+		if primaryTarget != "" {
+			out = append(out, appendRoutingRuleTarget(map[string]any{
+				"type": "field",
+				"domain": []any{
+					"domain:dns.yandex.ru",
+					"domain:common.dot.dns.yandex.ru",
+					"domain:dns.yandex.net",
+					"domain:safe.dns.yandex.ru",
+					"domain:family.dns.yandex.ru",
+					"domain:dns.comss.one",
+				},
+			}, primaryTarget, isBalancerTarget))
+		}
 		out = append(out, map[string]any{
 			"type":        "field",
 			"domain":      []any{"domain:ru", "domain:su", "domain:xn--p1ai"},
@@ -1021,7 +1043,8 @@ func sanitizeMissingGeoReferences(cfg map[string]any, bootstrapDNS string, polic
 				kept = append(kept, srv)
 			}
 			if len(kept) == 0 {
-				kept = []any{normalizeBootstrapDNSForPolicy(bootstrapDNS, policy)}
+				hosts := extractValidDNSHostsForPolicy(dnsMap["hosts"], policy)
+				kept = buildFallbackDNSServers(bootstrapDNS, policy, hosts)
 			}
 			dnsMap["servers"] = kept
 		}
@@ -1117,6 +1140,19 @@ func isTunDNSRule(r map[string]any, dnsOutTag string) bool {
 	default:
 		return false
 	}
+}
+
+func isDNSInRule(r map[string]any) bool {
+	inTags := extractStringOrSlice(r["inboundTag"])
+	if len(inTags) != 1 || !strings.EqualFold(inTags[0], DefaultDNSInTag) {
+		return false
+	}
+	for _, k := range []string{"domain", "ip", "port", "process", "protocol", "network"} {
+		if _, exists := r[k]; exists {
+			return false
+		}
+	}
+	return true
 }
 
 func isIPv6BlockRule(r map[string]any, blockTag string) bool {

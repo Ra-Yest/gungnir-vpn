@@ -404,7 +404,9 @@ func TestPatchRulesZeroThroughSixteen(t *testing.T) {
 func TestDNSSanitizationFallbackAndIdempotency(t *testing.T) {
 	p := New(libxray.NewFakeAdapter())
 
-	// Case 1: Only bare DoH without dns.hosts -> RequireSystemDNSFallback = true.
+	// Case 1: Only localhost and bare DoH/DoT without dns.hosts -> never keep "localhost",
+	// replace with safe fallbackIP, and set RequireSystemDNSFallback = false because bin/xray.exe
+	// does not support -set-dns=true.
 	cfgOnlyBareDoH := map[string]any{
 		"dns": map[string]any{
 			"servers": []any{
@@ -432,17 +434,25 @@ func TestDNSSanitizationFallbackAndIdempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Patch failed: %v", err)
 	}
-	if !res1.RequireSystemDNSFallback {
-		t.Fatalf("expected RequireSystemDNSFallback=true when only localhost/bare DoH present")
+	if res1.RequireSystemDNSFallback {
+		t.Fatalf("expected RequireSystemDNSFallback=false when unsafe servers are replaced with safe fallback")
+	}
+	dnsMap := res1.Config["dns"].(map[string]any)
+	if dnsMap["tag"] != DefaultDNSInTag {
+		t.Fatalf("expected dns.tag=%q, got %v", DefaultDNSInTag, dnsMap["tag"])
+	}
+	gotServers := extractStringOrSlice(dnsMap["servers"])
+	if !reflect.DeepEqual(gotServers, []string{defaultBootstrapDNS}) {
+		t.Fatalf("expected localhost/bare DoH to fall back to [%q], got %v", defaultBootstrapDNS, gotServers)
 	}
 
-	// Re-patch must be strictly idempotent even in fallback mode.
+	// Re-patch must be strictly idempotent.
 	res2, err := p.Patch(res1.ConfigJSON, opts)
 	if err != nil {
 		t.Fatalf("second Patch failed: %v", err)
 	}
-	if !res2.RequireSystemDNSFallback {
-		t.Fatalf("expected RequireSystemDNSFallback=true on second Patch")
+	if res2.RequireSystemDNSFallback {
+		t.Fatalf("expected RequireSystemDNSFallback=false on second Patch")
 	}
 	if string(res1.ConfigJSON) != string(res2.ConfigJSON) {
 		t.Fatalf("fallback DNS config not idempotent:\n1: %s\n2: %s", res1.ConfigJSON, res2.ConfigJSON)
