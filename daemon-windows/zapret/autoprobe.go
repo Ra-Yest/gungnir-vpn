@@ -25,13 +25,14 @@ func (m *Manager) StartAutoProbe(ctx context.Context) (*enginev1.StartZapretAuto
 		}
 	}
 
+	m.syncCatalogIfNeeded()
 	m.mu.Lock()
 	catalog := m.catalog
 	strategies := append([]StrategySpec(nil), catalog.ordered...)
 	m.mu.Unlock()
 
 	if len(strategies) == 0 {
-		return nil, errors.New("zapret: strategy manifest is empty")
+		return nil, ErrEmptyCatalog
 	}
 
 	for {
@@ -57,7 +58,7 @@ func (m *Manager) StartAutoProbe(ctx context.Context) (*enginev1.StartZapretAuto
 			m.probeWG.Add(1)
 			go func() {
 				defer m.probeWG.Done()
-				m.runAutoProbe(opCtx, opID, strategies, done)
+				m.runAutoProbe(opCtx, opID, catalog, strategies, done)
 			}()
 			m.probeMu.Unlock()
 
@@ -106,7 +107,7 @@ func (m *Manager) CancelAutoProbe(_ context.Context, operationID string) (*engin
 	return &enginev1.CancelStepOperationResponse{Cancelled: true}, nil
 }
 
-func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []StrategySpec, done chan struct{}) {
+func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}) {
 	defer close(done)
 	defer func() {
 		m.probeMu.Lock()
@@ -203,14 +204,30 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, strategies []St
 			isLast = true
 		}
 
+		if ctx.Err() != nil {
+			m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
+			if wasRunning {
+				_ = m.startWinws(context.Background())
+			}
+			return
+		}
+
 		// Commit winning strategy to state and disk BEFORE publishing the terminal
 		// finished=true event so subscribers immediately reading GetZapretStatus see it (WIRE-3).
-		if isLast && bestID != "" {
-			m.mu.Lock()
-			m.state.ActiveStrategyID = bestID
-			m.state.LastError = ""
-			_ = m.saveStateLocked()
-			m.mu.Unlock()
+		// Skip publishing a stale bestID if the catalog changed or was rotated mid-probe.
+		if isLast {
+			m.syncCatalogIfNeeded()
+			if bestID != "" && ctx.Err() == nil {
+				m.mu.Lock()
+				if m.catalog == startCatalog {
+					if _, ok := m.catalog.Lookup(bestID); ok {
+						m.state.ActiveStrategyID = bestID
+						m.state.LastError = ""
+						_ = m.saveStateLocked()
+					}
+				}
+				m.mu.Unlock()
+			}
 		}
 
 		m.publishProbeStep(opID, stepIndex, total, spec, status, detail, elapsedMs, isLast, false)
@@ -536,7 +553,7 @@ func mapZapretError(err error) *enginev1.EngineResponse {
 		errors.Is(err, ErrConsentRequired),
 		errors.Is(err, ErrBaseListReadOnly):
 		return rpc.ErrorResponse(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
-	case errors.Is(err, ErrNoBackupAvailable), errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, ErrNoBackupAvailable), errors.Is(err, ErrEmptyCatalog), errors.Is(err, os.ErrNotExist):
 		return rpc.ErrorResponse(enginev1.ErrorCode_ERROR_CODE_NOT_FOUND, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	case errors.Is(err, context.Canceled):
 		return rpc.ErrorResponse(enginev1.ErrorCode_ERROR_CODE_CANCELLED, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)

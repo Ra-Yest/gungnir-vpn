@@ -60,22 +60,18 @@ func TestLoadManifestFiltersMaliciousDesyncArgsOnCanonicalID(t *testing.T) {
 	}
 
 	cat := LoadManifestFromDir(zapDir)
-	canonical := NewStrategyCatalog(nil)
-	baseAlt, ok := canonical.Lookup("general-alt")
-	if !ok {
-		t.Fatal("missing canonical general-alt")
-	}
 
-	// When all desync_args on a canonical ID are malicious/filtered, it MUST fall back to canonical DesyncArgs.
+	// When all desync_args in manifest.json are malicious/filtered and no .bat exists,
+	// there MUST be no fallback to any static catalog.
 	altSpec, ok := cat.Lookup("general-alt")
 	if !ok {
 		t.Fatal("general-alt missing from loaded manifest")
 	}
-	if !slices.Equal(altSpec.DesyncArgs, baseAlt.DesyncArgs) {
-		t.Fatalf("expected canonical fallback DesyncArgs %v, got %v", baseAlt.DesyncArgs, altSpec.DesyncArgs)
+	if len(altSpec.DesyncArgs) != 0 {
+		t.Fatalf("expected empty DesyncArgs without static fallback, got %v", altSpec.DesyncArgs)
 	}
 
-	// Mixed malicious + valid args on canonical ID MUST strip all malicious flags.
+	// Mixed malicious + valid args MUST strip all malicious flags.
 	genSpec, ok := cat.Lookup("general")
 	if !ok {
 		t.Fatal("general missing from loaded manifest")
@@ -94,7 +90,7 @@ func TestLoadManifestFiltersMaliciousDesyncArgsOnCanonicalID(t *testing.T) {
 	}
 
 	// Verify BuildWinwsArgs never emits any injected malicious flags.
-	args, err := BuildWinwsArgs(cat, zapDir, "general-alt",
+	args, err := BuildWinwsArgs(cat, zapDir, "general",
 		enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF,
 		enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF,
 	)
@@ -126,6 +122,7 @@ func TestStartForModeHybridRestartsRunningWinwsOnServerSwitch(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "winws.exe"), []byte("MZ-dummy"), 0o755); err != nil {
 		t.Fatalf("write dummy winws.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV1BatFiles())
 
 	exe, err := os.Executable()
 	if err != nil {

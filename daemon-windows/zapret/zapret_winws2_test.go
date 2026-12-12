@@ -27,9 +27,91 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func sampleV2BatFiles() map[string]string {
+	makeV2 := func(extraInit, domainQuic, discordMedia, googlevideo, youtube, domainTLS string) string {
+		var b strings.Builder
+		b.WriteString("@echo off\r\nchcp 65001 > nul\r\n")
+		b.WriteString("start \"zapret: %~n0\" /min \"%BIN%winws2.exe\" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% %YoutubeWSOptions% ^\r\n")
+		b.WriteString("--blob=zero4:0x00000000 ^\r\n")
+		b.WriteString("--lua-init=@\"%LUA%blobs.lua\" ^\r\n")
+		b.WriteString("--lua-init=@\"%LUA%zapret-lib.lua\" ^\r\n")
+		b.WriteString("--lua-init=@\"%LUA%zapret-antidpi.lua\" ^\r\n")
+		if extraInit != "" {
+			b.WriteString(extraInit + " ^\r\n")
+		}
+		b.WriteString("--template=i --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude-user.txt\" --new ^\r\n")
+		b.WriteString("--template=h --hostlist-exclude=\"%LISTS%list-exclude.txt\" --hostlist-exclude=\"%LISTS%list-exclude-user.txt\" --import=i --new ^\r\n")
+		b.WriteString("%YoutubeWSProfile% ^\r\n")
+		b.WriteString("--name=\"Domain Quic\" --filter-udp=443 --hostlist=\"%LISTS%list-general.txt\" --hostlist=\"%LISTS%list-general-user.txt\" --import=h " + domainQuic + " --new ^\r\n")
+		b.WriteString("--name=\"Discord Voice\" --filter-udp=19294-19344,50000-50100 --filter-l7=discord,stun --payload=discord_ip_discovery,stun --lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6 --new ^\r\n")
+		b.WriteString("--name=\"Discord Media\" --filter-tcp=2053,2083,2087,2096,8443 --hostlist-domains=discord.media " + discordMedia + " --new ^\r\n")
+		if googlevideo != "" {
+			b.WriteString("--name=\"Googlevideo\" --filter-tcp=443 --hostlist-domains=googlevideo.com --import=h " + googlevideo + " --new ^\r\n")
+		}
+		b.WriteString("--name=\"Youtube\" --filter-tcp=443 --hostlist=\"%LISTS%list-google.txt\" " + youtube + " --new ^\r\n")
+		b.WriteString("--name=\"Domain TLS\" --filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --hostlist=\"%LISTS%list-general-user.txt\" --import=h " + domainTLS + " --new ^\r\n")
+		b.WriteString("--name=\"IP Quic\" --filter-udp=443 --ipset=\"%LISTS%ipset-all.txt\" --import=h --payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=6 --new ^\r\n")
+		b.WriteString("--name=\"IP TLS\" --filter-tcp=80,443,8443 --ipset=\"%LISTS%ipset-all.txt\" --import=h " + domainTLS + " --new ^\r\n")
+		b.WriteString("--name=\"GameFilter TCP\" --filter-tcp=%GameFilterTCP% --ipset=\"%LISTS%ipset-all.txt\" --import=i --out-range=-n3 " + domainTLS + " --new ^\r\n")
+		b.WriteString("--name=\"GameFilter UDP\" --filter-udp=%GameFilterUDP% --ipset=\"%LISTS%ipset-all.txt\" --import=i --out-range=-n2 --payload=all --lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all\r\n")
+		return b.String()
+	}
+
+	return map[string]string{
+		"general.bat": makeV2(
+			"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=6",
+			"--payload=tls_client_hello --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			"",
+			"--payload=tls_client_hello --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero",
+			"--payload=tls_client_hello,http_req --lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda",
+		),
+		"general (ALT).bat": makeV2(
+			"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google2:repeats=4 --lua-desync=fake:blob=quic_google3:repeats=1 --lua-desync=send:repeats=1:dir=out",
+			"--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=5 --lua-desync=fakedsplit:pos=1,sld+1,midsld+1:tcp_ts=-600000:nofake4:ip_id=zero:repeats=5",
+			"",
+			"--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=6 --lua-desync=fakedsplit:pos=1,sld+1,midsld+1:tcp_ts=-600000:seqovl=620:nofake4:ip_id=zero:repeats=5",
+			"--payload=tls_client_hello --lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=6 --lua-desync=fakedsplit:tcp_ts=-600000:repeats=6",
+		),
+		"general (ALT2).bat": makeV2(
+			"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=6",
+			"--payload=tls_client_hello --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google",
+			"",
+			"--payload=tls_client_hello --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:ip_id=zero",
+			"--payload=tls_client_hello,http_req --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google",
+		),
+		"general (ALT9).bat": makeV2(
+			"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google2:repeats=4:ip_id=zero",
+			"--payload=tls_client_hello --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4",
+			"--payload=tls_client_hello --lua-desync=fake:blob=zero4:tcp_ts=-600000:ip_id=zero:repeats=11 --lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+			"--payload=tls_client_hello --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=4",
+			"--payload=tls_client_hello,http_req --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4",
+		),
+		"general (ALT13).bat": makeV2(
+			"--lua-init=@\"%LUA%quic-upgrade.lua\"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=5 --lua-desync=quic_upgrade",
+			"--payload=tls_client_hello --lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=7 --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google",
+			"--payload=tls_client_hello --lua-desync=fake:blob=zero4:tcp_ts=-600000:ip_id=zero:repeats=11 --lua-desync=multisplit:pos=1,sld+2,midsld+2,endhost-3:seqovl=717:seqovl_pattern=tls_google2:ip_id=zero",
+			"--payload=tls_client_hello --lua-desync=hostfakesplit:host=www.google.com:midhost=midsld-1:tcp_ts=-600000:ip_id=zero:repeats=4",
+			"--payload=tls_client_hello --lua-desync=fake:blob=tls_sochi_park:tcp_ts=-600000:repeats=5 --lua-desync=hostfakesplit:host=mail.ru:tcp_ts=-600000:repeats=5",
+		),
+		"general (ALT14).bat": makeV2(
+			"",
+			"--payload=quic_initial --lua-desync=fake:blob=quic_google2:repeats=6",
+			"--payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld",
+			"",
+			"--payload=tls_client_hello --lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+			"--payload=tls_client_hello,http_req --lua-desync=fake:blob=tls_sochi_park:tcp_seq=-10000:tcp_ack=-66000:repeats=6 --lua-desync=multidisorder:pos=1,midsld",
+		),
+	}
+}
+
 func baseFlowsealV2ArchiveFiles(marker string) map[string]string {
 	prefix := "zapret-discord-youtube-" + marker + "/"
-	return map[string]string{
+	files := map[string]string{
 		prefix + "bin/winws2.exe":          "MZ-winws2-" + marker,
 		prefix + "bin/WinDivert.dll":       "MZ-windivert",
 		prefix + "bin/WinDivert64.sys":     "MZ-windivert64",
@@ -41,6 +123,10 @@ func baseFlowsealV2ArchiveFiles(marker string) map[string]string {
 		prefix + "lists/ipset-all.txt":     "198.51.100.0/24\n",
 		prefix + "lists/ipset-exclude.txt": "127.0.0.0/8\n",
 	}
+	for name, body := range sampleV2BatFiles() {
+		files[prefix+name] = body
+	}
+	return files
 }
 
 func TestInstallOrUpdateAcceptsFlowsealV2Winws2Archive(t *testing.T) {
@@ -272,31 +358,32 @@ func TestBuildWinwsArgsDispatchesWinws2AcrossAllStrategiesAndModes(t *testing.T)
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
 		t.Fatalf("write winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapDir, sampleV2BatFiles())
 
-	cat := NewStrategyCatalog(nil)
-	for _, spec := range CanonicalStrategies() {
-		args, err := BuildWinwsArgs(cat, zapDir, spec.ID,
+	cat := LoadManifestFromDir(zapDir)
+	for _, id := range cat.IDs() {
+		args, err := BuildWinwsArgs(cat, zapDir, id,
 			enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_RTMP_SAFE,
 			enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST,
 		)
 		if err != nil {
-			t.Fatalf("BuildWinwsArgs(%s): %v", spec.ID, err)
+			t.Fatalf("BuildWinwsArgs(%s): %v", id, err)
 		}
 		joined := strings.Join(args, " ")
 		if !strings.Contains(joined, "--wf-tcp-out=") || !strings.Contains(joined, "--wf-udp-out=") {
-			t.Fatalf("strategy %s missing winws2 --wf-*-out flags: %v", spec.ID, args)
+			t.Fatalf("strategy %s missing winws2 --wf-*-out flags: %v", id, args)
 		}
 		if !strings.Contains(joined, "--lua-init=@") || !strings.Contains(joined, "--lua-desync=") {
-			t.Fatalf("strategy %s missing lua-init/lua-desync flags: %v", spec.ID, args)
+			t.Fatalf("strategy %s missing lua-init/lua-desync flags: %v", id, args)
 		}
 		if strings.Contains(joined, "--dpi-desync") {
-			t.Fatalf("strategy %s leaked v1 --dpi-desync flag in winws2 mode: %v", spec.ID, args)
+			t.Fatalf("strategy %s leaked v1 --dpi-desync flag in winws2 mode: %v", id, args)
 		}
 		if !strings.Contains(joined, GameFilterRTMPSafeRange) {
-			t.Fatalf("strategy %s missing RTMP-safe GameFilter range: %v", spec.ID, args)
+			t.Fatalf("strategy %s missing RTMP-safe GameFilter range: %v", id, args)
 		}
 		if !strings.Contains(joined, "--ipset="+filepath.Join(zapDir, "lists", "ipset-all.txt")) {
-			t.Fatalf("strategy %s missing --ipset in LIST mode: %v", spec.ID, args)
+			t.Fatalf("strategy %s missing --ipset in LIST mode: %v", id, args)
 		}
 	}
 
@@ -374,11 +461,9 @@ func TestLoadManifestFiltersMaliciousLuaDesyncArgs(t *testing.T) {
 	}
 
 	cat := LoadManifestFromDir(zapDir)
-	canonical := NewStrategyCatalog(nil)
-	baseAlt, _ := canonical.Lookup("general-alt")
 	altSpec, ok := cat.Lookup("general-alt")
-	if !ok || !slices.Equal(altSpec.LuaDesyncArgs, baseAlt.LuaDesyncArgs) {
-		t.Fatalf("expected canonical LuaDesyncArgs fallback, got %+v", altSpec)
+	if !ok || len(altSpec.LuaDesyncArgs) != 0 {
+		t.Fatalf("expected all malicious LuaDesyncArgs stripped without static fallback, got %+v", altSpec)
 	}
 
 	customSpec, ok := cat.Lookup("custom-v2")
@@ -386,7 +471,7 @@ func TestLoadManifestFiltersMaliciousLuaDesyncArgs(t *testing.T) {
 		t.Fatalf("expected filtered safe LuaDesyncArgs, got %+v", customSpec)
 	}
 
-	args, err := BuildWinwsArgs(cat, zapDir, "general-alt",
+	args, err := BuildWinwsArgs(cat, zapDir, "custom-v2",
 		enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF,
 		enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_OFF,
 	)
@@ -411,6 +496,7 @@ func TestStartForModeWinws2CreatesMissingUserListsAndRunsHelper(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-dummy-v2"), 0o755); err != nil {
 		t.Fatalf("write dummy winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV2BatFiles())
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -576,7 +662,7 @@ func TestBuildHybridTunRawFilterCompilesWithWinDivertDLL(t *testing.T) {
 	const installedZapretDir = `C:\ProgramData\Gungnir VPN\zapret`
 	if _, err := os.Stat(winws2Path); err == nil {
 		args, err := BuildWinws2ArgsWithOptions(
-			NewStrategyCatalog(nil),
+			LoadManifestFromDir(installedZapretDir),
 			installedZapretDir,
 			DefaultStrategyID,
 			enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_RTMP_SAFE,
@@ -628,8 +714,9 @@ func TestBuildWinwsArgsWithOptionsHybridExcludesTunSubnet(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
 		t.Fatalf("write winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapDir, sampleV2BatFiles())
 
-	cat := NewStrategyCatalog(nil)
+	cat := LoadManifestFromDir(zapDir)
 	hybridArgs, err := BuildWinwsArgsWithOptions(
 		cat,
 		zapDir,
@@ -690,6 +777,7 @@ func TestManagerHybridTunFilterPreservedAcrossRestartsAndClearedOnModeChangeOrSt
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-dummy-v2"), 0o755); err != nil {
 		t.Fatalf("write dummy winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV2BatFiles())
 
 	helperCmd := filepath.Join(tmp, "winws2_helper.cmd")
 	if err := os.WriteFile(helperCmd, []byte("@echo off\r\nping -n 30 127.0.0.1 >nul\r\n"), 0o755); err != nil {

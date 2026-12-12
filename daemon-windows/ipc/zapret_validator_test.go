@@ -9,8 +9,26 @@ import (
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 )
 
-func TestValidatorAcceptsAllFlowsealManifestIDsIncludingALT13(t *testing.T) {
+func TestValidatorStartsEmptyAndEnforcesDynamicManifestAllowlist(t *testing.T) {
 	v := NewValidator(nil)
+
+	// Zero-trust: without an installed catalog, NewValidator(nil) MUST reject any strategy_id.
+	emptyEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
+		RequestId: "req-empty-allowlist",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_SetZapretConfig{
+					SetZapretConfig: &enginev1.SetZapretConfigRequest{
+						StrategyId: "general",
+					},
+				},
+			},
+		},
+	})
+	if emptyEnv == nil || emptyEnv.GetRequestId() != "req-empty-allowlist" ||
+		emptyEnv.GetResponse().GetError().GetCode() != enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("expected empty validator to reject strategy_id with INVALID_ARGUMENT, got %+v", emptyEnv)
+	}
 
 	validIDs := []string{
 		"general",
@@ -21,6 +39,8 @@ func TestValidatorAcceptsAllFlowsealManifestIDsIncludingALT13(t *testing.T) {
 		"general-alt13",
 		"general-fake-tls-auto",
 	}
+	v.SetAllowedStrategies(validIDs)
+
 	for i, id := range validIDs {
 		reqID := fmt.Sprintf("req-zapret-ok-%d", i)
 		errEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
@@ -68,5 +88,34 @@ func TestValidatorAcceptsAllFlowsealManifestIDsIncludingALT13(t *testing.T) {
 			errEnv.GetResponse().GetError().GetCode() != enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
 			t.Fatalf("expected %q to fail with INVALID_ARGUMENT preserving %q, got %+v", bad, reqID, errEnv)
 		}
+	}
+
+	// Verify SetStrategySyncHook refreshes allowlist on demand before validation.
+	v.SetStrategySyncHook(func() {
+		v.SetAllowedStrategies([]string{"general-alt14"})
+	})
+	if errEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
+		RequestId: "req-sync-ok",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_SetZapretConfig{
+					SetZapretConfig: &enginev1.SetZapretConfigRequest{StrategyId: "general-alt14"},
+				},
+			},
+		},
+	}); errEnv != nil {
+		t.Fatalf("expected synced strategy general-alt14 to pass, got %+v", errEnv)
+	}
+	if errEnv := v.ValidateEnvelope(&enginev1.EngineEnvelope{
+		RequestId: "req-sync-removed",
+		Body: &enginev1.EngineEnvelope_Request{
+			Request: &enginev1.EngineRequest{
+				Method: &enginev1.EngineRequest_SetZapretConfig{
+					SetZapretConfig: &enginev1.SetZapretConfigRequest{StrategyId: "general-alt13"},
+				},
+			},
+		},
+	}); errEnv == nil || errEnv.GetResponse().GetError().GetCode() != enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("expected removed strategy general-alt13 to fail after sync, got %+v", errEnv)
 	}
 }

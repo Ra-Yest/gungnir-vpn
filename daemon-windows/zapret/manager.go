@@ -92,6 +92,7 @@ type Manager struct {
 	opMu          sync.Mutex // serializes InstallOrUpdate and Rollback filesystem rotations
 	mu            sync.Mutex
 	catalog       *StrategyCatalog
+	diskSig       string
 	state         persistedState
 	hybridTunCIDR string
 	running       bool
@@ -140,14 +141,17 @@ func NewManager(cfg Config) (*Manager, error) {
 		resolver = NewGitHubReleaseResolver(cfg.HTTPClient, "")
 	}
 
+	// Clean up any stale temporary directory left by an interrupted rollback on previous startup.
+	_ = os.RemoveAll(cfg.ZapretDir + ".rollback-tmp")
+
 	m := &Manager{
 		cfg:             cfg,
 		releaseResolver: resolver,
-		catalog:         LoadManifestFromDir(cfg.ZapretDir),
+		catalog:         loadManifestForDir(cfg.ZapretDir, cfg.ExecutablePath),
+		diskSig:         computeZapretDirSignature(cfg.ZapretDir),
 		state: persistedState{
-			ActiveStrategyID: DefaultStrategyID,
-			GameFilterMode:   int32(enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF),
-			IpsetMode:        int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST),
+			GameFilterMode: int32(enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF),
+			IpsetMode:      int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST),
 		},
 	}
 
@@ -157,13 +161,54 @@ func NewManager(cfg Config) (*Manager, error) {
 	return m, nil
 }
 
+// SyncCatalog refreshes the in-memory strategy catalog and state if files inside
+// ZapretDir changed on disk, synchronizing status, active selection, and IPC validator.
+func (m *Manager) SyncCatalog() {
+	m.syncCatalogIfNeeded()
+}
+
+func (m *Manager) syncCatalogIfNeeded() {
+	if !m.opMu.TryLock() {
+		return
+	}
+	defer m.opMu.Unlock()
+
+	curSig := computeZapretDirSignature(m.cfg.ZapretDir)
+
+	m.mu.Lock()
+	if curSig == m.diskSig {
+		m.mu.Unlock()
+		return
+	}
+	newCatalog := loadManifestForDir(m.cfg.ZapretDir, m.cfg.ExecutablePath)
+	m.catalog = newCatalog
+	m.diskSig = curSig
+	prevActive := m.state.ActiveStrategyID
+	prevInstalled := m.state.Installed
+	prevVersion := m.state.Version
+	m.reconcileDiskStateLocked()
+	if m.state.ActiveStrategyID != prevActive || m.state.Installed != prevInstalled || m.state.Version != prevVersion {
+		if m.state.Installed || pathExists(m.stateFilePath()) {
+			_ = m.saveStateLocked()
+		}
+	}
+	allowedIDs := m.catalog.IDs()
+	onUpdate := m.cfg.OnManifestUpdate
+	m.mu.Unlock()
+
+	if onUpdate != nil {
+		onUpdate(allowedIDs)
+	}
+}
+
 // ZapretDir returns the managed Flowseal Zapret installation directory.
 func (m *Manager) ZapretDir() string {
 	return m.cfg.ZapretDir
 }
 
-// AllowedStrategyIDs returns the current manifest strategy IDs allowed by zero-trust IPC validation.
+// AllowedStrategyIDs returns the current catalog strategy IDs allowed by zero-trust IPC validation.
 func (m *Manager) AllowedStrategyIDs() []string {
+	m.syncCatalogIfNeeded()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.catalog.IDs()
@@ -225,6 +270,7 @@ func (m *Manager) Close() error {
 
 // Status implements orchestrator.ZapretHooks.
 func (m *Manager) Status(_ context.Context) *enginev1.ZapretStatus {
+	m.syncCatalogIfNeeded()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.buildStatusLocked()
@@ -330,13 +376,14 @@ func (m *Manager) stopProcess(ctx context.Context) error {
 	}
 }
 
-// SetConfig updates the active strategy ID (strictly validated against the manifest),
-// GameFilter mode, and ipset mode, persisting them and restarting winws.exe if active.
+// SetConfig updates the active strategy ID (strictly validated against the catalog),
+// GameFilter mode, and ipset mode, persisting them and restarting winws*.exe if active.
 func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRequest) (*enginev1.ZapretStatus, error) {
 	if req == nil {
 		return nil, errors.New("zapret: set_zapret_config request is required")
 	}
 
+	m.syncCatalogIfNeeded()
 	m.mu.Lock()
 	stratID := strings.TrimSpace(req.GetStrategyId())
 	if !isSafeStrategyID(stratID) {
@@ -481,7 +528,8 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 		return nil, fmt.Errorf("zapret: activate staged install: %w", err)
 	}
 
-	newCatalog := LoadManifestFromDir(m.cfg.ZapretDir)
+	newCatalog := loadManifestForDir(m.cfg.ZapretDir, m.cfg.ExecutablePath)
+	newSig := computeZapretDirSignature(m.cfg.ZapretDir)
 
 	m.mu.Lock()
 	if hasCurrent {
@@ -496,9 +544,8 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 	m.state.InstalledSHA256 = verifiedHex
 	m.state.LastError = ""
 	m.catalog = newCatalog
-	if _, ok := m.catalog.Lookup(m.state.ActiveStrategyID); !ok {
-		m.state.ActiveStrategyID = DefaultStrategyID
-	}
+	m.diskSig = newSig
+	m.reconcileActiveStrategyLocked()
 	_ = m.saveStateLocked()
 	allowedIDs := m.catalog.IDs()
 	status := m.buildStatusLocked()
@@ -574,7 +621,8 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 	}
 	_ = os.RemoveAll(failedTmp)
 
-	restoredCatalog := LoadManifestFromDir(m.cfg.ZapretDir)
+	restoredCatalog := loadManifestForDir(m.cfg.ZapretDir, m.cfg.ExecutablePath)
+	restoredSig := computeZapretDirSignature(m.cfg.ZapretDir)
 
 	m.mu.Lock()
 	m.state.Installed = true
@@ -584,9 +632,8 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 	m.state.InstalledSHA256 = ""
 	m.state.LastError = ""
 	m.catalog = restoredCatalog
-	if _, ok := m.catalog.Lookup(m.state.ActiveStrategyID); !ok {
-		m.state.ActiveStrategyID = DefaultStrategyID
-	}
+	m.diskSig = restoredSig
+	m.reconcileActiveStrategyLocked()
 	_ = m.saveStateLocked()
 	allowedIDs := m.catalog.IDs()
 	status := m.buildStatusLocked()
@@ -666,6 +713,7 @@ func (m *Manager) buildWinwsArgs(
 }
 
 func (m *Manager) startWinws(ctx context.Context) error {
+	m.syncCatalogIfNeeded()
 	exePath := m.winwsExecutablePath()
 	if _, err := os.Stat(exePath); err != nil {
 		return fmt.Errorf("zapret: winws executable missing at %s: %w", exePath, err)
@@ -682,6 +730,11 @@ func (m *Manager) startWinws(ctx context.Context) error {
 	catalog := m.catalog
 	hybridTunCIDR := m.hybridTunCIDR
 	m.mu.Unlock()
+
+	if catalog == nil || len(catalog.ordered) == 0 || strings.TrimSpace(strategyID) == "" {
+		m.recordLastError(ErrEmptyCatalog.Error())
+		return ErrEmptyCatalog
+	}
 
 	// Ensure writable *-user.txt files exist so winws/winws2 never fails on a missing list file.
 	if err := ensureWritableUserListsExist(m.cfg.ZapretDir); err != nil {
@@ -876,18 +929,8 @@ func (b *cappedOutputBuffer) String() string {
 }
 
 func (m *Manager) winwsExecutablePath() string {
-	if strings.TrimSpace(m.cfg.ExecutablePath) != "" {
-		return m.cfg.ExecutablePath
-	}
-	v1 := filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(WinwsRelPath))
-	if pathExists(v1) {
-		return v1
-	}
-	v2 := filepath.Join(m.cfg.ZapretDir, filepath.FromSlash(Winws2RelPath))
-	if pathExists(v2) {
-		return v2
-	}
-	return v1
+	exePath, _, _ := resolveWinwsExecutable(m.cfg.ZapretDir, m.cfg.ExecutablePath)
+	return exePath
 }
 
 func (m *Manager) backupDirPath() string {
@@ -921,13 +964,22 @@ func (m *Manager) loadState() {
 }
 
 func (m *Manager) reconcileDiskState() {
-	_ = os.RemoveAll(m.cfg.ZapretDir + ".rollback-tmp")
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reconcileDiskStateLocked()
+}
+
+func (m *Manager) reconcileDiskStateLocked() {
 	_, winwsErr := os.Stat(m.winwsExecutablePath())
 	m.state.Installed = winwsErr == nil
 	if !m.state.Installed {
 		m.state.Version = ""
 	} else if m.state.Version == "" {
-		m.state.Version = DefaultVersion
+		if ver := readLocalVersionFromServiceBat(m.cfg.ZapretDir); ver != "" {
+			m.state.Version = ver
+		} else {
+			m.state.Version = DefaultVersion
+		}
 	}
 	if m.state.RollbackAvailable && (!pathExists(m.backupDirPath()) || m.state.PreviousVersion == "") {
 		m.state.RollbackAvailable = false
@@ -938,6 +990,17 @@ func (m *Manager) reconcileDiskState() {
 	}
 	if m.state.IpsetMode == 0 {
 		m.state.IpsetMode = int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST)
+	}
+	m.reconcileActiveStrategyLocked()
+}
+
+func (m *Manager) reconcileActiveStrategyLocked() {
+	if m.catalog == nil || len(m.catalog.ordered) == 0 {
+		m.state.ActiveStrategyID = ""
+		return
+	}
+	if _, ok := m.catalog.Lookup(m.state.ActiveStrategyID); !ok {
+		m.state.ActiveStrategyID = chooseFallbackStrategyID(m.catalog)
 	}
 }
 

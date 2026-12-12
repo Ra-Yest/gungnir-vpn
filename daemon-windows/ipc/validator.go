@@ -27,27 +27,6 @@ const (
 var (
 	strategyIDRegex      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
 	xrayOnlyListPrefixes = []string{"domain:", "full:", "regexp:", "geosite:"}
-	// DefaultAllowedZapretStrategies enumerates canonical Flowseal v1.10.4+ manifest strategy IDs.
-	// Runtime manifest updates can refresh the active set via Validator.SetAllowedStrategies.
-	DefaultAllowedZapretStrategies = []string{
-		"general",
-		"general-alt",
-		"general-alt2",
-		"general-alt3",
-		"general-alt4",
-		"general-alt5",
-		"general-alt6",
-		"general-alt7",
-		"general-alt8",
-		"general-alt9",
-		"general-alt10",
-		"general-alt11",
-		"general-alt12",
-		"general-alt13",
-		"general-fake-tls-auto",
-		"general-mgts",
-		"general-simple-fake",
-	}
 )
 
 // Validator enforces zero-trust validation on every incoming Protobuf request from
@@ -55,17 +34,23 @@ var (
 type Validator struct {
 	mu                sync.RWMutex
 	allowedStrategies map[string]struct{}
+	syncStrategies    func()
 }
 
-// NewValidator creates a zero-trust Validator seeded with allowedStrategies
-// (or DefaultAllowedZapretStrategies if nil/empty).
+// NewValidator creates a zero-trust Validator seeded strictly with allowedStrategies
+// (empty allowlist when nil/empty; no static default strategies).
 func NewValidator(allowedStrategies []string) *Validator {
 	v := &Validator{}
-	if len(allowedStrategies) == 0 {
-		allowedStrategies = DefaultAllowedZapretStrategies
-	}
 	v.SetAllowedStrategies(allowedStrategies)
 	return v
+}
+
+// SetStrategySyncHook registers a callback invoked before validating Zapret
+// strategy IDs so disk changes refresh the active allowlist.
+func (v *Validator) SetStrategySyncHook(fn func()) {
+	v.mu.Lock()
+	v.syncStrategies = fn
+	v.mu.Unlock()
 }
 
 // SetAllowedStrategies replaces the active Flowseal manifest strategy ID allowlist.
@@ -196,10 +181,17 @@ func (v *Validator) validateSetZapretConfig(req *enginev1.SetZapretConfigRequest
 		return fmt.Errorf("zapret.strategy_id %q has invalid format", id)
 	}
 	v.mu.RLock()
+	syncFn := v.syncStrategies
+	v.mu.RUnlock()
+	if syncFn != nil {
+		syncFn()
+	}
+
+	v.mu.RLock()
 	_, allowed := v.allowedStrategies[id]
 	v.mu.RUnlock()
 	if !allowed {
-		return fmt.Errorf("zapret.strategy_id %q is not in Flowseal manifest", id)
+		return fmt.Errorf("zapret.strategy_id %q is not in installed Flowseal catalog", id)
 	}
 	return nil
 }

@@ -38,6 +38,7 @@ func TestStartForModeDetectsImmediateWinwsCrashAndPersistsLastError(t *testing.T
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
 		t.Fatalf("write winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV2BatFiles())
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -108,6 +109,7 @@ func TestAutoProbeFailsFastOnWinwsStartupCrashWithoutCallingDirectProber(t *test
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
 		t.Fatalf("write winws2.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV2BatFiles())
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -142,9 +144,11 @@ func TestAutoProbeFailsFastOnWinwsStartupCrashWithoutCallingDirectProber(t *test
 	}
 	defer func() { _ = mgr.Close() }()
 
-	cat := NewStrategyCatalog([]StrategySpec{
-		CanonicalStrategies()[0],
-	})
+	genSpec, ok := mgr.catalog.Lookup("general")
+	if !ok {
+		t.Fatal("missing general strategy from sampleV2BatFiles")
+	}
+	cat := NewStrategyCatalog([]StrategySpec{genSpec})
 	mgr.mu.Lock()
 	mgr.catalog = cat
 	mgr.mu.Unlock()
@@ -209,6 +213,11 @@ func TestBuildWinwsArgsIncludesListGoogleWhenPresentInV1AndV2(t *testing.T) {
 			}
 			if err := os.WriteFile(filepath.Join(zapDir, filepath.FromSlash(tc.binRel)), []byte("MZ"), 0o755); err != nil {
 				t.Fatalf("write binary: %v", err)
+			}
+			if tc.binRel == WinwsRelPath {
+				writeBatFilesToDir(t, zapDir, sampleV1BatFiles())
+			} else {
+				writeBatFilesToDir(t, zapDir, sampleV2BatFiles())
 			}
 
 			googlePath := filepath.Join(zapDir, filepath.FromSlash(patcher.FlowsealListGoogleRelPath))

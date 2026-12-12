@@ -58,17 +58,63 @@ func buildTestZapretZip(t *testing.T, files map[string]string) ([]byte, string) 
 	return raw, hex.EncodeToString(sum[:])
 }
 
-func baseFlowsealArchiveFiles(marker string) map[string]string {
+func sampleV1BatFiles() map[string]string {
 	return map[string]string{
-		"zapret-discord-youtube-" + marker + "/bin/winws.exe":                  "MZ-winws-" + marker,
-		"zapret-discord-youtube-" + marker + "/lists/list-general.txt":         "youtube.com\ndiscord.com\n",
-		"zapret-discord-youtube-" + marker + "/lists/list-exclude.txt":         "localhost\n",
-		"zapret-discord-youtube-" + marker + "/lists/ipset-all.txt":            "198.51.100.0/24\n",
-		"zapret-discord-youtube-" + marker + "/lists/ipset-exclude.txt":        "127.0.0.0/8\n",
-		"zapret-discord-youtube-" + marker + "/lists/list-general-user.txt":    "",
-		"zapret-discord-youtube-" + marker + "/lists/list-exclude-user.txt":    "",
-		"zapret-discord-youtube-" + marker + "/lists/ipset-exclude-user.txt":   "",
+		"general.bat": "@echo off\r\n" +
+			"start \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,19294-19344,50000-50100,%GameFilter% ^\r\n" +
+			"--filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --hostlist=\"%LISTS%list-general-user.txt\" --hostlist-exclude=\"%LISTS%list-exclude.txt\" --hostlist-exclude=\"%LISTS%list-exclude-user.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude-user.txt\" --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --new ^\r\n" +
+			"--filter-tcp=443 --hostlist=\"%LISTS%list-google.txt\" --hostlist-exclude=\"%LISTS%list-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --new ^\r\n" +
+			"--filter-tcp=443 --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,multisplit --dpi-desync-repeats=6 --new ^\r\n" +
+			"--filter-udp=%GameFilter% --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake --dpi-desync-autottl=2 --dpi-desync-repeats=12 --dpi-desync-any-protocol=1\r\n",
+		"general (ALT).bat": "@echo off\r\n" +
+			"start \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,19294-19344,50000-50100,%GameFilter% ^\r\n" +
+			"--filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --hostlist=\"%LISTS%list-general-user.txt\" --hostlist-exclude=\"%LISTS%list-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,fakedsplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --new ^\r\n" +
+			"--filter-tcp=443 --hostlist=\"%LISTS%list-google.txt\" --hostlist-exclude=\"%LISTS%list-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,fakedsplit --new ^\r\n" +
+			"--filter-tcp=443 --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,fakedsplit --new ^\r\n" +
+			"--filter-udp=%GameFilter% --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake --dpi-desync-repeats=12\r\n",
+		"general (ALT2).bat": "@echo off\r\n" +
+			"start \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,%GameFilter% ^\r\n" +
+			"--filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --dpi-desync=multisplit --dpi-desync-split-seqovl=652 --dpi-desync-split-pos=2 --new ^\r\n" +
+			"--filter-udp=%GameFilter% --ipset=\"%LISTS%ipset-all.txt\" --dpi-desync=fake --dpi-desync-repeats=10\r\n",
+		"general (ALT13).bat": "@echo off\r\n" +
+			"start \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,19294-19344,50000-50100,%GameFilter% ^\r\n" +
+			"--filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --hostlist-exclude=\"%LISTS%list-exclude.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,hostfakesplit --dpi-desync-repeats=8 --dpi-desync-fooling=ts,badseq --new ^\r\n" +
+			"--filter-tcp=443 --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake,hostfakesplit --dpi-desync-repeats=8 --new ^\r\n" +
+			"--filter-udp=%GameFilter% --ipset=\"%LISTS%ipset-all.txt\" --ipset-exclude=\"%LISTS%ipset-exclude.txt\" --dpi-desync=fake --dpi-desync-repeats=12\r\n",
+		"general (FAKE TLS AUTO).bat": "@echo off\r\n" +
+			"start \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,%GameFilter% ^\r\n" +
+			"--filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-autottl=2 --new ^\r\n" +
+			"--filter-udp=%GameFilter% --ipset=\"%LISTS%ipset-all.txt\" --dpi-desync=fake --dpi-desync-repeats=10\r\n",
 	}
+}
+
+func writeBatFilesToDir(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", dir, err)
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+}
+
+func baseFlowsealArchiveFiles(marker string) map[string]string {
+	files := map[string]string{
+		"zapret-discord-youtube-" + marker + "/bin/winws.exe":                "MZ-winws-" + marker,
+		"zapret-discord-youtube-" + marker + "/lists/list-general.txt":       "youtube.com\ndiscord.com\n",
+		"zapret-discord-youtube-" + marker + "/lists/list-exclude.txt":       "localhost\n",
+		"zapret-discord-youtube-" + marker + "/lists/ipset-all.txt":          "198.51.100.0/24\n",
+		"zapret-discord-youtube-" + marker + "/lists/ipset-exclude.txt":      "127.0.0.0/8\n",
+		"zapret-discord-youtube-" + marker + "/lists/list-general-user.txt":  "",
+		"zapret-discord-youtube-" + marker + "/lists/list-exclude-user.txt":  "",
+		"zapret-discord-youtube-" + marker + "/lists/ipset-exclude-user.txt": "",
+	}
+	for name, body := range sampleV1BatFiles() {
+		files["zapret-discord-youtube-"+marker+"/"+name] = body
+	}
+	return files
 }
 
 func TestDownloaderVerifySHA256ZoneIdentifierPreservesUserListsAndRollback(t *testing.T) {
@@ -228,9 +274,15 @@ func TestDownloaderVerifySHA256ZoneIdentifierPreservesUserListsAndRollback(t *te
 }
 
 func TestManifestALT13GameFilterRTMPSafeAndIpsetModes(t *testing.T) {
-	cat := NewStrategyCatalog(nil)
+	if emptyCat := NewStrategyCatalog(nil); len(emptyCat.IDs()) != 0 {
+		t.Fatalf("expected NewStrategyCatalog(nil) to be empty, got %v", emptyCat.IDs())
+	}
 
-	// Verify canonical manifest strategies including general, ALT..ALT13, FAKE TLS AUTO.
+	zapDir := t.TempDir()
+	writeBatFilesToDir(t, zapDir, sampleV1BatFiles())
+	cat := LoadManifestFromDir(zapDir)
+
+	// Verify discovered strategies including general, ALT..ALT13, FAKE TLS AUTO.
 	requiredIDs := []string{
 		"general",
 		"general-alt",
@@ -240,11 +292,9 @@ func TestManifestALT13GameFilterRTMPSafeAndIpsetModes(t *testing.T) {
 	}
 	for _, id := range requiredIDs {
 		if _, ok := cat.Lookup(id); !ok {
-			t.Fatalf("canonical strategy %q missing from manifest", id)
+			t.Fatalf("discovered strategy %q missing from catalog", id)
 		}
 	}
-
-	zapDir := `C:\ProgramData\Gungnir VPN\zapret`
 
 	// RTMP-safe GameFilter MUST include 1024-1934,1936-65535 and exclude port 1935.
 	argsRTMP, err := BuildWinwsArgs(cat, zapDir, "general-alt13",
@@ -340,6 +390,7 @@ func TestHybridModeWritesOnlyUserExcludeListsWithoutTouchingBaseLists(t *testing
 	if err := os.WriteFile(filepath.Join(binDir, "winws.exe"), []byte("MZ-dummy"), 0o755); err != nil {
 		t.Fatalf("write dummy winws.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV1BatFiles())
 
 	const rawProviderCfg = `{
 		"outbounds": [
@@ -467,9 +518,11 @@ func TestAutoProbeStreamsStepProgressAndSupportsCancellation(t *testing.T) {
 	defer bus.Unsubscribe(sub)
 
 	tmp := t.TempDir()
+	zapretDir := filepath.Join(tmp, "zapret")
+	writeBatFilesToDir(t, zapretDir, sampleV1BatFiles())
 	mgr, err := NewManager(Config{
 		DataDir:   filepath.Join(tmp, "data"),
-		ZapretDir: filepath.Join(tmp, "zapret"),
+		ZapretDir: zapretDir,
 		Bus:       bus,
 		StrategyProber: func(_ context.Context, strategyID string, _ []string) (StrategyProbeResult, error) {
 			if strategyID == "general-alt13" {
@@ -533,9 +586,11 @@ func TestAutoProbeStreamsStepProgressAndSupportsCancellation(t *testing.T) {
 
 	step2Entered := make(chan struct{})
 	var step2Once sync.Once
+	cancelZapretDir := filepath.Join(tmp, "zapret-cancel")
+	writeBatFilesToDir(t, cancelZapretDir, sampleV1BatFiles())
 	cancelMgr, err := NewManager(Config{
 		DataDir:   filepath.Join(tmp, "data-cancel"),
-		ZapretDir: filepath.Join(tmp, "zapret-cancel"),
+		ZapretDir: cancelZapretDir,
 		Bus:       bus,
 		StrategyProber: func(ctx context.Context, strategyID string, _ []string) (StrategyProbeResult, error) {
 			if strategyID == "general" {
@@ -630,9 +685,11 @@ func TestUserListIdempotencyAndNegativeValidation(t *testing.T) {
 
 func TestSetConfigPreservesModesAndRejectsInvalidStrategy(t *testing.T) {
 	tmp := t.TempDir()
+	zapretDir := filepath.Join(tmp, "zapret")
+	writeBatFilesToDir(t, zapretDir, sampleV1BatFiles())
 	mgr, err := NewManager(Config{
 		DataDir:   filepath.Join(tmp, "data"),
-		ZapretDir: filepath.Join(tmp, "zapret"),
+		ZapretDir: zapretDir,
 	})
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)

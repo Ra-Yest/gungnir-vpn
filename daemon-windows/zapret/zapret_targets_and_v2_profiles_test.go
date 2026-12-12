@@ -283,6 +283,11 @@ func TestAutoProbeUsesTargetsProberAndPrefersHighestScoreOverFastPartialPass(t *
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatalf("mkdir bin: %v", err)
 	}
+	allV2 := sampleV2BatFiles()
+	writeBatFilesToDir(t, zapretDir, map[string]string{
+		"general.bat":       allV2["general.bat"],
+		"general (ALT9).bat": allV2["general (ALT9).bat"],
+	})
 	if err := os.WriteFile(filepath.Join(binDir, "winws2.exe"), []byte("MZ-v2"), 0o755); err != nil {
 		t.Fatalf("write winws2.exe: %v", err)
 	}
@@ -394,6 +399,7 @@ func TestBuildWinws2ArgsEmitsYoutubeWSGooglevideoQuicUpgradeAndSanitizesManifest
 			t.Fatalf("write lua/%s: %v", luaFile, err)
 		}
 	}
+	writeBatFilesToDir(t, dir, sampleV2BatFiles())
 	for _, listFile := range []string{
 		"list-general.txt", "list-exclude.txt", "list-google.txt", "ipset-all.txt", "ipset-exclude.txt",
 	} {
@@ -515,6 +521,11 @@ func TestLaunchBoundProcessSetsWorkingDirToZapretDirAndWarmupIs800ms(t *testing.
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatalf("mkdir bin: %v", err)
 	}
+	allV2 := sampleV2BatFiles()
+	writeBatFilesToDir(t, zapretDir, map[string]string{
+		"general.bat":       allV2["general.bat"],
+		"general (ALT9).bat": allV2["general (ALT9).bat"],
+	})
 
 	exe, err := os.Executable()
 	if err != nil {

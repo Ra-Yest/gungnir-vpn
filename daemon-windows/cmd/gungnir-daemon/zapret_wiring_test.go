@@ -28,6 +28,9 @@ func buildDaemonZapretZip(t *testing.T, marker string) ([]byte, string) {
 	zw := zip.NewWriter(&buf)
 	entries := map[string]string{
 		"bin/winws.exe":                "MZ-winws-" + marker,
+		"general.bat":                  "@echo off\r\nstart \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,%GameFilter% --filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --dpi-desync=fake,multisplit\r\n",
+		"general (ALT).bat":            "@echo off\r\nstart \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,%GameFilter% --filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --dpi-desync=fake,fakedsplit\r\n",
+		"general (ALT13).bat":          "@echo off\r\nstart \"zapret\" /min \"%BIN%winws.exe\" --wf-tcp=80,443,%GameFilter% --wf-udp=443,%GameFilter% --filter-tcp=80,443 --hostlist=\"%LISTS%list-general.txt\" --dpi-desync=fake,hostfakesplit\r\n",
 		"lists/list-general.txt":       "youtube.com\ndiscord.com\n",
 		"lists/list-exclude.txt":       "localhost\n",
 		"lists/ipset-all.txt":          "198.51.100.0/24\n",

@@ -126,9 +126,13 @@ func TestAutoProbeCommitsActiveStrategyBeforeTerminalFinishedEvent(t *testing.T)
 	defer bus.Unsubscribe(sub)
 
 	tmp := t.TempDir()
+	zapretDir := filepath.Join(tmp, "zapret")
+	batFiles := sampleV2BatFiles()
+	batFiles["general (ALT7).bat"] = batFiles["general (ALT2).bat"]
+	writeBatFilesToDir(t, zapretDir, batFiles)
 	mgr, err := NewManager(Config{
 		DataDir:         filepath.Join(tmp, "data"),
-		ZapretDir:       filepath.Join(tmp, "zapret"),
+		ZapretDir:       zapretDir,
 		Bus:             bus,
 		StopOnFirstPass: true,
 		StrategyProber: func(_ context.Context, strategyID string, _ []string) (StrategyProbeResult, error) {
@@ -302,6 +306,7 @@ func TestWriteUserListRestartsRunningWinwsPreservingStrategyAndGameFilter(t *tes
 	if err := os.WriteFile(filepath.Join(binDir, "winws.exe"), []byte("MZ-dummy"), 0o755); err != nil {
 		t.Fatalf("write dummy winws.exe: %v", err)
 	}
+	writeBatFilesToDir(t, zapretDir, sampleV1BatFiles())
 
 	exe, err := os.Executable()
 	if err != nil {

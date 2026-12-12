@@ -253,6 +253,7 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: create pipe server: %w", err)
 	}
 	zapretMgr.SetOnManifestUpdate(pipeSrv.Validator().SetAllowedStrategies)
+	pipeSrv.Validator().SetStrategySyncHook(zapretMgr.SyncCatalog)
 
 	logRing := diag.NewLogRing(256)
 	logPath := filepath.Join(cfg.DataDir, "logs", "gungnir-daemon.log")
