@@ -11,6 +11,7 @@ import 'package:win32/win32.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../theme/tokens.dart';
+import 'app_lifecycle_bridge.dart';
 
 /// Single-window display mode for the Windows desktop shell.
 enum WindowMode {
@@ -389,6 +390,7 @@ class WindowShellController with WindowListener {
     WindowPlatformAdapter? adapter,
     WindowBoundsStore? boundsStore,
     bool Function()? shouldMinimizeToTray,
+    Future<void> Function()? onBeginExit,
     Future<void> Function()? onExitUi,
     ValueChanged<WindowMode>? onModeChanged,
     DateTime Function()? clock,
@@ -398,6 +400,7 @@ class WindowShellController with WindowListener {
   })  : _adapter = adapter ?? WindowManagerPlatformAdapter(),
         _boundsStore = boundsStore ?? WindowBoundsStore(),
         _shouldMinimizeToTray = shouldMinimizeToTray ?? (() => true),
+        _onBeginExit = onBeginExit,
         _onExitUi = onExitUi,
         _onModeChanged = onModeChanged,
         _clock = clock ?? DateTime.now,
@@ -408,6 +411,7 @@ class WindowShellController with WindowListener {
   final WindowPlatformAdapter _adapter;
   final WindowBoundsStore _boundsStore;
   final bool Function() _shouldMinimizeToTray;
+  final Future<void> Function()? _onBeginExit;
   final Future<void> Function()? _onExitUi;
   final ValueChanged<WindowMode>? _onModeChanged;
   final DateTime Function() _clock;
@@ -425,7 +429,10 @@ class WindowShellController with WindowListener {
   bool _isTransitioning = false;
   bool _initialized = false;
   bool _isExiting = false;
+  bool _exitCompleted = false;
+  bool _inExitCallback = false;
   bool _disposed = false;
+  Future<void>? _exitFuture;
 
   WindowMode get mode => _mode;
 
@@ -437,13 +444,14 @@ class WindowShellController with WindowListener {
   @visibleForTesting
   Future<void> waitForIdle() async {
     while (true) {
-      final Future<void> transition = _transitionChain;
+      final Future<void>? transition =
+          _inExitCallback ? null : _transitionChain;
       final Future<void> save = _saveChain;
       await Future.wait<void>(<Future<void>>[
-        transition.catchError((Object _) {}),
+        if (transition != null) transition.catchError((Object _) {}),
         save.catchError((Object _) {}),
       ]);
-      if (identical(transition, _transitionChain) &&
+      if ((transition == null || identical(transition, _transitionChain)) &&
           identical(save, _saveChain)) {
         break;
       }
@@ -850,50 +858,76 @@ class WindowShellController with WindowListener {
     // Evaluate minimize-to-tray synchronously before any await so callers backed
     // by a ProviderContainer cannot observe post-dispose reads.
     final bool minimizeToTray = _shouldMinimizeToTray();
+    if (!minimizeToTray) {
+      return exitUiOnly();
+    }
     return _runTransition<void>(() async {
       if (_disposed || _isExiting) {
         return;
       }
-      if (minimizeToTray) {
-        final DesktopWindowBounds? bounds = await _captureCurrentBounds();
-        if (_disposed || _isExiting) {
-          return;
-        }
-        await _adapter.hide();
-        if (bounds != null && !_disposed) {
-          _mainBounds = bounds;
-          await _saveBoundsSerialized(bounds);
-        }
-        return;
-      }
-      await _persistBoundsInternal();
+      final DesktopWindowBounds? bounds = await _captureCurrentBounds();
       if (_disposed || _isExiting) {
         return;
       }
-      await _exitUiOnlyInternal();
+      await _adapter.hide();
+      if (bounds != null && !_disposed) {
+        _mainBounds = bounds;
+        await _saveBoundsSerialized(bounds);
+      }
     });
+  }
+
+  Future<void> _notifyBeginExit() async {
+    try {
+      final Future<void> Function()? callback = _onBeginExit;
+      if (callback != null) {
+        await callback();
+      } else {
+        await MethodChannelAppLifecycleAdapter().beginShutdown();
+      }
+    } on Object {
+      // Non-fatal: failing to notify native must never block UI exit.
+    }
   }
 
   /// Exits the UI cleanly without stopping the privileged background service.
   Future<void> exitUiOnly() {
-    if (_disposed || _isExiting) {
+    if (_disposed) {
       return Future<void>.value();
     }
-    return _runTransition<void>(_exitUiOnlyInternal);
-  }
-
-  Future<void> _exitUiOnlyInternal() async {
-    if (_disposed || _isExiting) {
-      return;
+    if (_isExiting) {
+      return _exitFuture ?? Future<void>.value();
     }
     _isExiting = true;
     _saveTimer?.cancel();
     _saveTimer = null;
+    // Notify the native runner before awaiting bounds persistence so any
+    // relaunch during slow disk I/O waits for shutdown rather than activating a
+    // terminating UI process.
+    final Future<void> notifyFuture = _notifyBeginExit();
+    final Future<void> future = _runTransition<void>(() async {
+      await notifyFuture;
+      await _exitUiOnlyInternal();
+    });
+    _exitFuture = future;
+    return future;
+  }
+
+  Future<void> _exitUiOnlyInternal() async {
+    if (_disposed || _exitCompleted) {
+      return;
+    }
+    _exitCompleted = true;
     await _persistBoundsInternal();
     await _adapter.setPreventClose(false);
     final Future<void> Function()? exitCallback = _onExitUi;
     if (exitCallback != null) {
-      await exitCallback();
+      _inExitCallback = true;
+      try {
+        await exitCallback();
+      } finally {
+        _inExitCallback = false;
+      }
     } else {
       await _adapter.destroy();
     }

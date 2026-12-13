@@ -12,6 +12,7 @@ import '../../domain/reason_entry.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/providers.dart';
 import '../../ui/screens/home/home_status_matrix.dart';
+import 'app_lifecycle_bridge.dart';
 import 'autostart_registry.dart';
 import 'global_hotkey.dart';
 import 'toast_notifier.dart';
@@ -31,6 +32,7 @@ class DesktopShellCoordinator {
     HotkeyBackend? hotkeyBackend,
     AutostartRegistryBackend? autostartBackend,
     ToastPlatformAdapter? toastAdapter,
+    AppLifecycleAdapter? lifecycleAdapter,
     DateTime Function()? clock,
     String? executablePath,
     Future<void> Function()? onExitUi,
@@ -74,6 +76,11 @@ class DesktopShellCoordinator {
       backend: hotkeyBackend,
       onTriggered: () => unawaited(toggleConnectionFromHotkey()),
     );
+    _lifecycle = AppLifecycleBridge(
+      adapter: lifecycleAdapter,
+      onActivateMainWindow: _window.showMainWindow,
+      onRequestShutdown: _window.exitUiOnly,
+    );
   }
 
   final ProviderContainer container;
@@ -85,6 +92,7 @@ class DesktopShellCoordinator {
   late final GlobalHotkeyController _hotkey;
   late final AutostartHelper _autostart;
   late final DesktopToastNotifier _toasts;
+  late final AppLifecycleBridge _lifecycle;
 
   static const Duration defaultUpdateCheckInterval = Duration(hours: 6);
 
@@ -114,6 +122,9 @@ class DesktopShellCoordinator {
   @visibleForTesting
   DesktopToastNotifier get toastNotifier => _toasts;
 
+  @visibleForTesting
+  AppLifecycleBridge get lifecycleBridge => _lifecycle;
+
   /// Restores and focuses the full `main` application window.
   Future<void> showMainWindow() => _window.showMainWindow();
 
@@ -121,6 +132,7 @@ class DesktopShellCoordinator {
   Future<void> showFlyout() => _window.showFlyout();
 
   Future<void> _defaultExitUi() async {
+    await _lifecycle.notifyExiting();
     await dispose();
     exit(0);
   }
@@ -165,6 +177,7 @@ class DesktopShellCoordinator {
     await _hotkey.updateHotkey(initialHotkey);
 
     _attachListeners();
+    await _lifecycle.initialize();
   }
 
   void _attachListeners() {
@@ -522,6 +535,7 @@ class DesktopShellCoordinator {
       return;
     }
     _disposed = true;
+    _lifecycle.dispose();
     _updateCheckTimer?.cancel();
     _updateCheckTimer = null;
     for (final ProviderSubscription<dynamic> sub in _subs) {

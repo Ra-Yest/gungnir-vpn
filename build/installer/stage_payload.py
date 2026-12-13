@@ -141,6 +141,21 @@ def validate_installer_script(iss_path: Path) -> list[str]:
                 has_sc_create = True
             if "sdset" in params_lower and REQUIRED_SERVICE_NAME.lower() in params_lower:
                 has_sc_sdset = True
+            if (
+                re.search(rf"(?:^|\s)config\s+{re.escape(REQUIRED_SERVICE_NAME.lower())}(?:\s|$)", params_lower)
+                and "check" not in entry
+            ):
+                errors.append(
+                    f"[Run] must not invoke unchecked sc.exe config for {REQUIRED_SERVICE_NAME}; "
+                    "verify exit code in [Code]"
+                )
+            if (
+                re.search(rf"(?:^|\s)start\s+{re.escape(REQUIRED_SERVICE_NAME.lower())}(?:\s|$)", params_lower)
+                and "check" not in entry
+            ):
+                errors.append(
+                    f"[Run] sc.exe start for {REQUIRED_SERVICE_NAME} must be gated by a Check function"
+                )
         if "gungnir_vpn.exe" in fn:
             has_ui_launch = True
             if "runasoriginaluser" not in flags_tokens:
@@ -155,7 +170,8 @@ def validate_installer_script(iss_path: Path) -> list[str]:
     if not has_sc_sdset:
         errors.append(f"[Run] must configure SDDL permissions via sc.exe sdset for {REQUIRED_SERVICE_NAME}")
 
-    # Ensure existing service is stopped BEFORE [Files] overwrites daemon/xray binaries during upgrades.
+    # Ensure existing UI and service are stopped cleanly BEFORE [Files] overwrites binaries during upgrades,
+    # and verify daemon start + uninstall cleanup without killing unrelated processes.
     code_text = "\n".join(sections.get("code", [])).lower()
     has_prepare_stop = (
         "function preparetoinstall" in code_text
@@ -170,6 +186,42 @@ def validate_installer_script(iss_path: Path) -> list[str]:
     if not (has_prepare_stop or has_before_install_stop):
         errors.append(
             f"[Code] must stop existing {REQUIRED_SERVICE_NAME} before [Files] installation (e.g. PrepareToInstall)"
+        )
+
+    if "taskkill" in code_text or "taskkill" in run_text.lower():
+        errors.append("[Code]/[Run] must not use blind taskkill; only path-verified UI processes may be closed")
+
+    if "stoprunningui" not in code_text or "gungnirvpn.runner.exit.v1" not in code_text:
+        errors.append(
+            "[Code] must terminate tray-hidden UI via GungnirVPN.Runner.Exit.v1 / StopRunningUI before replacing files"
+        )
+    if "queryfullprocessimagenamew" not in code_text:
+        errors.append(
+            "[Code] must verify executable image path via QueryFullProcessImageNameW before signaling/closing UI"
+        )
+    if "1  stopped" not in code_text or "waitforfileunlock" not in code_text:
+        errors.append(
+            "[Code] must wait for service '1  STOPPED' state and file lock release before replacing binaries"
+        )
+    if "4  running" not in code_text or "verifyandensuredaemonrunning" not in code_text:
+        errors.append(
+            "[Code] must verify updated daemon reaches '4  RUNNING' state after installation"
+        )
+    if "configuredaemonservice" not in code_text or "configuredservicematchespath" not in code_text:
+        errors.append(
+            "[Code] must run and verify sc.exe config exit code and ImagePath (ConfigureDaemonService/ConfiguredServiceMatchesPath)"
+        )
+    if "queryservicestatusex" not in code_text or "isservicerunningexpectedbinary" not in code_text:
+        errors.append(
+            "[Code] must verify running service PID image path via QueryServiceStatusEx/IsServiceRunningExpectedBinary"
+        )
+    if "function getcustomsetupexitcode" not in code_text or "daemonverificationfailed" not in code_text:
+        errors.append(
+            "[Code] must implement GetCustomSetupExitCode returning non-zero when DaemonVerificationFailed"
+        )
+    if "curuninstallstepchanged" not in code_text or "usuninstall" not in code_text:
+        errors.append(
+            "[Code] must stop running UI and service during uninstall (CurUninstallStepChanged/usUninstall)"
         )
 
     sddl_match = re.search(r"D:P?\([^\"'\r\n]+\)", run_text)
