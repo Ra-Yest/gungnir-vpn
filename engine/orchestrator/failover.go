@@ -1263,6 +1263,7 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 			if attnReason, isAttn := subscriptionAttentionReason(sub); isAttn {
 				a.stopActiveCoreAndZapret(st)
 				_, _ = a.transition(st, EventAttentionRequired, GuardContext{AttentionReason: attnReason}, attnReason, "subscription requires attention during failover")
+				a.resolvePendingConnect(st, nil)
 				return
 			}
 		}
@@ -1420,7 +1421,8 @@ func (a *Actor) armDriftTimer(st *actorState) {
 func (a *Actor) finishDriftClearPersist(st *actorState, snapGen, snapLaunchID uint64, entryID, balancerTag string, apiPort int) error {
 	now := a.cfg.now()
 	ownerID := a.sessionEntryID(st)
-	sameLiveProcess := (st.state == StateApplying || (st.state == StateVerifying && st.fromApplying) || st.state == StateConnectedVerified) &&
+	sameProcess := st.state != StateSwitching &&
+		IsActiveState(st.state) &&
 		st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET &&
 		snapLaunchID != 0 &&
 		a.activeLaunchID.Load() == snapLaunchID &&
@@ -1428,13 +1430,20 @@ func (a *Actor) finishDriftClearPersist(st *actorState, snapGen, snapLaunchID ui
 		(apiPort <= 0 || st.activePatch.Ports.APIPort == apiPort) &&
 		a.cfg.runner != nil &&
 		a.cfg.runner.IsRunning() &&
+		!a.stopUnconfirmed.Load() &&
 		st.overrideActive &&
 		!st.userPinnedOverride &&
 		!st.overrideInFlight &&
 		(entryID == "" || ownerID == entryID) &&
 		(balancerTag == "" || st.pinnedBalancerTag == balancerTag) &&
 		(ownerID == "" || !st.quarantine.HasActivePrefix("node:"+ownerID+":", now))
-	if st.generation != snapGen && !sameLiveProcess {
+	if !sameProcess {
+		return nil
+	}
+	if st.generation != snapGen &&
+		st.state != StateApplying &&
+		!(st.state == StateVerifying && st.fromApplying) &&
+		st.state != StateConnectedVerified {
 		return nil
 	}
 	st.clearOverrideRPCDone = true
@@ -1542,7 +1551,7 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 			expiredKeys:    expired,
 			quarantined:    qTags,
 		}
-		if st.state != StateSwitching && IsActiveState(st.state) && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+		if st.state != StateSwitching && IsActiveState(st.state) && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() && !a.stopUnconfirmed.Load() {
 			out.apiPort = st.activePatch.Ports.APIPort
 			out.launchID = a.activeLaunchID.Load()
 		}
@@ -1596,7 +1605,9 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 					st.pinnedBalancerTag == snap.balancerTag &&
 					st.activePatch != nil &&
 					st.activePatch.Ports.APIPort == snap.apiPort &&
-					(snap.launchID == 0 || a.activeLaunchID.Load() == snap.launchID) &&
+					snap.launchID != 0 &&
+					a.activeLaunchID.Load() == snap.launchID &&
+					!a.stopUnconfirmed.Load() &&
 					a.cfg.runner != nil &&
 					a.cfg.runner.IsRunning() &&
 					(ownerID == "" || !st.quarantine.HasActivePrefix(prefix, now))
@@ -1640,6 +1651,9 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 							st.pinnedNodeTag == snap.pinnedNodeTag &&
 							st.activePatch != nil &&
 							st.activePatch.Ports.APIPort == snap.apiPort &&
+							snap.launchID != 0 &&
+							a.activeLaunchID.Load() == snap.launchID &&
+							!a.stopUnconfirmed.Load() &&
 							a.cfg.runner != nil &&
 							a.cfg.runner.IsRunning() &&
 							st.state != StateSwitching &&

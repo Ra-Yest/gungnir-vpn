@@ -1468,12 +1468,15 @@ func (a *Actor) handleOnCoreStartedFailure(
 func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 	cancelFn(&st.pingCancel)
 	if st.state == StateIdle {
-		if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+		if a.hasActiveOrUnconfirmedCore() || a.hasActiveZapret() {
 			a.stopWatchdogSession(st)
-			stopErr := a.stopRunnerChecked(context.Background())
-			_ = a.stopZapretAll(context.Background())
-			if stopErr != nil {
-				reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+			var stopErr error
+			if a.hasActiveOrUnconfirmedCore() {
+				stopErr = a.stopRunnerChecked(context.Background())
+			}
+			zapretErr := a.stopZapretAll(context.Background())
+			if err := combineStopErrors(stopErr, zapretErr); err != nil {
+				reply <- connectOutcome{status: a.buildStatus(st), err: err}
 				return
 			}
 			st.coreExited = nil
@@ -1483,12 +1486,15 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 		return
 	}
 	if st.state == StateAttention || st.state == StateFault {
-		if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+		if a.hasActiveOrUnconfirmedCore() || a.hasActiveZapret() {
 			a.stopWatchdogSession(st)
-			stopErr := a.stopRunnerChecked(context.Background())
-			_ = a.stopZapretAll(context.Background())
-			if stopErr != nil {
-				reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+			var stopErr error
+			if a.hasActiveOrUnconfirmedCore() {
+				stopErr = a.stopRunnerChecked(context.Background())
+			}
+			zapretErr := a.stopZapretAll(context.Background())
+			if err := combineStopErrors(stopErr, zapretErr); err != nil {
+				reply <- connectOutcome{status: a.buildStatus(st), err: err}
 				return
 			}
 		}
@@ -1515,10 +1521,10 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 
 	a.stopWatchdogSession(st)
 	stopErr := a.stopRunnerChecked(context.Background())
-	_ = a.stopZapretAll(context.Background())
-	if stopErr != nil {
+	zapretErr := a.stopZapretAll(context.Background())
+	if err := combineStopErrors(stopErr, zapretErr); err != nil {
 		a.resolvePendingConnect(st, context.Canceled)
-		reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+		reply <- connectOutcome{status: a.buildStatus(st), err: err}
 		return
 	}
 	st.coreExited = nil

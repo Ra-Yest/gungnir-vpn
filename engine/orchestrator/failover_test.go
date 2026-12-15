@@ -10792,3 +10792,934 @@ func TestR56_PersistStartedSelectionRetryAndFaultOnSessionStateFailure(t *testin
 		}
 	})
 }
+
+// R16: When in StateApplying and AddRule fails in the same generation, a late clear from the old process
+// (arriving between Stop/Start while runnerMu may be held, or after the new pinned process starts)
+// must not reset SQLite or Watchdog for the new pin.
+func TestR16_LateClearAfterAddRuleFailureSameGenDoesNotResetNewPin(t *testing.T) {
+	runCase := func(t *testing.T, finishClearBetweenStopAndStart bool) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, fake, testPoolConfig)
+		poolID := ids[0]
+
+		var nowMu sync.Mutex
+		curNow := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+		nowFn := func() time.Time {
+			nowMu.Lock()
+			defer nowMu.Unlock()
+			return curNow
+		}
+
+		clearEntered := make(chan struct{})
+		releaseClear := make(chan struct{})
+		var clearOnce sync.Once
+		baseRouting := &fakeRoutingClient{
+			addRuleErr: errors.New("addrule rejected"),
+			overrideHook: func(_ context.Context, _ string, target string) error {
+				if target == "" {
+					clearOnce.Do(func() { close(clearEntered) })
+					<-releaseClear
+				}
+				return nil
+			},
+		}
+		routing := &blockingAddRuleRouting{
+			fakeRoutingClient: baseRouting,
+			addEntered:        make(chan struct{}),
+			releaseAddRule:    make(chan struct{}),
+		}
+
+		var runner orchestrator.CoreRunner
+		var blkRunner *blockingStartRunner
+		if finishClearBetweenStopAndStart {
+			blkRunner = &blockingStartRunner{
+				CoreRunner:  orchestrator.NewInProcRunner(fake),
+				blockOnCall: 2,
+				startedCh:   make(chan struct{}),
+				releaseCh:   make(chan struct{}),
+			}
+			runner = blkRunner
+		} else {
+			runner = orchestrator.NewInProcRunner(fake)
+		}
+
+		wdHooks := &recordingWatchdogHooks{}
+		timers := orchestrator.DefaultTimers()
+		timers.BackoffInitial = 5 * time.Millisecond
+		timers.BackoffMax = 20 * time.Millisecond
+		timers.MinSwitchInterval = 5 * time.Millisecond
+		timers.QuarantineBackoff = []time.Duration{10 * time.Second}
+		timers.BalancerDriftCheckInterval = 1 * time.Hour
+		timers.ApplyingRollbackTimeout = 5 * time.Second
+		timers.Phase2VerifyTimeout = 200 * time.Millisecond
+
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithCoreRunner(runner),
+			orchestrator.WithRoutingClient(routing),
+			orchestrator.WithWatchdogHooks(wdHooks),
+			orchestrator.WithTimers(timers),
+			orchestrator.WithClock(nowFn),
+			orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+				return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+			})),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() {
+			select {
+			case <-releaseClear:
+			default:
+				close(releaseClear)
+			}
+			select {
+			case <-routing.releaseAddRule:
+			default:
+				close(routing.releaseAddRule)
+			}
+			if blkRunner != nil {
+				select {
+				case <-blkRunner.releaseCh:
+				default:
+					close(blkRunner.releaseCh)
+				}
+			}
+			_ = actor.Close()
+		}()
+
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{EntryId: poolID}); err != nil {
+			t.Fatalf("Connect: %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+		lteVerified := make(chan struct{}, 1)
+		applyVerified := make(chan struct{}, 1)
+		var watchApply atomic.Bool
+		unsub := actor.AddListener(func(ev *enginev1.EngineEvent) {
+			if sc := ev.GetStateChanged(); sc != nil && sc.GetCurrentState() == enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED {
+				if sc.GetStatus().GetActiveOutboundTag() == "lte-de" && !watchApply.Load() {
+					select {
+					case lteVerified <- struct{}{}:
+					default:
+					}
+				}
+				if watchApply.Load() {
+					select {
+					case applyVerified <- struct{}{}:
+					default:
+					}
+				}
+			}
+		})
+		defer unsub()
+
+		if err := actor.HandleWatchdogSignal(context.Background(), watchdog.Signal{
+			Kind:        watchdog.SignalDegraded,
+			EntryID:     poolID,
+			OutboundTag: "wifi-de",
+			ReasonCode:  enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB,
+		}); err != nil {
+			t.Fatalf("SignalDegraded: %v", err)
+		}
+		select {
+		case <-lteVerified:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for switch to lte-de")
+		}
+
+		// Enter StateApplying (gen = G+1) and block AddRule.
+		nowMu.Lock()
+		curNow = curNow.Add(30 * time.Second)
+		nowMu.Unlock()
+		watchApply.Store(true)
+		next := orchestrator.DefaultSettings()
+		next.Rules = &enginev1.RulesConfig{
+			DomainRules: []*enginev1.DomainRule{{Pattern: "example.org", Action: enginev1.DomainRuleAction_DOMAIN_RULE_ACTION_DIRECT}},
+		}
+		if _, hot, err := actor.SetSettings(context.Background(), next); err != nil || !hot {
+			t.Fatalf("SetSettings: hot=%v err=%v", hot, err)
+		}
+		select {
+		case <-routing.addEntered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for AddRule entry")
+		}
+
+		// Start CheckBalancerDrift in the SAME gen while StateApplying is waiting on AddRule.
+		driftErrCh := make(chan error, 1)
+		go func() {
+			driftErrCh <- actor.CheckBalancerDrift(context.Background())
+		}()
+		select {
+		case <-clearEntered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for drift clear RPC entry")
+		}
+
+		// Reject AddRule -> fallback stops old launchID=1 and launches new core in the SAME gen.
+		close(routing.releaseAddRule)
+
+		if finishClearBetweenStopAndStart {
+			select {
+			case <-blkRunner.startedCh:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for replacement Start to hold runnerMu")
+			}
+			// Late clear finishes while Start of launchID=2 is blocked between Stop and Start.
+			close(releaseClear)
+			select {
+			case err := <-driftErrCh:
+				if err != nil {
+					t.Fatalf("CheckBalancerDrift: %v", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("R16: late CheckBalancerDrift hung or deadlocked on runnerMu between Stop/Start")
+			}
+			close(blkRunner.releaseCh)
+			select {
+			case <-applyVerified:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for replacement ConnectedVerified")
+			}
+		} else {
+			select {
+			case <-applyVerified:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for replacement ConnectedVerified")
+			}
+			wdStartsBeforeClear := len(wdHooks.snapshotStarts())
+			close(releaseClear)
+			select {
+			case err := <-driftErrCh:
+				if err != nil {
+					t.Fatalf("CheckBalancerDrift: %v", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for late CheckBalancerDrift")
+			}
+			wdStartsAfterClear := wdHooks.snapshotStarts()
+			if len(wdStartsAfterClear) != wdStartsBeforeClear {
+				t.Fatalf("R16: late clear restarted Watchdog on new process: %+v", wdStartsAfterClear)
+			}
+		}
+
+		curSt, err := actor.Status(context.Background())
+		if err != nil || curSt.GetActiveOutboundTag() != "lte-de" {
+			t.Fatalf("R16: expected active_outbound_tag=lte-de preserved, got %+v err=%v", curSt, err)
+		}
+		srvDB, err := ss.GetServer(context.Background(), poolID)
+		if err != nil || srvDB.ActiveOutboundTag != "lte-de" {
+			t.Fatalf("R16: expected SQLite active_outbound_tag=lte-de preserved, got %q err=%v", srvDB.ActiveOutboundTag, err)
+		}
+		wdStarts := wdHooks.snapshotStarts()
+		if len(wdStarts) == 0 || wdStarts[len(wdStarts)-1].OutboundTag != "lte-de" {
+			t.Fatalf("R16: expected latest Watchdog session on lte-de, got %+v", wdStarts)
+		}
+	}
+
+	t.Run("between_stop_and_start", func(t *testing.T) {
+		runCase(t, true)
+	})
+	t.Run("after_new_process_started", func(t *testing.T) {
+		runCase(t, false)
+	})
+}
+
+// R56: In StateStarting, NetChanged with successful servers.active_outbound_tag UPDATE
+// and failure only on session_state must still run async retry via hasAsyncWork().
+func TestR56_StateStartingNetChangedSessionStateOnlyFailure(t *testing.T) {
+	setupStarting := func(t *testing.T) (*store.Store, *store.SubscriptionStore, *orchestrator.Actor, *blockingTestXrayAdapter, string, netwatch.Fingerprint) {
+		t.Helper()
+		st, ss, vault := openTestActorStore(t)
+		baseFake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, baseFake, testVlessConfigA, testVlessConfigB)
+		entryA, entryB := ids[0], ids[1]
+
+		probe := staticNetProbe{snap: netwatch.NetworkSnapshot{
+			IfName:          "Wi-Fi",
+			Transport:       enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI,
+			HasConnectivity: true,
+		}}
+		obs := netwatch.NewObserver(netwatch.ObserverConfig{Probe: probe})
+		_, wifiFP, err := obs.Current(context.Background())
+		if err != nil {
+			t.Fatalf("Current netwatch: %v", err)
+		}
+		if err := ss.UpsertLastGoodCache(context.Background(), store.LastGoodEntry{
+			EntryID:        entryB,
+			NetFingerprint: wifiFP.FingerprintID,
+			LatencyMs:      15,
+			VerifiedAtUnix: time.Now().Unix(),
+		}); err != nil {
+			t.Fatalf("UpsertLastGoodCache: %v", err)
+		}
+
+		adapter := &blockingTestXrayAdapter{
+			Adapter:     baseFake,
+			blockOnCall: 1,
+			startedCh:   make(chan struct{}),
+			cancelledCh: make(chan struct{}),
+		}
+		timers := orchestrator.DefaultTimers()
+		timers.ConsecutiveStartFailuresForFault = 2
+		timers.Phase2VerifyTimeout = 500 * time.Millisecond
+
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(adapter),
+			orchestrator.WithNetwatch(obs),
+			orchestrator.WithTimers(timers),
+			orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+				return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+			})),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		if _, err := actor.SelectServer(context.Background(), &enginev1.SelectServerRequest{EntryId: entryA}); err != nil {
+			t.Fatalf("SelectServer(A): %v", err)
+		}
+		return st, ss, actor, adapter, entryB, netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR})
+	}
+
+	t.Run("transient_session_state_failure_retries_and_persists", func(t *testing.T) {
+		st, _, actor1, adapter, entryB, cellFP := setupStarting(t)
+		defer func() { _ = actor1.Close() }()
+
+		connectErrCh := make(chan error, 1)
+		go func() {
+			_, cErr := actor1.Connect(context.Background(), &enginev1.ConnectRequest{EntryId: entryB})
+			connectErrCh <- cErr
+		}()
+		select {
+		case <-adapter.startedCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for StateStarting TestXray")
+		}
+
+		if _, err := st.DB().Exec(`
+			CREATE TABLE r56_start_attempts (cnt INTEGER NOT NULL, target_id TEXT NOT NULL);
+			INSERT INTO r56_start_attempts (cnt, target_id) VALUES (0, ?);
+			CREATE TRIGGER r56_start_fail_session_once
+			BEFORE UPDATE OF active_entry_id ON session_state
+			WHEN NEW.active_entry_id = (SELECT target_id FROM r56_start_attempts)
+			BEGIN
+				UPDATE r56_start_attempts SET cnt = cnt + 1;
+				SELECT CASE
+					WHEN (SELECT cnt FROM r56_start_attempts) = 1 THEN RAISE(FAIL, 'transient session_state error')
+				END;
+			END;`, entryB); err != nil {
+			t.Fatalf("install trigger: %v", err)
+		}
+
+		if err := actor1.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{IfName: "Cell", Fingerprint: cellFP}); err != nil {
+			t.Fatalf("ReportNetChanged: %v", err)
+		}
+		select {
+		case cErr := <-connectErrCh:
+			if cErr != nil {
+				t.Fatalf("Connect: %v", cErr)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for pending Connect")
+		}
+
+		ver := waitForState(t, actor1, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+		if ver.GetActiveEntryId() != entryB {
+			t.Fatalf("R56: expected active_entry_id=%s, got %s", entryB, ver.GetActiveEntryId())
+		}
+		var attempts int
+		if err := st.DB().QueryRow(`SELECT cnt FROM r56_start_attempts`).Scan(&attempts); err != nil || attempts != 2 {
+			t.Fatalf("R56: expected 2 session_state attempts (1 failure + 1 retry), got %d err=%v", attempts, err)
+		}
+		_ = actor1.Close()
+
+		actor2, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithLibXray(libxray.NewFakeAdapter()),
+		)
+		if err != nil {
+			t.Fatalf("NewActor 2: %v", err)
+		}
+		defer func() { _ = actor2.Close() }()
+		st2, _ := actor2.Status(context.Background())
+		if st2.GetActiveEntryId() != entryB {
+			t.Fatalf("R56: expected restored active_entry_id=%s, got %s", entryB, st2.GetActiveEntryId())
+		}
+	})
+
+	t.Run("persistent_session_state_failure_faults", func(t *testing.T) {
+		st, _, actor, adapter, entryB, cellFP := setupStarting(t)
+		defer func() { _ = actor.Close() }()
+
+		connectErrCh := make(chan error, 1)
+		go func() {
+			_, cErr := actor.Connect(context.Background(), &enginev1.ConnectRequest{EntryId: entryB})
+			connectErrCh <- cErr
+		}()
+		select {
+		case <-adapter.startedCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for StateStarting TestXray")
+		}
+
+		if _, err := st.DB().Exec(`
+			CREATE TABLE r56_start_perm (cnt INTEGER NOT NULL, target_id TEXT NOT NULL);
+			INSERT INTO r56_start_perm (cnt, target_id) VALUES (0, ?);
+			CREATE TRIGGER r56_start_fail_session_always
+			BEFORE UPDATE OF active_entry_id ON session_state
+			WHEN NEW.active_entry_id = (SELECT target_id FROM r56_start_perm)
+			BEGIN
+				UPDATE r56_start_perm SET cnt = cnt + 1;
+				SELECT RAISE(FAIL, 'persistent session_state error');
+			END;`, entryB); err != nil {
+			t.Fatalf("install trigger: %v", err)
+		}
+
+		if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{IfName: "Cell", Fingerprint: cellFP}); err == nil {
+			t.Fatal("R56: expected ReportNetChanged error on persistent session_state failure in Starting")
+		}
+		select {
+		case cErr := <-connectErrCh:
+			if cErr == nil {
+				t.Fatal("R56: expected Connect error on persistent session_state failure")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for pending Connect error")
+		}
+		faultSt := waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_FAULT, 2*time.Second)
+		if faultSt.GetState() != enginev1.ConnectionState_CONNECTION_STATE_FAULT {
+			t.Fatalf("R56: expected Fault, got %+v", faultSt)
+		}
+		var attempts int
+		if err := st.DB().QueryRow(`SELECT cnt FROM r56_start_perm`).Scan(&attempts); err != nil || attempts != 3 {
+			t.Fatalf("R56: expected 3 session_state attempts (1 initial + 2 retries), got %d err=%v", attempts, err)
+		}
+	})
+}
+
+type stopFailZapretHooks struct {
+	mu      sync.Mutex
+	modes   []enginev1.ConnectionMode
+	stops   int
+	running bool
+	stopErr error
+}
+
+func (z *stopFailZapretHooks) StartForMode(_ context.Context, mode enginev1.ConnectionMode, _ *patcher.PatchResult) error {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.modes = append(z.modes, mode)
+	z.running = true
+	return nil
+}
+
+func (z *stopFailZapretHooks) Stop(_ context.Context) error {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.stops++
+	if z.stopErr != nil {
+		return z.stopErr
+	}
+	z.running = false
+	return nil
+}
+
+func (z *stopFailZapretHooks) Status(_ context.Context) *enginev1.ZapretStatus {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return &enginev1.ZapretStatus{Installed: true, Running: z.running}
+}
+
+func (z *stopFailZapretHooks) setStopErr(err error) {
+	z.mu.Lock()
+	z.stopErr = err
+	z.mu.Unlock()
+}
+
+func (z *stopFailZapretHooks) startCount() int {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return len(z.modes)
+}
+
+// R58: Unconfirmed Zapret Stop must be preserved, return error from Disconnect and resume,
+// and allow retrying Disconnect to Idle in both ZAPRET and HYBRID modes.
+func TestR58_ZapretUnconfirmedStopPreservedAndRetryDisconnect(t *testing.T) {
+	t.Run("zapret_retry_disconnect", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		zapret := &stopFailZapretHooks{}
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithZapretHooks(zapret),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{Mode: enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET}); err != nil {
+			t.Fatalf("Connect(ZAPRET): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+		zapret.setStopErr(errors.New("zapret stop failed"))
+		if st1, err := actor.Disconnect(context.Background()); err == nil || st1.GetState() != enginev1.ConnectionState_CONNECTION_STATE_STOPPING {
+			t.Fatalf("R58: expected Stopping + error on Zapret Stop failure, got state=%v err=%v", st1.GetState(), err)
+		}
+		if !zapret.Status(context.Background()).GetRunning() {
+			t.Fatal("expected Zapret still running")
+		}
+		if st2, err := actor.Disconnect(context.Background()); err == nil || st2.GetState() != enginev1.ConnectionState_CONNECTION_STATE_STOPPING {
+			t.Fatalf("R58: expected repeated Disconnect to remain Stopping on Stop error, got state=%v err=%v", st2.GetState(), err)
+		}
+
+		zapret.setStopErr(nil)
+		st3, err := actor.Disconnect(context.Background())
+		if err != nil {
+			t.Fatalf("R58: retry Disconnect after Stop recovery failed: %v", err)
+		}
+		if st3.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE || zapret.Status(context.Background()).GetRunning() {
+			t.Fatalf("R58: expected Idle and Zapret stopped after retry Disconnect, got %+v running=%v", st3, zapret.Status(context.Background()).GetRunning())
+		}
+	})
+
+	t.Run("zapret_suspend_resume_then_retry_disconnect", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		zapret := &stopFailZapretHooks{}
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithZapretHooks(zapret),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{Mode: enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET}); err != nil {
+			t.Fatalf("Connect(ZAPRET): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+		zapret.setStopErr(errors.New("zapret stop blocked"))
+		if _, err := actor.Disconnect(context.Background()); err == nil {
+			t.Fatal("expected Disconnect error")
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_STOPPING, 2*time.Second)
+
+		startsBefore := zapret.startCount()
+		if err := actor.ReportOsSuspend(context.Background()); err != nil {
+			t.Fatalf("ReportOsSuspend: %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_SUSPENDED, 2*time.Second)
+
+		cellFP := netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR})
+		if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{IfName: "Cell", Fingerprint: cellFP}); err == nil {
+			t.Fatal("R58: expected ReportNetChanged error when Zapret Stop fails on resume")
+		}
+		curSt, _ := actor.Status(context.Background())
+		if curSt.GetState() != enginev1.ConnectionState_CONNECTION_STATE_STOPPING {
+			t.Fatalf("R58: expected Stopping after failed resume Stop, got %+v", curSt)
+		}
+		if zapret.startCount() != startsBefore {
+			t.Fatalf("R58: Zapret restarted on resume despite pending disconnect (before=%d after=%d)", startsBefore, zapret.startCount())
+		}
+
+		zapret.setStopErr(nil)
+		stFinal, err := actor.Disconnect(context.Background())
+		if err != nil || stFinal.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE {
+			t.Fatalf("R58: expected Idle on retry Disconnect after failed resume, got state=%v err=%v", stFinal.GetState(), err)
+		}
+	})
+
+	t.Run("hybrid_retry_disconnect_and_resume", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, fake, testPoolConfig)
+		runner := &stopFailTestRunner{CoreRunner: orchestrator.NewInProcRunner(fake)}
+		zapret := &stopFailZapretHooks{}
+
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithCoreRunner(runner),
+			orchestrator.WithZapretHooks(zapret),
+			orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+				return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+			})),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{
+			Mode:    enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+			EntryId: ids[0],
+		}); err != nil {
+			t.Fatalf("Connect(HYBRID): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+		zapret.setStopErr(errors.New("hybrid zapret stop failed"))
+		if st1, err := actor.Disconnect(context.Background()); err == nil || st1.GetState() != enginev1.ConnectionState_CONNECTION_STATE_STOPPING {
+			t.Fatalf("R58: expected Stopping + error in HYBRID Disconnect, got state=%v err=%v", st1.GetState(), err)
+		}
+		if runner.IsRunning() {
+			t.Fatal("expected Xray runner stopped even though Zapret Stop failed")
+		}
+
+		startsBefore := runner.startCalls.Load()
+		zapretStartsBefore := zapret.startCount()
+		if err := actor.ReportOsSuspend(context.Background()); err != nil {
+			t.Fatalf("ReportOsSuspend: %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_SUSPENDED, 2*time.Second)
+
+		cellFP := netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR})
+		if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{IfName: "Cell", Fingerprint: cellFP}); err == nil {
+			t.Fatal("R58: expected ReportNetChanged error when HYBRID Zapret Stop fails on resume")
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_STOPPING, 2*time.Second)
+		if runner.startCalls.Load() != startsBefore || zapret.startCount() != zapretStartsBefore {
+			t.Fatalf("R58: HYBRID restarted core/zapret on resume despite pending disconnect")
+		}
+
+		zapret.setStopErr(nil)
+		stFinal, err := actor.Disconnect(context.Background())
+		if err != nil || stFinal.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE || zapret.Status(context.Background()).GetRunning() {
+			t.Fatalf("R58: expected Idle and Zapret stopped in HYBRID retry Disconnect, got %+v err=%v", stFinal, err)
+		}
+	})
+
+	t.Run("zapret_suspend_resume_completes_when_stop_recovers", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		zapret := &stopFailZapretHooks{}
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithZapretHooks(zapret),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{Mode: enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET}); err != nil {
+			t.Fatalf("Connect(ZAPRET): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+		zapret.setStopErr(errors.New("zapret stop transient error"))
+		if _, err := actor.Disconnect(context.Background()); err == nil {
+			t.Fatal("expected Disconnect error")
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_STOPPING, 2*time.Second)
+
+		startsBefore := zapret.startCount()
+		if err := actor.ReportOsSuspend(context.Background()); err != nil {
+			t.Fatalf("ReportOsSuspend: %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_SUSPENDED, 2*time.Second)
+
+		zapret.setStopErr(nil)
+		cellFP := netwatch.ComputeFingerprint(netwatch.FingerprintInput{Transport: enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_CELLULAR})
+		if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{IfName: "Cell", Fingerprint: cellFP}); err != nil {
+			t.Fatalf("R58: expected ReportNetChanged resume to finish disconnect, got %v", err)
+		}
+		idleSt := waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_IDLE, 2*time.Second)
+		if idleSt.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE || zapret.Status(context.Background()).GetRunning() {
+			t.Fatalf("R58: expected Idle and Zapret stopped after resume, got %+v", idleSt)
+		}
+		if zapret.startCount() != startsBefore {
+			t.Fatalf("R58: Zapret restarted on resume despite pending disconnect")
+		}
+	})
+
+	t.Run("fault_and_attention_disconnect_preserve_unconfirmed_zapret_stop", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, fake, testPoolConfig)
+		zapret := &stopFailZapretHooks{}
+		timers := orchestrator.DefaultTimers()
+		timers.ConsecutiveStartFailuresForFault = 1
+		timers.Phase2VerifyTimeout = 200 * time.Millisecond
+
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithZapretHooks(zapret),
+			orchestrator.WithTimers(timers),
+			orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+				return orchestrator.Phase2Outcome{Passed: false, ReasonCode: enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT, Detail: "fail verify"}
+			})),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		zapret.setStopErr(errors.New("zapret stuck"))
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{
+			Mode:    enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+			EntryId: ids[0],
+		}); err != nil {
+			t.Fatalf("Connect(HYBRID): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_FAULT, 2*time.Second)
+
+		if st1, err := actor.Disconnect(context.Background()); err == nil || st1.GetState() != enginev1.ConnectionState_CONNECTION_STATE_FAULT {
+			t.Fatalf("R58: expected Fault + error on Disconnect with unconfirmed Zapret stop, got state=%v err=%v", st1.GetState(), err)
+		}
+		zapret.setStopErr(nil)
+		st2, err := actor.Disconnect(context.Background())
+		if err != nil || st2.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE || zapret.Status(context.Background()).GetRunning() {
+			t.Fatalf("R58: expected Idle after Zapret Stop recovered in Fault Disconnect, got %+v err=%v", st2, err)
+		}
+
+		// Also verify Attention state in ZAPRET mode preserves unconfirmed Zapret stop.
+		if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{Mode: enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET}); err != nil {
+			t.Fatalf("Connect(ZAPRET): %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+		zapret.setStopErr(errors.New("zapret stuck on attention"))
+		if err := actor.ReportAttention(context.Background(), enginev1.ReasonCode_REASON_CODE_HWID_LIMIT, "hwid"); err != nil {
+			t.Fatalf("ReportAttention: %v", err)
+		}
+		waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_ATTENTION, 2*time.Second)
+		if st3, err := actor.Disconnect(context.Background()); err == nil || st3.GetState() != enginev1.ConnectionState_CONNECTION_STATE_ATTENTION {
+			t.Fatalf("R58: expected Attention + error on Disconnect with unconfirmed Zapret stop, got state=%v err=%v", st3.GetState(), err)
+		}
+		zapret.setStopErr(nil)
+		st4, err := actor.Disconnect(context.Background())
+		if err != nil || st4.GetState() != enginev1.ConnectionState_CONNECTION_STATE_IDLE || zapret.Status(context.Background()).GetRunning() {
+			t.Fatalf("R58: expected Idle after Zapret Stop recovered in Attention Disconnect, got %+v err=%v", st4, err)
+		}
+	})
+}
+
+// R60: ReportAttention (TR-20) while Start is blocked must resolve pendingConnectResp instead of hanging Connect.
+func TestR60_ReportAttentionWithBlockedStartResolvesPendingConnect(t *testing.T) {
+	t.Run("blocked_testxray", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		baseFake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, baseFake, testVlessConfigA)
+		entryID := ids[0]
+
+		probe := staticNetProbe{snap: netwatch.NetworkSnapshot{
+			IfName:          "Wi-Fi",
+			Transport:       enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI,
+			HasConnectivity: true,
+		}}
+		obs := netwatch.NewObserver(netwatch.ObserverConfig{Probe: probe})
+		_, wifiFP, err := obs.Current(context.Background())
+		if err != nil {
+			t.Fatalf("Current netwatch: %v", err)
+		}
+		if err := ss.UpsertLastGoodCache(context.Background(), store.LastGoodEntry{
+			EntryID:        entryID,
+			NetFingerprint: wifiFP.FingerprintID,
+			LatencyMs:      15,
+			VerifiedAtUnix: time.Now().Unix(),
+		}); err != nil {
+			t.Fatalf("UpsertLastGoodCache: %v", err)
+		}
+
+		adapter := &blockingTestXrayAdapter{
+			Adapter:     baseFake,
+			blockOnCall: 1,
+			startedCh:   make(chan struct{}),
+			cancelledCh: make(chan struct{}),
+		}
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(adapter),
+			orchestrator.WithNetwatch(obs),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() { _ = actor.Close() }()
+
+		type connectResult struct {
+			status *enginev1.EngineStatus
+			err    error
+		}
+		connCh := make(chan connectResult, 1)
+		go func() {
+			s, cErr := actor.Connect(context.Background(), &enginev1.ConnectRequest{EntryId: entryID})
+			connCh <- connectResult{status: s, err: cErr}
+		}()
+
+		select {
+		case <-adapter.startedCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for blocked TestXray")
+		}
+
+		if err := actor.ReportAttention(context.Background(), enginev1.ReasonCode_REASON_CODE_HWID_LIMIT, "hwid limit reached"); err != nil {
+			t.Fatalf("ReportAttention: %v", err)
+		}
+
+		select {
+		case res := <-connCh:
+			if res.err != nil {
+				t.Fatalf("R60: expected Connect to resolve without error on Attention, got %v", res.err)
+			}
+			if res.status.GetState() != enginev1.ConnectionState_CONNECTION_STATE_ATTENTION ||
+				res.status.GetReasonCode() != enginev1.ReasonCode_REASON_CODE_HWID_LIMIT {
+				t.Fatalf("R60: expected Attention(HWID_LIMIT), got %+v", res.status)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("R60: pendingConnectResp hung after ReportAttention")
+		}
+	})
+
+	t.Run("blocked_runner_start", func(t *testing.T) {
+		st, ss, vault := openTestActorStore(t)
+		fake := libxray.NewFakeAdapter()
+		ids := seedSubscriptionBodies(t, ss, fake, testVlessConfigA)
+		entryID := ids[0]
+
+		probe := staticNetProbe{snap: netwatch.NetworkSnapshot{
+			IfName:          "Wi-Fi",
+			Transport:       enginev1.NetworkTransportType_NETWORK_TRANSPORT_TYPE_WIFI,
+			HasConnectivity: true,
+		}}
+		obs := netwatch.NewObserver(netwatch.ObserverConfig{Probe: probe})
+		_, wifiFP, err := obs.Current(context.Background())
+		if err != nil {
+			t.Fatalf("Current netwatch: %v", err)
+		}
+		if err := ss.UpsertLastGoodCache(context.Background(), store.LastGoodEntry{
+			EntryID:        entryID,
+			NetFingerprint: wifiFP.FingerprintID,
+			LatencyMs:      15,
+			VerifiedAtUnix: time.Now().Unix(),
+		}); err != nil {
+			t.Fatalf("UpsertLastGoodCache: %v", err)
+		}
+
+		runner := &blockingStartRunner{
+			CoreRunner:  orchestrator.NewInProcRunner(fake),
+			blockOnCall: 1,
+			startedCh:   make(chan struct{}),
+			releaseCh:   make(chan struct{}),
+		}
+		actor, err := orchestrator.NewActor(
+			orchestrator.WithStore(st),
+			orchestrator.WithSubscriptionStore(ss),
+			orchestrator.WithVault(vault),
+			orchestrator.WithLibXray(fake),
+			orchestrator.WithCoreRunner(runner),
+			orchestrator.WithNetwatch(obs),
+		)
+		if err != nil {
+			t.Fatalf("NewActor: %v", err)
+		}
+		defer func() {
+			select {
+			case <-runner.releaseCh:
+			default:
+				close(runner.releaseCh)
+			}
+			_ = actor.Close()
+		}()
+
+		attnSeen := make(chan struct{}, 1)
+		unsub := actor.AddListener(func(ev *enginev1.EngineEvent) {
+			if sc := ev.GetStateChanged(); sc != nil && sc.GetCurrentState() == enginev1.ConnectionState_CONNECTION_STATE_ATTENTION {
+				select {
+				case attnSeen <- struct{}{}:
+				default:
+				}
+			}
+		})
+		defer unsub()
+
+		type connectResult struct {
+			status *enginev1.EngineStatus
+			err    error
+		}
+		connCh := make(chan connectResult, 1)
+		go func() {
+			s, cErr := actor.Connect(context.Background(), &enginev1.ConnectRequest{EntryId: entryID})
+			connCh <- connectResult{status: s, err: cErr}
+		}()
+
+		select {
+		case <-runner.startedCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for blocked runner.Start")
+		}
+
+		attnErrCh := make(chan error, 1)
+		go func() {
+			attnErrCh <- actor.ReportAttention(context.Background(), enginev1.ReasonCode_REASON_CODE_REVOKED_BY_SYSTEM, "revoked")
+		}()
+		select {
+		case <-attnSeen:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for Attention transition")
+		}
+
+		select {
+		case res := <-connCh:
+			if res.err != nil {
+				t.Fatalf("R60: expected Connect to resolve without error on Attention, got %v", res.err)
+			}
+			if res.status.GetState() != enginev1.ConnectionState_CONNECTION_STATE_ATTENTION ||
+				res.status.GetReasonCode() != enginev1.ReasonCode_REASON_CODE_REVOKED_BY_SYSTEM {
+				t.Fatalf("R60: expected Attention(REVOKED_BY_SYSTEM), got %+v", res.status)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("R60: pendingConnectResp hung after ReportAttention with blocked Start")
+		}
+
+		close(runner.releaseCh)
+
+		select {
+		case err := <-attnErrCh:
+			if err != nil {
+				t.Fatalf("ReportAttention: %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for ReportAttention completion")
+		}
+		if runner.IsRunning() {
+			t.Fatal("R60: expected runner stopped after ReportAttention")
+		}
+		stAfter, err := actor.Status(context.Background())
+		if err != nil {
+			t.Fatalf("Status: %v", err)
+		}
+		if stAfter.GetState() != enginev1.ConnectionState_CONNECTION_STATE_ATTENTION ||
+			stAfter.GetReasonCode() != enginev1.ReasonCode_REASON_CODE_REVOKED_BY_SYSTEM {
+			t.Fatalf("R60: expected Attention(REVOKED_BY_SYSTEM) after late start cleanup, got %+v", stAfter)
+		}
+	})
+}

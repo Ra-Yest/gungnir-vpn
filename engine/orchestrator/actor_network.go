@@ -148,9 +148,9 @@ func (a *Actor) completePendingDisconnectOnResume(st *actorState) netSwapAction 
 		}
 	}
 	stopErr := a.stopRunnerChecked(context.Background())
-	_ = a.stopZapretAll(context.Background())
-	if stopErr != nil {
-		return netSwapAction{err: stopErr}
+	zapretErr := a.stopZapretAll(context.Background())
+	if err := combineStopErrors(stopErr, zapretErr); err != nil {
+		return netSwapAction{err: err}
 	}
 	st.coreExited = nil
 	st.activePatch = nil
@@ -189,7 +189,7 @@ type netSwapAction struct {
 }
 
 func (a netSwapAction) hasAsyncWork() bool {
-	return a.needClearOverride || a.needTagPersistRetry || a.needSelectAndStart || a.needZapretStart
+	return a.needClearOverride || a.needTagPersistRetry || a.needPersistSelection || a.needSelectAndStart || a.needZapretStart
 }
 
 // ReportNetChanged handles NetChanged (TR-18 -> Switching -> TR-19 -> Verifying).
@@ -618,9 +618,10 @@ func (a *Actor) startZapretForGen(opCtx context.Context, gen uint64, mode engine
 	a.zapretOwnerID = a.zapretOwnerSeq
 	a.zapretMode = mode
 	if opCtx.Err() != nil || a.latestGen.Load() != gen {
-		_ = a.cfg.zapret.Stop(context.Background())
-		a.zapretOwnerID = 0
-		a.zapretMode = enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED
+		if err := a.cfg.zapret.Stop(context.Background()); err == nil {
+			a.zapretOwnerID = 0
+			a.zapretMode = enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED
+		}
 		return true, 0, nil
 	}
 	return false, a.zapretOwnerID, nil
@@ -649,10 +650,23 @@ func (a *Actor) stopZapretAll(ctx context.Context) error {
 	}
 	a.zapretMu.Lock()
 	defer a.zapretMu.Unlock()
-	err := a.cfg.zapret.Stop(ctx)
+	if err := a.cfg.zapret.Stop(ctx); err != nil {
+		return err
+	}
 	a.zapretOwnerID = 0
 	a.zapretMode = enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED
-	return err
+	return nil
+}
+
+func combineStopErrors(stopErr, zapretErr error) error {
+	switch {
+	case stopErr != nil && zapretErr != nil:
+		return errors.Join(stopErr, zapretErr)
+	case stopErr != nil:
+		return stopErr
+	default:
+		return zapretErr
+	}
 }
 
 func (a *Actor) hasActiveZapret() bool {
@@ -1658,6 +1672,9 @@ func (a *Actor) ReportAttention(ctx context.Context, reason enginev1.ReasonCode,
 		if _, err := a.transition(st, EventAttentionRequired, GuardContext{AttentionReason: reason}, reason, detail); err != nil {
 			return err
 		}
+		// Resolve pending Connect immediately after transitioning so an in-flight
+		// Start holding runnerMu cannot stall the instant Connect reply.
+		a.resolvePendingConnect(st, nil)
 		a.stopActiveCoreAndZapret(st)
 		return nil
 	})
@@ -1846,7 +1863,10 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		}
 
 		if prevMode != enginev1.ConnectionMode_CONNECTION_MODE_VPN && targetMode == enginev1.ConnectionMode_CONNECTION_MODE_VPN {
-			_ = a.stopZapretAll(context.Background())
+			if zErr := a.stopZapretAll(context.Background()); zErr != nil {
+				a.handleApplyTimeout(st)
+				return settingsRes{saved: cloneSettings(st.settings), hotApplied: false}
+			}
 		}
 		st.zapretStartPending = false
 		st.mode = targetMode
