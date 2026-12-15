@@ -40,10 +40,11 @@ type TrafficCounters struct {
 
 // CounterSnapshot holds cumulative outbound counters polled from Xray.
 type CounterSnapshot struct {
-	ActiveTag string          `json:"active_tag"`
-	Active    TrafficCounters `json:"active"`
-	Direct    TrafficCounters `json:"direct"`
-	Backend   StatsBackend    `json:"backend"`
+	ActiveTag string                     `json:"active_tag"`
+	Active    TrafficCounters            `json:"active"`
+	Direct    TrafficCounters            `json:"direct"`
+	Backend   StatsBackend               `json:"backend"`
+	Nodes     map[string]TrafficCounters `json:"-"`
 }
 
 // StatsSource polls cumulative outbound traffic counters for activeTag (and optional directTag).
@@ -55,6 +56,7 @@ type StatsSource interface {
 type ExpvarStatsClient struct {
 	Endpoint string
 	Client   *http.Client
+	PoolTags []string
 }
 
 // NewExpvarStatsClient builds an ExpvarStatsClient for 127.0.0.1:<metricsPort>/debug/vars.
@@ -103,12 +105,16 @@ func (c *ExpvarStatsClient) PollOutbound(ctx context.Context, activeTag, directT
 	if len(body) > maxExpvarBodyBytes {
 		return CounterSnapshot{}, errors.New("watchdog/stats: /debug/vars response exceeds 2 MiB")
 	}
-	return ParseExpvarStats(body, activeTag, directTag)
+	return parseExpvarStats(body, activeTag, directTag, c.PoolTags)
 }
 
 // ParseExpvarStats parses Xray /debug/vars JSON and extracts stats.outbound.<activeTag>
 // and stats.outbound.<directTag>.
 func ParseExpvarStats(raw []byte, activeTag, directTag string) (CounterSnapshot, error) {
+	return parseExpvarStats(raw, activeTag, directTag, nil)
+}
+
+func parseExpvarStats(raw []byte, activeTag, directTag string, tags []string) (CounterSnapshot, error) {
 	if strings.TrimSpace(activeTag) == "" {
 		return CounterSnapshot{}, errors.New("watchdog/stats: empty active outbound tag")
 	}
@@ -126,15 +132,42 @@ func ParseExpvarStats(raw []byte, activeTag, directTag string) (CounterSnapshot,
 	if doc.Stats == nil || doc.Stats.Outbound == nil {
 		return CounterSnapshot{}, errors.New("watchdog/stats: /debug/vars missing stats.outbound object")
 	}
-	active, err := parseTagCounters(doc.Stats.Outbound[activeTag])
+	snap, err := collectCounters(activeTag, tags, StatsBackendExpvar, func(tag string) (TrafficCounters, error) {
+		fields := doc.Stats.Outbound[tag]
+		if len(fields) == 0 {
+			return TrafficCounters{}, errors.New("watchdog/stats: missing outbound counters")
+		}
+		return parseTagCounters(fields)
+	})
 	if err != nil {
-		return CounterSnapshot{}, fmt.Errorf("watchdog/stats: active tag %q: %w", activeTag, err)
+		return CounterSnapshot{}, err
 	}
-	direct, err := parseTagCounters(doc.Stats.Outbound[directTag])
-	if err != nil {
-		return CounterSnapshot{}, fmt.Errorf("watchdog/stats: direct tag %q: %w", directTag, err)
+	snap.Direct, err = parseTagCounters(doc.Stats.Outbound[directTag])
+	return snap, err
+}
+
+// Keep the logical routing tag separate from Xray's per-outbound counters.
+func collectCounters(active string, tags []string, backend StatsBackend, read func(string) (TrafficCounters, error)) (CounterSnapshot, error) {
+	snap := CounterSnapshot{ActiveTag: active, Backend: backend}
+	if len(tags) == 0 {
+		var err error
+		snap.Active, err = read(active)
+		return snap, err
 	}
-	return CounterSnapshot{ActiveTag: activeTag, Active: active, Direct: direct, Backend: StatsBackendExpvar}, nil
+	snap.Nodes = make(map[string]TrafficCounters, len(tags))
+	for _, tag := range tags {
+		if _, seen := snap.Nodes[tag]; seen {
+			continue
+		}
+		c, err := read(tag)
+		if err != nil {
+			return CounterSnapshot{}, err
+		}
+		snap.Nodes[tag] = c
+		snap.Active.Uplink += c.Uplink
+		snap.Active.Downlink += c.Downlink
+	}
+	return snap, nil
 }
 
 func parseTagCounters(fields map[string]json.RawMessage) (TrafficCounters, error) {
@@ -155,7 +188,7 @@ func parseTagCounters(fields map[string]json.RawMessage) (TrafficCounters, error
 func parseCounterField(raw json.RawMessage) (uint64, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return 0, nil
+		return 0, errors.New("missing counter value")
 	}
 	if v, err := strconv.ParseUint(string(trimmed), 10, 64); err == nil {
 		return v, nil
@@ -173,8 +206,9 @@ func parseCounterField(raw json.RawMessage) (uint64, error) {
 // GRPCStatsClient implements a pure-Go gRPC-over-h2c unary client for Xray's
 // xray.app.stats.command.StatsService/GetStats API on 127.0.0.1:<apiPort>.
 type GRPCStatsClient struct {
-	BaseURL string
-	Client  *http.Client
+	BaseURL  string
+	Client   *http.Client
+	PoolTags []string
 }
 
 // NewGRPCStatsClient builds a gRPC StatsService fallback client targeting 127.0.0.1:<apiPort>.
@@ -202,11 +236,14 @@ func (c *GRPCStatsClient) PollOutbound(ctx context.Context, activeTag, directTag
 	if directTag == "" {
 		directTag = defaultDirectStatTag
 	}
-	activeUp, err := c.getStat(ctx, fmt.Sprintf("outbound>>>%s>>>traffic>>>uplink", activeTag))
-	if err != nil {
-		return CounterSnapshot{}, err
-	}
-	activeDown, err := c.getStat(ctx, fmt.Sprintf("outbound>>>%s>>>traffic>>>downlink", activeTag))
+	snap, err := collectCounters(activeTag, c.PoolTags, StatsBackendGRPC, func(tag string) (TrafficCounters, error) {
+		up, err := c.getStat(ctx, fmt.Sprintf("outbound>>>%s>>>traffic>>>uplink", tag))
+		if err != nil {
+			return TrafficCounters{}, err
+		}
+		down, err := c.getStat(ctx, fmt.Sprintf("outbound>>>%s>>>traffic>>>downlink", tag))
+		return TrafficCounters{Uplink: up, Downlink: down}, err
+	})
 	if err != nil {
 		return CounterSnapshot{}, err
 	}
@@ -219,12 +256,8 @@ func (c *GRPCStatsClient) PollOutbound(ctx context.Context, activeTag, directTag
 			direct.Downlink = dDown
 		}
 	}
-	return CounterSnapshot{
-		ActiveTag: activeTag,
-		Active:    TrafficCounters{Uplink: activeUp, Downlink: activeDown},
-		Direct:    direct,
-		Backend:   StatsBackendGRPC,
-	}, nil
+	snap.Direct = direct
+	return snap, nil
 }
 
 func (c *GRPCStatsClient) getStat(ctx context.Context, name string) (uint64, error) {
@@ -264,14 +297,11 @@ func (c *GRPCStatsClient) getStat(ctx context.Context, name string) (uint64, err
 	if grpcStatus == "" {
 		grpcStatus = strings.TrimSpace(resp.Header.Get("Grpc-Status"))
 	}
-	if grpcStatus != "" && grpcStatus != "0" {
-		if grpcStatus == "5" {
-			return 0, nil
-		}
-		return 0, fmt.Errorf("watchdog/stats: gRPC status %s", grpcStatus)
+	if grpcStatus == "" {
+		return 0, fmt.Errorf("watchdog/stats: missing gRPC status for %q", name)
 	}
-	if len(body) == 0 {
-		return 0, nil
+	if grpcStatus != "0" {
+		return 0, fmt.Errorf("watchdog/stats: gRPC status %s", grpcStatus)
 	}
 	if len(body) < 5 || body[0] != 0 {
 		return 0, errors.New("watchdog/stats: invalid gRPC frame header")
@@ -280,7 +310,10 @@ func (c *GRPCStatsClient) getStat(ctx context.Context, name string) (uint64, err
 	if uint64(len(body)-5) < uint64(msgLen) {
 		return 0, errors.New("watchdog/stats: truncated gRPC frame payload")
 	}
-	val, err := decodeGetStatsResponse(body[5 : 5+int(msgLen)])
+	if uint64(len(body)-5) != uint64(msgLen) {
+		return 0, errors.New("watchdog/stats: trailing bytes in unary gRPC response")
+	}
+	val, err := decodeGetStatsResponse(body[5:5+int(msgLen)], name)
 	if err != nil || val < 0 {
 		if err != nil {
 			return 0, err
@@ -303,7 +336,7 @@ func encodeGetStatsRequest(name string, reset bool) []byte {
 	return b
 }
 
-func decodeGetStatsResponse(b []byte) (int64, error) {
+func decodeGetStatsResponse(b []byte, expectedName string) (int64, error) {
 	var statMsg []byte
 	for len(b) > 0 {
 		num, typ, n := protowire.ConsumeTag(b)
@@ -325,6 +358,10 @@ func decodeGetStatsResponse(b []byte) (int64, error) {
 			b = b[m:]
 		}
 	}
+	if len(statMsg) == 0 {
+		return 0, errors.New("watchdog/stats: missing gRPC stat")
+	}
+	var statName string
 	var value int64
 	for len(statMsg) > 0 {
 		num, typ, n := protowire.ConsumeTag(statMsg)
@@ -332,19 +369,29 @@ func decodeGetStatsResponse(b []byte) (int64, error) {
 			return 0, fmt.Errorf("watchdog/stats: invalid Stat tag: %v", protowire.ParseError(n))
 		}
 		statMsg = statMsg[n:]
-		if num == 2 && typ == protowire.VarintType {
+		switch {
+		case num == 1 && typ == protowire.BytesType:
+			s, m := protowire.ConsumeString(statMsg)
+			if m < 0 {
+				return 0, fmt.Errorf("watchdog/stats: invalid Stat.name: %v", protowire.ParseError(m))
+			}
+			statName, statMsg = s, statMsg[m:]
+		case num == 2 && typ == protowire.VarintType:
 			v, m := protowire.ConsumeVarint(statMsg)
 			if m < 0 {
 				return 0, fmt.Errorf("watchdog/stats: invalid Stat.value: %v", protowire.ParseError(m))
 			}
 			value, statMsg = int64(v), statMsg[m:]
-		} else {
+		default:
 			m := protowire.ConsumeFieldValue(num, typ, statMsg)
 			if m < 0 {
 				return 0, fmt.Errorf("watchdog/stats: skip Stat field: %v", protowire.ParseError(m))
 			}
 			statMsg = statMsg[m:]
 		}
+	}
+	if expectedName != "" && statName != expectedName {
+		return 0, fmt.Errorf("watchdog/stats: gRPC Stat.name %q does not match requested %q", statName, expectedName)
 	}
 	return value, nil
 }

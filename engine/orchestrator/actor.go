@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -69,6 +70,7 @@ func (f Phase2VerifierFunc) Verify(ctx context.Context, params Phase2Params) Pha
 type WatchdogStartParams struct {
 	EntryID     string
 	OutboundTag string
+	PoolTags    []string
 	Ports       patcher.AllocatedPorts
 	ProbeAuth   patcher.ProbeAuth
 	Profile     enginev1.WatchdogPowerProfile
@@ -180,21 +182,40 @@ type actorState struct {
 	settings                 *enginev1.Settings
 	prevWorkingSettings      *enginev1.Settings
 	prevWorkingMode          enginev1.ConnectionMode
-	prevWorkingEntryID       string
-	prevWorkingTag           string
-	activePatch              *patcher.PatchResult
-	activeBalancerTag        string
-	pinnedBalancerTag        string
-	pinnedNodeTag            string
-	overrideActive           bool
-	fromApplying             bool
-	fromNetSwap              bool
-	watchdogActive           bool
-	consecutiveStartFailures int
-	lastCoreCrashReason      enginev1.ReasonCode
-	lastCoreCrashDetail      string
-	explicitConnect          bool
-	generation               uint64
+	prevWorkingEntryID        string
+	prevWorkingTag            string
+	prevWorkingOverrideActive bool
+	prevWorkingUserPinned     bool
+	prevWorkingPinnedBalancer string
+	prevWorkingPinnedNode     string
+	activePatch               *patcher.PatchResult
+	coreOwnerEntryID          string
+	activeBalancerTag         string
+	pinnedBalancerTag         string
+	pinnedNodeTag             string
+	overrideActive            bool
+	userPinnedOverride        bool
+	fromApplying              bool
+	fromNetSwap               bool
+	watchdogActive            bool
+	activeWatchdogSessionID   uint64
+	activeWatchdogNetEpoch    uint64
+	watchdogEpochInvalidated  bool
+	phase2AttemptID           uint64
+	consecutiveStartFailures  int
+	clearTagPersistFailures   int
+	clearOverrideRPCDone      bool
+	overrideInFlight          bool
+	lastCoreCrashReason       enginev1.ReasonCode
+	lastCoreCrashDetail       string
+	explicitConnect           bool
+	connectEntryID            string
+	connectTargetTag          string
+	connectNeedsCandidateSelection bool
+	zapretStartPending        bool
+	disconnectPending         bool
+	selectServerSeq           uint64
+	generation                uint64
 	timing                   SessionTiming
 	ring                     *timelineRing
 	quarantine               *QuarantineTracker
@@ -227,6 +248,13 @@ type connectOutcome struct {
 	err    error
 }
 
+type actorTestHooks struct {
+	beforePostCoreStarted func(gen uint64)
+	afterPostCoreStarted  func(gen uint64)
+	betweenCleanupStops   func(launchID uint64)
+	afterCleanupUnowned   func(launchID uint64)
+}
+
 // Actor owns the canonical FSM state in a single goroutine and coordinates
 // libXray, patcher, SQLite store, netwatch, CoreRunner, and optional Watchdog/Zapret hooks.
 type Actor struct {
@@ -237,8 +265,27 @@ type Actor struct {
 	doneCh    chan struct{}
 	closeOnce sync.Once
 
-	listenerMu sync.RWMutex
-	listeners  []EventListener
+	listenerMu        sync.RWMutex
+	listeners         []EventListener
+	routingMu         sync.Mutex
+	runnerMu          sync.Mutex
+	runnerLaunchSeq   uint64
+	runnerLaunchID    uint64
+	activeLaunchID    atomic.Uint64
+	zapretMu          sync.Mutex
+	zapretOwnerSeq    uint64
+	zapretOwnerID     uint64
+	zapretMode        enginev1.ConnectionMode
+	stopUnconfirmed   atomic.Bool
+	coreSessionActive atomic.Bool
+	latestGen         atomic.Uint64
+	testHooks         actorTestHooks
+}
+
+func (a *Actor) bumpGeneration(st *actorState) uint64 {
+	st.generation++
+	a.latestGen.Store(st.generation)
+	return st.generation
 }
 
 // NewActor constructs and starts the single-goroutine orchestrator actor.
@@ -450,10 +497,8 @@ func (a *Actor) runLoop(st *actorState) {
 		if a.cfg.watchdog != nil {
 			a.cfg.watchdog.OnTunnelStopped()
 		}
-		_ = a.cfg.runner.Stop(context.Background())
-		if a.cfg.zapret != nil {
-			_ = a.cfg.zapret.Stop(context.Background())
-		}
+		_ = a.stopRunner(context.Background())
+		_ = a.stopZapretAll(context.Background())
 	}()
 
 	for {
@@ -473,7 +518,7 @@ func (a *Actor) runLoop(st *actorState) {
 		case <-st.phase2C:
 			st.phase2Timer = nil
 			st.phase2C = nil
-			a.handlePhase2Result(st, st.generation, Phase2Outcome{
+			a.handlePhase2Result(st, st.generation, st.phase2AttemptID, Phase2Outcome{
 				Passed:     false,
 				ReasonCode: enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT,
 				Detail:     "phase 2 verification timeout",
@@ -547,6 +592,7 @@ func (a *Actor) transition(
 
 	prev := st.state
 	st.state = res.To
+	a.coreSessionActive.Store((IsActiveState(res.To) && res.To != StateProbing) || res.To == StateStopping)
 	st.reason = reason
 	st.detail = detail
 	if detail != "" && (reason != enginev1.ReasonCode_REASON_CODE_UNSPECIFIED || res.To == StateFault || res.To == StateAttention) {
@@ -800,19 +846,65 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 	reply := make(chan connectOutcome, 1)
 	if err := a.do(ctx, func(st *actorState) {
 		if st.state == StateIdle {
-			if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
-				a.stopActiveCoreAndZapret(st)
+			if a.hasActiveOrUnconfirmedCore() {
+				cancelFn(&st.pingCancel)
+				a.stopWatchdogSession(st)
+				stopErr := a.stopRunnerChecked(context.Background())
+				_ = a.stopZapretAll(context.Background())
+				if stopErr != nil {
+					reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+					return
+				}
+				if a.cfg.adapter != nil && a.cfg.adapter.GetXrayState() == libxray.StateRunning {
+					reply <- connectOutcome{status: a.buildStatus(st), err: libxray.ErrXrayRunning}
+					return
+				}
+				st.coreExited = nil
+				st.activePatch = nil
+				st.coreOwnerEntryID = ""
 			}
 			reply <- connectOutcome{status: a.buildStatus(st)}
 			return
+		}
+		if _, err := EvaluateTransition(st.state, EventUserResetOrReconnect, GuardContext{}); err != nil {
+			reply <- connectOutcome{status: a.buildStatus(st), err: err}
+			return
+		}
+		cancelFn(&st.pingCancel)
+		stopTransientTimersAndWorkers(st)
+		a.stopWatchdogSession(st)
+		if a.hasActiveOrUnconfirmedCore() {
+			stopErr := a.stopRunnerChecked(context.Background())
+			_ = a.stopZapretAll(context.Background())
+			if stopErr != nil {
+				reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+				return
+			}
+			if a.cfg.adapter != nil && a.cfg.adapter.GetXrayState() == libxray.StateRunning {
+				reply <- connectOutcome{status: a.buildStatus(st), err: libxray.ErrXrayRunning}
+				return
+			}
+		} else {
+			_ = a.stopZapretAll(context.Background())
 		}
 		if _, err := a.transition(st, EventUserResetOrReconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "user reset terminal state"); err != nil {
 			reply <- connectOutcome{status: a.buildStatus(st), err: err}
 			return
 		}
-		// Ensure any leaked core/zapret processes from Fault/Attention are stopped before returning to Idle.
-		a.stopActiveCoreAndZapret(st)
+		a.bumpGeneration(st)
+		st.coreExited = nil
+		st.activePatch = nil
+		st.coreOwnerEntryID = ""
 		st.consecutiveStartFailures = 0
+		st.clearTagPersistFailures = 0
+		st.clearOverrideRPCDone = false
+		st.overrideInFlight = false
+		st.watchdogEpochInvalidated = false
+		st.connectEntryID = ""
+		st.connectTargetTag = ""
+		st.connectNeedsCandidateSelection = false
+		st.zapretStartPending = false
+		st.disconnectPending = false
 		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 		st.lastCoreCrashDetail = ""
 		st.fromApplying = false

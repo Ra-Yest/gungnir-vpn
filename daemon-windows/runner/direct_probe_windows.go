@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"sort"
 	"strings"
@@ -84,6 +85,12 @@ func (p *PhysicalDirectProber) ProbeDirectInternet(ctx context.Context) (bool, e
 		return false, errors.New("runner: no active physical network interface")
 	}
 
+	hp := p.httpProber(ifIndex)
+	defer hp.Client.CloseIdleConnections()
+	return hp.ProbeDirectInternet(ctx)
+}
+
+func (p *PhysicalDirectProber) httpProber(ifIndex uint32) *watchdog.HTTPDirectProber {
 	dialer := &net.Dialer{
 		Timeout: p.dialTimeout,
 		Control: func(network, _ string, c syscall.RawConn) error {
@@ -91,13 +98,26 @@ func (p *PhysicalDirectProber) ProbeDirectInternet(ctx context.Context) (bool, e
 		},
 	}
 
-	hp := &watchdog.HTTPDirectProber{
-		URLs:         p.urls,
-		Timeout:      p.timeout,
-		UserAgent:    p.userAgent,
-		DirectDialer: dialer.DialContext,
+	client := &http.Client{
+		Transport: &http.Transport{
+			DisableKeepAlives: true,
+			DialContext:       dialer.DialContext,
+		},
+		// Socket binding happens after name resolution; never follow redirects to hostnames.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
-	return hp.ProbeDirectInternet(ctx)
+	urls := p.urls
+	if len(urls) == 0 {
+		urls = watchdog.DefaultDirectProbeURLs
+	}
+	return &watchdog.HTTPDirectProber{
+		URLs:      urls,
+		Timeout:   p.timeout,
+		UserAgent: p.userAgent,
+		Client:    client,
+	}
 }
 
 // BindSocketToInterface binds a Windows socket to the specified physical interface

@@ -140,12 +140,13 @@ func ParseErrorFile(path string) (raw string, reason enginev1.ReasonCode, detail
 
 // InProcRunner implements CoreRunner using the strict 12-method libxray.Adapter.
 type InProcRunner struct {
-	adapter       libxray.Adapter
-	opMu          sync.Mutex
-	mu            sync.Mutex
-	running       bool
-	errorFilePath string
-	exitCh        chan CoreExitInfo
+	adapter         libxray.Adapter
+	opMu            sync.Mutex
+	mu              sync.Mutex
+	running         bool
+	stopUnconfirmed bool
+	errorFilePath   string
+	exitCh          chan CoreExitInfo
 }
 
 // NewInProcRunner constructs an InProcRunner backed by adapter.
@@ -163,14 +164,21 @@ func (r *InProcRunner) Start(ctx context.Context, cfg CoreStartConfig) error {
 	if strings.TrimSpace(cfg.ConfigJSON) == "" {
 		return fmt.Errorf("%w: empty ConfigJSON", ErrInvalidCoreConfig)
 	}
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	r.opMu.Lock()
 	defer r.opMu.Unlock()
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 
 	r.mu.Lock()
-	if r.running {
+	if r.running || (r.stopUnconfirmed && r.adapter.GetXrayState() != libxray.StateStopped) {
 		r.mu.Unlock()
 		return ErrCoreAlreadyRunning
 	}
+	r.stopUnconfirmed = false
 	r.mu.Unlock()
 
 	if err := r.adapter.RunXray(ctx, cfg.ConfigJSON, cfg.Env); err != nil {
@@ -179,6 +187,7 @@ func (r *InProcRunner) Start(ctx context.Context, cfg CoreStartConfig) error {
 
 	r.mu.Lock()
 	r.running = true
+	r.stopUnconfirmed = false
 	r.errorFilePath = cfg.ErrorFilePath
 	r.exitCh = make(chan CoreExitInfo, 1)
 	r.mu.Unlock()
@@ -192,21 +201,49 @@ func (r *InProcRunner) Stop(_ context.Context) error {
 
 	r.mu.Lock()
 	wasRunning := r.running
-	r.running = false
-	r.errorFilePath = ""
+	stopUnconfirmed := r.stopUnconfirmed
 	r.mu.Unlock()
 
-	if !wasRunning && r.adapter.GetXrayState() == libxray.StateStopped {
+	if !wasRunning && !stopUnconfirmed && r.adapter.GetXrayState() == libxray.StateStopped {
 		return nil
 	}
-	return r.adapter.StopXray()
+	if err := r.adapter.StopXray(); err != nil {
+		if r.adapter.GetXrayState() == libxray.StateStopped {
+			r.mu.Lock()
+			r.running = false
+			r.stopUnconfirmed = false
+			r.errorFilePath = ""
+			r.mu.Unlock()
+			return err
+		}
+		r.mu.Lock()
+		r.stopUnconfirmed = true
+		r.mu.Unlock()
+		return err
+	}
+	if state := r.adapter.GetXrayState(); state != libxray.StateStopped {
+		r.mu.Lock()
+		r.stopUnconfirmed = true
+		r.mu.Unlock()
+		return fmt.Errorf("orchestrator: core adapter state %s after StopXray", state)
+	}
+	r.mu.Lock()
+	r.running = false
+	r.stopUnconfirmed = false
+	r.errorFilePath = ""
+	r.mu.Unlock()
+	return nil
 }
 
 // IsRunning reports whether the in-process core is currently active.
 func (r *InProcRunner) IsRunning() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.running && r.adapter.GetXrayState() == libxray.StateRunning
+	state := r.adapter.GetXrayState()
+	if state == libxray.StateStopped {
+		return false
+	}
+	return r.stopUnconfirmed || (r.running && state == libxray.StateRunning)
 }
 
 // Exited returns the crash notification channel for the current run.
@@ -233,6 +270,11 @@ func (r *InProcRunner) SimulateCrash(exitCode int, crashDetail string) {
 		_ = os.WriteFile(errPath, []byte(crashDetail), 0o600)
 	}
 	_ = r.adapter.StopXray()
+	if r.adapter.GetXrayState() == libxray.StateStopped {
+		r.mu.Lock()
+		r.stopUnconfirmed = false
+		r.mu.Unlock()
+	}
 
 	raw, reason, detail, _ := ParseErrorFile(errPath)
 	if detail == "" {

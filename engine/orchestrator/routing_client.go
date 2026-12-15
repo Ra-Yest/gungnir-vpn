@@ -82,7 +82,12 @@ func (c *GRPCRoutingClient) GetBalancerInfo(ctx context.Context, apiPort int, ba
 	if err != nil {
 		return nil, err
 	}
-	info.Tag = balancerTag
+	if info.Tag != "" && info.Tag != balancerTag {
+		return nil, fmt.Errorf("orchestrator/routing: GetBalancerInfo tag mismatch %q != %q", info.Tag, balancerTag)
+	}
+	if info.Tag == "" {
+		info.Tag = balancerTag
+	}
 	return info, nil
 }
 
@@ -99,8 +104,11 @@ func (c *GRPCRoutingClient) OverrideBalancerTarget(ctx context.Context, apiPort 
 		payload = protowire.AppendTag(payload, 2, protowire.BytesType)
 		payload = protowire.AppendString(payload, target)
 	}
-	_, err := c.unaryCall(ctx, apiPort, grpcOverrideBalancerTargetPath, payload)
-	return err
+	respBytes, err := c.unaryCall(ctx, apiPort, grpcOverrideBalancerTargetPath, payload)
+	if err != nil {
+		return err
+	}
+	return decodeEmptyResponse(respBytes)
 }
 
 // AddRule calls RoutingService.AddRule with an encoded xray.app.router.Config TypedMessage.
@@ -119,8 +127,11 @@ func (c *GRPCRoutingClient) AddRule(ctx context.Context, apiPort int, rules []ma
 		req = protowire.AppendTag(req, 2, protowire.VarintType)
 		req = protowire.AppendVarint(req, 1)
 	}
-	_, err := c.unaryCall(ctx, apiPort, grpcAddRulePath, req)
-	return err
+	respBytes, err := c.unaryCall(ctx, apiPort, grpcAddRulePath, req)
+	if err != nil {
+		return err
+	}
+	return decodeEmptyResponse(respBytes)
 }
 
 // TestRoute calls RoutingService.TestRoute and returns the matched outbound tag reported by Xray.
@@ -190,7 +201,10 @@ func (c *GRPCRoutingClient) unaryCall(ctx context.Context, apiPort int, path str
 	if grpcStatus == "" {
 		grpcStatus = strings.TrimSpace(resp.Header.Get("Grpc-Status"))
 	}
-	if grpcStatus != "" && grpcStatus != "0" {
+	if grpcStatus == "" {
+		return nil, fmt.Errorf("orchestrator/routing: missing gRPC status for %s", path)
+	}
+	if grpcStatus != "0" {
 		grpcMsg := strings.TrimSpace(resp.Trailer.Get("Grpc-Message"))
 		if grpcMsg == "" {
 			grpcMsg = strings.TrimSpace(resp.Header.Get("Grpc-Message"))
@@ -200,15 +214,15 @@ func (c *GRPCRoutingClient) unaryCall(ctx context.Context, apiPort int, path str
 		}
 		return nil, fmt.Errorf("orchestrator/routing: gRPC status %s", grpcStatus)
 	}
-	if len(body) == 0 {
-		return nil, nil
-	}
 	if len(body) < 5 || body[0] != 0 {
 		return nil, errors.New("orchestrator/routing: invalid gRPC frame header")
 	}
 	msgLen := binary.BigEndian.Uint32(body[1:5])
 	if uint64(len(body)-5) < uint64(msgLen) {
 		return nil, errors.New("orchestrator/routing: truncated gRPC frame payload")
+	}
+	if uint64(len(body)-5) != uint64(msgLen) {
+		return nil, errors.New("orchestrator/routing: trailing bytes in unary gRPC response")
 	}
 	return body[5 : 5+int(msgLen)], nil
 }
@@ -222,9 +236,26 @@ func encodeStringField1(s string) []byte {
 	return b
 }
 
+func decodeEmptyResponse(b []byte) error {
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			return fmt.Errorf("orchestrator/routing: decode empty response: %v", protowire.ParseError(n))
+		}
+		b = b[n:]
+		m := protowire.ConsumeFieldValue(num, typ, b)
+		if m < 0 {
+			return fmt.Errorf("orchestrator/routing: skip empty response field: %v", protowire.ParseError(m))
+		}
+		b = b[m:]
+	}
+	return nil
+}
+
 func decodeGetBalancerInfoResponse(b []byte) (*BalancerInfo, error) {
 	out := &BalancerInfo{}
 	var balancerBytes []byte
+	hasBalancer := false
 	for len(b) > 0 {
 		num, typ, n := protowire.ConsumeTag(b)
 		if n < 0 {
@@ -237,6 +268,7 @@ func decodeGetBalancerInfoResponse(b []byte) (*BalancerInfo, error) {
 				return nil, fmt.Errorf("orchestrator/routing: decode balancer field: %v", protowire.ParseError(m))
 			}
 			balancerBytes, b = v, b[m:]
+			hasBalancer = true
 		} else {
 			m := protowire.ConsumeFieldValue(num, typ, b)
 			if m < 0 {
@@ -244,6 +276,9 @@ func decodeGetBalancerInfoResponse(b []byte) (*BalancerInfo, error) {
 			}
 			b = b[m:]
 		}
+	}
+	if !hasBalancer {
+		return nil, errors.New("orchestrator/routing: GetBalancerInfoResponse missing balancer")
 	}
 
 	for len(balancerBytes) > 0 {
@@ -254,17 +289,24 @@ func decodeGetBalancerInfoResponse(b []byte) (*BalancerInfo, error) {
 		balancerBytes = balancerBytes[n:]
 		switch {
 		case num == 1 && typ == protowire.BytesType:
+			s, m := protowire.ConsumeString(balancerBytes)
+			if m < 0 {
+				return nil, fmt.Errorf("orchestrator/routing: decode BalancerMsg.tag: %v", protowire.ParseError(m))
+			}
+			balancerBytes = balancerBytes[m:]
+			out.Tag = s
+		case num == 5 && typ == protowire.BytesType:
 			v, m := protowire.ConsumeBytes(balancerBytes)
 			if m < 0 {
 				return nil, fmt.Errorf("orchestrator/routing: decode OverrideInfo: %v", protowire.ParseError(m))
 			}
 			balancerBytes = balancerBytes[m:]
-			target, err := decodeSingleStringField(v, 1)
+			target, err := decodeSingleStringField(v, 2)
 			if err != nil {
 				return nil, err
 			}
 			out.OverrideTarget = target
-		case num == 2 && typ == protowire.BytesType:
+		case num == 6 && typ == protowire.BytesType:
 			v, m := protowire.ConsumeBytes(balancerBytes)
 			if m < 0 {
 				return nil, fmt.Errorf("orchestrator/routing: decode PrincipleTargetInfo: %v", protowire.ParseError(m))

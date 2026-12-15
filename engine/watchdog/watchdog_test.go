@@ -27,13 +27,13 @@ import (
 )
 
 type testSOCKS5Proxy struct {
-	ln       net.Listener
-	port     int
-	user     string
-	pass     string
-	mu       sync.Mutex
-	targets  []string
-	wg       sync.WaitGroup
+	ln      net.Listener
+	port    int
+	user    string
+	pass    string
+	mu      sync.Mutex
+	targets []string
+	wg      sync.WaitGroup
 }
 
 func startTestSOCKS5Proxy(t *testing.T, user, pass string) *testSOCKS5Proxy {
@@ -396,10 +396,76 @@ func TestStatsPolling_ExpvarPrimary_AndGRPCStatsServiceFallback(t *testing.T) {
 	if err != nil || snap1.Backend != StatsBackendExpvar || snap1.Active.Downlink != 48000 {
 		t.Fatalf("unexpected expvar snapshot: %+v err=%v", snap1, err)
 	}
+	if _, err := src.PollOutbound(t.Context(), "unknown", "direct"); err == nil {
+		t.Fatal("missing expvar and gRPC counters reported as zero traffic")
+	}
 	failExpvar.Store(true)
 	snap2, err := src.PollOutbound(context.Background(), "proxy-de", "direct")
 	if err != nil || snap2.Backend != StatsBackendGRPC || snap2.Active.Downlink != 88000 || snap2.Direct.Uplink != 700 {
 		t.Fatalf("unexpected grpc fallback snapshot: %+v err=%v", snap2, err)
+	}
+}
+
+func TestWatchdogPoolDegradation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		down    uint64
+		otherUp uint64
+		wantTag string
+		reason  enginev1.ReasonCode
+	}{
+		{"stall", 16384, 0, "b", enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB},
+		{"dead pipe", 65536, 0, "b", enginev1.ReasonCode_REASON_CODE_DEAD_PIPE},
+		{"ambiguous", 65536, 2048, "pool", enginev1.ReasonCode_REASON_CODE_DEAD_PIPE},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := NewSyntheticClock(time.Time{})
+			var counters atomic.Value
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"stats": map[string]any{"outbound": counters.Load()}})
+			}))
+			defer srv.Close()
+			var degraded Signal
+			wd := New(Config{
+				Clock:        clk,
+				Prober:       &stubProber{headFn: func(context.Context, ProbeEndpoint, string) error { return io.EOF }},
+				DirectProber: DirectProberFunc(func(context.Context) (bool, error) { return true, nil }),
+				OnSignal: func(sig Signal) {
+					if sig.Kind == SignalDegraded {
+						degraded = sig
+					}
+				},
+			})
+			defer wd.Close()
+			if err := wd.StartSession(t.Context(), SessionConfig{
+				OutboundTag: "pool", PoolTags: []string{"a", "b", "b"}, DisableLoop: true,
+				Ports: patcher.AllocatedPorts{ProbePort: 19001, MetricsPort: mustPort(t, srv.URL)},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			step := func(sec time.Duration, aUp, bUp, bDown uint64) Decision {
+				t.Helper()
+				clk.Set(sec * time.Second)
+				counters.Store(map[string]TrafficCounters{
+					"a": {Uplink: 100000 + aUp}, "b": {Uplink: bUp, Downlink: bDown},
+					"unrelated": {Downlink: uint64(sec) * 100000},
+				})
+				got, err := wd.Step(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			step(0, 0, 0, 0)
+			if d := step(1, 0, 1024, tc.down); d.Speed.GetVpnTotalRxBytes() != tc.down || d.Speed.GetVpnTotalTxBytes() != 1024 {
+				t.Fatalf("incorrect pool totals: %+v", d.Speed)
+			}
+			step(10, tc.otherUp, 4096, tc.down)
+			step(11, tc.otherUp, 8192, tc.down)
+			if degraded.OutboundTag != tc.wantTag || degraded.ReasonCode != tc.reason {
+				t.Fatalf("unexpected signal: %+v", degraded)
+			}
+		})
 	}
 }
 
@@ -601,6 +667,20 @@ func TestNegative_InvalidInputsAndLimits(t *testing.T) {
 	}
 	if err := wd.StartSession(context.Background(), SessionConfig{OutboundTag: "proxy", Ports: patcher.AllocatedPorts{ProbePort: 0}}); err == nil {
 		t.Fatalf("expected error for invalid probe port")
+	}
+
+	for _, raw := range DefaultDirectProbeURLs {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || net.ParseIP(u.Hostname()) == nil {
+			t.Fatalf("DefaultDirectProbeURLs must be numeric HTTPS IPs, got %q", raw)
+		}
+	}
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://unreachable.invalid/", http.StatusFound)
+	}))
+	defer redirSrv.Close()
+	if ok, err := (&HTTPDirectProber{URLs: []string{redirSrv.URL}, Timeout: 2 * time.Second}).ProbeDirectInternet(context.Background()); err != nil || !ok {
+		t.Fatalf("HTTPDirectProber must stop on redirect without DNS lookup, got ok=%v err=%v", ok, err)
 	}
 }
 

@@ -2,8 +2,10 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,9 +40,20 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.mode = mode
 	st.fromNetSwap = false
+	st.clearTagPersistFailures = 0
+	st.clearOverrideRPCDone = false
+	st.overrideInFlight = false
+	st.watchdogEpochInvalidated = false
+	st.connectEntryID = ""
+	st.connectTargetTag = ""
+	st.connectNeedsCandidateSelection = false
+	st.zapretStartPending = false
+	st.disconnectPending = false
+	st.coreOwnerEntryID = ""
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	st.lastCoreCrashDetail = ""
 	st.overrideActive = false
+	st.userPinnedOverride = false
 	st.pinnedBalancerTag = ""
 	st.pinnedNodeTag = ""
 	st.activeBalancerTag = ""
@@ -53,8 +66,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.attemptedEntries = make(map[string]bool)
 	st.explicitConnect = strings.TrimSpace(req.GetEntryId()) != ""
-	st.generation++
-	gen := st.generation
+	gen := a.bumpGeneration(st)
 
 	subID := st.activeSubID
 	if subID == "" && a.cfg.store != nil {
@@ -103,11 +115,13 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 		if targetSrv == nil {
 			hasLastGood = false
 		} else {
+			cancelFn(&st.pingCancel)
 			if _, tErr := a.transition(st, EventConnect, GuardContext{HasLastGood: true}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "instant connect via lastGood"); tErr != nil {
 				reply <- connectOutcome{status: a.buildStatus(st), err: tErr}
 				return
 			}
 			st.activeEntryID = targetSrv.EntryID
+			st.coreOwnerEntryID = targetSrv.EntryID
 			st.activeTag = pickServerTargetTag(*targetSrv, req.GetTargetTag())
 			st.activeLatencyMs = lastGoodLat
 			st.attemptedEntries[targetSrv.EntryID] = true
@@ -118,6 +132,17 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 
 	// TR-02: Idle -> Probing (no_last_good).
+	if a.hasActiveOrUnconfirmedCore() {
+		if stopErr := a.stopRunnerChecked(context.Background()); stopErr != nil {
+			reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+			return
+		}
+		if a.cfg.adapter != nil && a.cfg.adapter.GetXrayState() == libxray.StateRunning {
+			reply <- connectOutcome{status: a.buildStatus(st), err: libxray.ErrXrayRunning}
+			return
+		}
+	}
+	cancelFn(&st.pingCancel)
 	prevCompleted, prevTotal := st.probeCompleted, st.probeTotal
 	st.probeCompleted = 0
 	st.probeTotal = uint32(len(candidates))
@@ -127,22 +152,27 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 		reply <- connectOutcome{status: a.buildStatus(st), err: tErr}
 		return
 	}
+	st.connectEntryID = strings.TrimSpace(req.GetEntryId())
+	st.connectTargetTag = req.GetTargetTag()
+	st.connectNeedsCandidateSelection = true
 	reply <- connectOutcome{status: a.buildStatus(st)}
 	a.launchProbingWorker(st, gen, candidates, mode, req.GetTargetTag())
 }
 
 func (a *Actor) startZapretOnly(st *actorState, gen uint64, reply chan<- connectOutcome) {
+	cancelFn(&st.pingCancel)
 	if _, err := a.transition(st, EventConnect, GuardContext{HasLastGood: true}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "starting zapret mode"); err != nil {
 		reply <- connectOutcome{status: a.buildStatus(st), err: err}
 		return
 	}
 	st.activePatch = nil
 	st.activeEntryID = ""
+	st.coreOwnerEntryID = ""
 	st.activeTag = ""
 	st.watchdogActive = false
 	st.timing.TCoreSpawn = a.cfg.now()
 	if a.cfg.zapret != nil {
-		if err := a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+		if _, err := a.startZapretOwned(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
 			threshold := a.cfg.timers.ConsecutiveStartFailuresForFault
 			if threshold <= 0 {
 				threshold = 1
@@ -164,135 +194,35 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 	cancelFn(&st.opCancel)
 	opCtx, cancel := context.WithCancel(a.ctx)
 	st.opCancel = cancel
-	pingURL := a.cfg.pingURL
+	probeOpID := fmt.Sprintf("connect-probe-%d", gen)
 
 	go func() {
-		type candidateProbe struct {
-			srv      store.StoredServer
-			probeCfg *patcher.ProbeConfig
-		}
-		var probes []candidateProbe
-		for _, srv := range candidates {
-			if err := a.materializeServer(opCtx, &srv); err != nil {
-				continue
-			}
-			pc, err := patcher.BuildProbeConfig(srv.RawJSON, pickProbeTargetTag(srv, requestedTag))
-			if err != nil {
-				continue
-			}
-			probes = append(probes, candidateProbe{srv: srv, probeCfg: pc})
-		}
-
-		bestFavIdx := -1
-		bestFavDelay := int64(1<<62 - 1)
-		bestAnyIdx := -1
-		bestAnyDelay := int64(1<<62 - 1)
-		completed := uint32(0)
-		total := uint32(len(probes))
-		probeOpID := fmt.Sprintf("connect-probe-%d", gen)
-		emitProbeCancelled := func() {
-			a.emitEvent(&enginev1.EngineEvent{
-				Payload: &enginev1.EngineEvent_PingProgress{
-					PingProgress: &enginev1.PingProgressEvent{
-						OperationId: probeOpID,
-						Completed:   completed,
-						Total:       total,
-						Finished:    true,
-						Cancelled:   true,
-					},
-				},
-			})
-		}
-
-		for start := 0; start < len(probes); start += libxray.MaxPingBatchConfigs {
-			if opCtx.Err() != nil {
-				emitProbeCancelled()
-				return
-			}
-			end := min(start+libxray.MaxPingBatchConfigs, len(probes))
-			batchCfgs := make([]string, 0, end-start)
-			for i := start; i < end; i++ {
-				batchCfgs = append(batchCfgs, string(probes[i].probeCfg.JSON))
-			}
-
-			results, err := a.cfg.adapter.PingBatch(opCtx, libxray.PingBatchRequest{
-				Configs: batchCfgs,
-				URL:     pingURL,
-				Timeout: 4 * time.Second,
-			})
-			if err != nil && opCtx.Err() != nil {
-				emitProbeCancelled()
-				return
-			}
-			if err != nil {
-				log.Printf("orchestrator: connect probe batch (%d..%d) failed: %v", start, end, err)
-			}
-
-			for offset := 0; offset < end-start; offset++ {
-				idx := start + offset
-				completed++
-				var delay int64 = -1
-				var success bool
-				if err == nil && offset < len(results) {
-					r := results[offset]
-					if r.Success && r.Code != 10000 && r.Code != 11000 && r.DelayMs >= 0 {
-						success = true
-						delay = r.DelayMs
-						if delay < bestAnyDelay {
-							bestAnyDelay = delay
-							bestAnyIdx = idx
-						}
-						if probes[idx].srv.IsFavorite && delay < bestFavDelay {
-							bestFavDelay = delay
-							bestFavIdx = idx
-						}
-					} else if r.Error != "" {
-						log.Printf("orchestrator: connect probe %s failed: %s", probes[idx].srv.EntryID, r.Error)
+		probeRes := a.probeAndSelectBestCandidate(
+			opCtx,
+			candidates,
+			requestedTag,
+			probeOpID,
+			true,
+			func() bool { return a.latestGen.Load() != gen },
+			func(completed uint32) {
+				a.post(func(cur *actorState) {
+					if cur.generation == gen && cur.state == StateProbing {
+						cur.probeCompleted = completed
 					}
-				}
-				srv := probes[idx].srv
-				_ = updateServerLatency(a.ctx, a.cfg.store, srv.EntryID, int32(delay), a.cfg.now().Unix())
-				a.emitEvent(&enginev1.EngineEvent{
-					Payload: &enginev1.EngineEvent_PingProgress{
-						PingProgress: &enginev1.PingProgressEvent{
-							OperationId: probeOpID,
-							EntryId:     srv.EntryID,
-							LatencyMs:   int32(delay),
-							Success:     success,
-							Completed:   completed,
-							Total:       total,
-							Finished:    completed == total,
-						},
-					},
 				})
-			}
-
-			prog := completed
-			a.post(func(cur *actorState) {
-				if cur.generation == gen && cur.state == StateProbing {
-					cur.probeCompleted = prog
-				}
-			})
+			},
+		)
+		if probeRes.cancelled {
+			return
 		}
-
-		var chosen store.StoredServer
-		var chosenDelay int32 = -1
-		switch {
-		case bestFavIdx >= 0:
-			chosen = probes[bestFavIdx].srv
-			chosenDelay = int32(bestFavDelay)
-		case bestAnyIdx >= 0:
-			chosen = probes[bestAnyIdx].srv
-			chosenDelay = int32(bestAnyDelay)
-		default:
-			chosen = candidates[0]
-		}
+		chosen := probeRes.chosen
+		chosenDelay := probeRes.chosenDelay
 
 		a.post(func(cur *actorState) {
 			if cur.generation != gen || cur.state != StateProbing {
 				return
 			}
-			log.Printf("orchestrator: probing finished total=%d chosen=%s delay=%dms", total, chosen.EntryID, chosenDelay)
+			log.Printf("orchestrator: probing finished chosen=%s delay=%dms", chosen.EntryID, chosenDelay)
 			if _, err := a.transition(cur, EventCandidateSelected, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "selected server "+chosen.EntryID); err != nil {
 				return
 			}
@@ -300,7 +230,11 @@ func (a *Actor) launchProbingWorker(st *actorState, gen uint64, candidates []sto
 				cur.attemptedEntries = make(map[string]bool)
 			}
 			cur.attemptedEntries[chosen.EntryID] = true
+			cur.connectNeedsCandidateSelection = false
+			cur.connectEntryID = ""
+			cur.connectTargetTag = ""
 			cur.activeEntryID = chosen.EntryID
+			cur.coreOwnerEntryID = chosen.EntryID
 			cur.activeTag = pickServerTargetTag(chosen, requestedTag)
 			cur.activeLatencyMs = chosenDelay
 			a.launchStartWorker(cur, gen, chosen, mode, cur.activeTag, false)
@@ -314,7 +248,11 @@ func (a *Actor) launchZapretApplyWorker(st *actorState, gen uint64) {
 	st.opCancel = cancel
 	go func() {
 		if a.cfg.zapret != nil {
-			if err := a.cfg.zapret.StartForMode(opCtx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+			stale, _, err := a.startZapretForGen(opCtx, gen, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil)
+			if stale {
+				return
+			}
+			if err != nil {
 				a.post(func(cur *actorState) {
 					if cur.generation == gen {
 						cur.consecutiveStartFailures = 0
@@ -328,6 +266,7 @@ func (a *Actor) launchZapretApplyWorker(st *actorState, gen uint64) {
 			if cur.generation != gen || cur.state != StateApplying {
 				return
 			}
+			cur.zapretStartPending = false
 			_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 				ActiveSubscriptionID: cur.activeSubID,
 				ActiveEntryID:        cur.activeEntryID,
@@ -350,6 +289,11 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 	settings := cloneSettings(st.settings)
 	prewarm := a.cfg.prewarm
 	zapretDir := a.cfg.zapretDir
+	var reapplyBal, reapplyNode string
+	if isApply && st.overrideActive && st.pinnedBalancerTag != "" && st.pinnedNodeTag != "" && a.sessionEntryID(st) == srv.EntryID && mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		reapplyBal = st.pinnedBalancerTag
+		reapplyNode = st.pinnedNodeTag
+	}
 
 	go func() {
 		threshold := a.cfg.timers.ConsecutiveStartFailuresForFault
@@ -361,64 +305,212 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 				return
 			}
 
+			var stopRunnerOnFail, stopZapretOnFail bool
+			var abortStopErr error
+			var launchID uint64
+			var exitCh <-chan CoreExitInfo
+			var zapretOwnerID uint64
+			cleanupUnownedLaunch := func() {
+				_, _ = a.stopRunnerIfLaunchID(context.Background(), launchID)
+				if launchID != 0 && a.testHooks.betweenCleanupStops != nil {
+					a.testHooks.betweenCleanupStops(launchID)
+				}
+				if zapretOwnerID != 0 {
+					_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+				}
+				if launchID != 0 && a.testHooks.afterCleanupUnowned != nil {
+					a.testHooks.afterCleanupUnowned(launchID)
+				}
+			}
 			patchRes, err := a.preparePatchedConfig(srv, settings, mode, targetTag, zapretDir, prewarm)
 			if err != nil {
 				lastErr = err
 				lastReason = enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID
 			} else {
-				if err := a.cfg.adapter.TestXray(opCtx, string(patchRes.TrimmedTestJSON)); err != nil {
-					lastErr = err
-					lastReason = ClassifyCoreError(err.Error())
-				} else {
-					spawnAt := a.cfg.now()
-					startCfg := CoreStartConfig{
-						ConfigJSON:               string(patchRes.ConfigJSON),
-						TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
-						RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
-						ProbePort:                patchRes.Ports.ProbePort,
+				spawnAt := a.cfg.now()
+				startCfg := CoreStartConfig{
+					ConfigJSON:               string(patchRes.ConfigJSON),
+					TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+					RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+					ProbePort:                patchRes.Ports.ProbePort,
+				}
+				stale, lid, ch, phase, opErr := a.stopTestAndStartForGen(opCtx, gen, string(patchRes.TrimmedTestJSON), startCfg)
+				if stale {
+					return
+				}
+				launchID = lid
+				exitCh = ch
+				if opErr != nil {
+					switch phase {
+					case "stop":
+						abortStopErr = opErr
+						lastErr = opErr
+						lastReason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
+						goto nextAttempt
+					case "test":
+						lastErr = opErr
+						lastReason = ClassifyCoreError(opErr.Error())
+					default:
+						if opCtx.Err() != nil {
+							return
+						}
+						lastErr = opErr
+						lastReason = reasonFromStartError(opErr)
 					}
-					if err := a.cfg.runner.Start(opCtx, startCfg); err != nil {
-						lastErr = err
-						lastReason = reasonFromStartError(err)
-					} else {
-						if exitCh := a.cfg.runner.Exited(); exitCh != nil {
-							select {
-							case info := <-exitCh:
-								lastErr = info.Err
-								if lastErr == nil {
-									lastErr = fmt.Errorf("core exited during startup (code %d): %s", info.ExitCode, info.Detail)
-								}
-								lastReason = info.ReasonCode
-								if lastReason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-									lastReason = ClassifyCoreError(info.Detail)
-								}
-								goto nextAttempt
-							default:
-							}
-						}
-						readyAt := a.cfg.now()
-						if a.cfg.zapret != nil && mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
-							if zErr := a.cfg.zapret.StartForMode(opCtx, mode, patchRes); zErr != nil {
-								_ = a.cfg.runner.Stop(context.Background())
-								lastErr = zErr
-								lastReason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
-								goto nextAttempt
-							}
-						}
-						a.post(func(cur *actorState) {
-							a.onCoreStarted(cur, gen, srv, mode, targetTag, patchRes, spawnAt, readyAt, isApply)
-						})
+				} else {
+					if opCtx.Err() != nil {
+						cleanupUnownedLaunch()
 						return
 					}
+					if exitCh != nil {
+						select {
+						case info := <-exitCh:
+							lastErr = info.Err
+							if lastErr == nil {
+								lastErr = fmt.Errorf("core exited during startup (code %d): %s", info.ExitCode, info.Detail)
+							}
+							lastReason = info.ReasonCode
+							if lastReason == enginev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+								lastReason = ClassifyCoreError(info.Detail)
+							}
+							goto nextAttempt
+						default:
+						}
+					}
+					readyAt := a.cfg.now()
+					if a.cfg.zapret != nil && mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
+						staleZ, zOwner, zErr := a.startZapretForGen(opCtx, gen, mode, patchRes)
+						if staleZ {
+							_, _ = a.stopRunnerIfLaunchID(context.Background(), launchID)
+							return
+						}
+						if zErr != nil {
+							if opCtx.Err() != nil {
+								cleanupUnownedLaunch()
+								return
+							}
+							stopRunnerOnFail = true
+							lastErr = zErr
+							lastReason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
+							goto nextAttempt
+						}
+						zapretOwnerID = zOwner
+					}
+					var overrideBal string
+					var overrideApplied bool
+					if reapplyBal != "" && reapplyNode != "" {
+						var oErr error
+						if a.cfg.routing == nil || patchRes.Ports.APIPort <= 0 {
+							oErr = fmt.Errorf("routing client unavailable to reapply override")
+						} else {
+							oErr = a.cfg.routing.OverrideBalancerTarget(opCtx, patchRes.Ports.APIPort, reapplyBal, reapplyNode)
+						}
+						if oErr != nil {
+							if opCtx.Err() != nil {
+								cleanupUnownedLaunch()
+								return
+							}
+							stopRunnerOnFail = true
+							stopZapretOnFail = mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID
+							lastErr = oErr
+							lastReason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
+							goto nextAttempt
+						}
+						overrideBal = reapplyBal
+						overrideApplied = true
+					} else if !isApply && mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+						if bal := resolveBalancerForNodeTag(srv, patchRes, targetTag); bal != "" {
+							overrideBal = bal
+							if a.cfg.routing != nil && patchRes.Ports.APIPort > 0 {
+								if oErr := a.cfg.routing.OverrideBalancerTarget(opCtx, patchRes.Ports.APIPort, bal, targetTag); oErr == nil {
+									overrideApplied = true
+								} else {
+									if opCtx.Err() != nil {
+										cleanupUnownedLaunch()
+										return
+									}
+									confirmed, safePool, ovErr := a.confirmOrClearBalancerOverride(opCtx, patchRes.Ports.APIPort, bal, targetTag)
+									if opCtx.Err() != nil {
+										cleanupUnownedLaunch()
+										return
+									}
+									if confirmed {
+										overrideApplied = true
+									} else if !safePool {
+										stopRunnerOnFail = true
+										stopZapretOnFail = mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID
+										lastErr = ovErr
+										if lastErr == nil {
+											lastErr = oErr
+										}
+										lastReason = enginev1.ReasonCode_REASON_CODE_CORE_CRASH
+										goto nextAttempt
+									}
+								}
+								if opCtx.Err() != nil {
+									cleanupUnownedLaunch()
+									return
+								}
+							}
+						}
+					}
+					if opCtx.Err() != nil {
+						cleanupUnownedLaunch()
+						return
+					}
+					if a.testHooks.beforePostCoreStarted != nil {
+						a.testHooks.beforePostCoreStarted(gen)
+					}
+					a.post(func(cur *actorState) {
+						a.onCoreStarted(cur, gen, launchID, exitCh, zapretOwnerID, srv, mode, targetTag, patchRes, spawnAt, readyAt, isApply, overrideBal, overrideApplied)
+					})
+					if a.testHooks.afterPostCoreStarted != nil {
+						a.testHooks.afterPostCoreStarted(gen)
+					}
+					return
 				}
 			}
 
 		nextAttempt:
 			doneCh := make(chan bool, 1)
 			a.post(func(cur *actorState) {
-				if cur.generation != gen {
+				if cur.generation != gen || opCtx.Err() != nil {
+					if cur.state == StateIdle || cur.state == StateOffline || cur.state == StateSuspended || cur.state == StateStopping || cur.state == StateAttention || cur.state == StateFault {
+						cleanupUnownedLaunch()
+					}
 					doneCh <- true
 					return
+				}
+				if abortStopErr != nil {
+					if stopZapretOnFail {
+						_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+					}
+					if isApply {
+						cur.consecutiveStartFailures = 0
+						a.handleApplyTimeout(cur)
+					} else {
+						a.failToFaultFromActive(cur, lastReason, abortStopErr.Error())
+					}
+					doneCh <- true
+					return
+				}
+				if stopRunnerOnFail || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
+					if stopErr := a.stopRunnerChecked(context.Background()); stopErr != nil {
+						if stopZapretOnFail {
+							_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+						}
+						if isApply {
+							cur.consecutiveStartFailures = 0
+							a.handleApplyTimeout(cur)
+						} else {
+							a.failToFaultFromActive(cur, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, stopErr.Error())
+						}
+						doneCh <- true
+						return
+					}
+				}
+				if stopZapretOnFail {
+					_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
 				}
 				cur.consecutiveStartFailures++
 				if isApply {
@@ -449,6 +541,7 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 
 			select {
 			case <-opCtx.Done():
+				cleanupUnownedLaunch()
 				return
 			case stop := <-doneCh:
 				if stop {
@@ -468,6 +561,9 @@ func (a *Actor) launchStartWorker(st *actorState, gen uint64, srv store.StoredSe
 func (a *Actor) onCoreStarted(
 	st *actorState,
 	gen uint64,
+	launchID uint64,
+	exitCh <-chan CoreExitInfo,
+	zapretOwnerID uint64,
 	srv store.StoredServer,
 	mode enginev1.ConnectionMode,
 	targetTag string,
@@ -475,55 +571,137 @@ func (a *Actor) onCoreStarted(
 	spawnAt time.Time,
 	readyAt time.Time,
 	isApply bool,
+	overrideBal string,
+	overrideApplied bool,
 ) {
 	if st.generation != gen {
-		_ = a.cfg.runner.Stop(context.Background())
+		if st.state == StateIdle || st.state == StateOffline || st.state == StateSuspended || st.state == StateStopping || st.state == StateAttention || st.state == StateFault {
+			_, _ = a.stopRunnerIfLaunchID(context.Background(), launchID)
+			if zapretOwnerID != 0 {
+				_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+			}
+		}
 		return
 	}
 
+	effectiveTag := targetTag
+	if !isApply {
+		if overrideBal != "" {
+			if overrideApplied {
+				st.overrideActive = true
+				st.userPinnedOverride = true
+				st.pinnedBalancerTag = overrideBal
+				st.pinnedNodeTag = targetTag
+				effectiveTag = targetTag
+			} else {
+				st.overrideActive = false
+				st.userPinnedOverride = false
+				st.pinnedBalancerTag = ""
+				st.pinnedNodeTag = ""
+				effectiveTag = overrideBal
+			}
+		} else {
+			st.overrideActive = false
+			st.userPinnedOverride = false
+			st.pinnedBalancerTag = ""
+			st.pinnedNodeTag = ""
+			if bal := resolveBalancerForFallbackTag(srv, patchRes, targetTag); bal != "" {
+				effectiveTag = bal
+			} else {
+				effectiveTag = targetTag
+			}
+		}
+	}
+
+	prevActiveBalancer := st.activeBalancerTag
 	st.timing.TCoreSpawn = spawnAt
 	st.timing.TCoreReady = readyAt
 	st.activePatch = patchRes
-	st.activeEntryID = srv.EntryID
-	st.activeTag = targetTag
+	if !isApply || st.activeEntryID == "" {
+		st.activeEntryID = srv.EntryID
+	}
+	st.coreOwnerEntryID = srv.EntryID
+	st.activeTag = effectiveTag
 	st.activeBalancerTag = ""
-	if len(srv.BalancerTags) > 0 {
+	if slices.Contains(srv.BalancerTags, effectiveTag) {
+		st.activeBalancerTag = effectiveTag
+	} else if overrideBal != "" {
+		st.activeBalancerTag = overrideBal
+	} else if isApply && prevActiveBalancer != "" && slices.Contains(srv.BalancerTags, prevActiveBalancer) {
+		st.activeBalancerTag = prevActiveBalancer
+	} else if isApply && st.pinnedBalancerTag != "" && slices.Contains(srv.BalancerTags, st.pinnedBalancerTag) {
+		st.activeBalancerTag = st.pinnedBalancerTag
+	} else if bal := resolveBalancerForNodeTag(srv, patchRes, effectiveTag); bal != "" {
+		st.activeBalancerTag = bal
+	} else if len(srv.BalancerTags) > 0 {
 		st.activeBalancerTag = srv.BalancerTags[0]
 	}
 	st.mode = mode
 	st.connectedSince = a.cfg.now().Unix()
-	st.coreExited = a.cfg.runner.Exited()
+	st.coreExited = exitCh
+	st.connectNeedsCandidateSelection = false
+	st.connectEntryID = ""
+	st.connectTargetTag = ""
+	st.zapretStartPending = false
 
 	if isApply {
 		if _, err := a.transition(st, EventApplySubmitted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "settings applied, verifying connectivity"); err != nil {
 			return
 		}
 		resetTimer(&st.rollbackTimer, &st.rollbackC, a.cfg.timers.ApplyingRollbackTimeout)
+		if err := a.startWatchdogSession(st, WatchdogStartParams{
+			EntryID:     srv.EntryID,
+			OutboundTag: effectiveTag,
+			PoolTags:    poolTagsForTarget(&srv, patchRes, effectiveTag, st.activeBalancerTag, st.pinnedBalancerTag),
+			Ports:       patchRes.Ports,
+			ProbeAuth:   patchRes.ProbeAuth,
+			Profile:     st.settings.GetWatchdogProfile(),
+		}); err != nil {
+			log.Printf("orchestrator: watchdog start failed: %v", err)
+			a.resolvePendingConnect(st, nil)
+			a.handleApplyTimeout(st)
+			return
+		}
+		if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, srv.EntryID, st.activeTag); dbErr != nil {
+			log.Printf("orchestrator: failed to persist active_outbound_tag on apply: %v", dbErr)
+			a.resolvePendingConnect(st, nil)
+			a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, dbErr.Error())
+			return
+		}
 	} else {
+		if wErr := a.startWatchdogSession(st, WatchdogStartParams{
+			EntryID:     srv.EntryID,
+			OutboundTag: effectiveTag,
+			PoolTags:    poolTagsForTarget(&srv, patchRes, effectiveTag, st.activeBalancerTag, st.pinnedBalancerTag),
+			Ports:       patchRes.Ports,
+			ProbeAuth:   patchRes.ProbeAuth,
+			Profile:     st.settings.GetWatchdogProfile(),
+		}); wErr != nil {
+			log.Printf("orchestrator: watchdog start failed: %v", wErr)
+			a.handleOnCoreStartedFailure(st, gen, srv, mode, targetTag, "watchdog start failed: ", wErr)
+			return
+		}
+		if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, srv.EntryID, st.activeTag); dbErr != nil {
+			log.Printf("orchestrator: failed to persist active_outbound_tag on start: %v", dbErr)
+			a.stopWatchdogSession(st)
+			a.handleOnCoreStartedFailure(st, gen, srv, mode, targetTag, "active_outbound_tag write failed: ", dbErr)
+			return
+		}
 		if _, err := a.transition(st, EventCoreStarted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "core started; running Phase 2"); err != nil {
+			a.stopWatchdogSession(st)
 			return
 		}
 	}
 
-	_ = markLastUsedServer(a.ctx, a.cfg.store, st.activeSubID, srv.EntryID)
+	if st.activeEntryID == srv.EntryID {
+		_ = markLastUsedServer(a.ctx, a.cfg.store, st.activeSubID, srv.EntryID)
+	}
 	_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 		ActiveSubscriptionID: st.activeSubID,
-		ActiveEntryID:        srv.EntryID,
+		ActiveEntryID:        st.activeEntryID,
 		ActiveMode:           st.mode,
 		Settings:             st.settings,
 	}, a.cfg.now())
-
-	if a.cfg.watchdog != nil {
-		if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
-			EntryID:     srv.EntryID,
-			OutboundTag: targetTag,
-			Ports:       patchRes.Ports,
-			ProbeAuth:   patchRes.ProbeAuth,
-			Profile:     st.settings.GetWatchdogProfile(),
-		}); wErr == nil {
-			st.watchdogActive = true
-		}
-	}
 
 	a.resolvePendingConnect(st, nil)
 	a.beginPhase2(st, gen, isApply, false)
@@ -567,11 +745,13 @@ func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bo
 	sortCandidateServers(live)
 	chosen := live[0]
 	st.consecutiveStartFailures = 0
-	st.generation++
-	gen := st.generation
+	gen := a.bumpGeneration(st)
+	st.clearOverrideRPCDone = false
+	st.overrideInFlight = false
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	st.lastCoreCrashDetail = ""
 	st.overrideActive = false
+	st.userPinnedOverride = false
 	st.pinnedNodeTag = ""
 	st.pinnedBalancerTag = ""
 	st.activeBalancerTag = ""
@@ -582,6 +762,7 @@ func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bo
 	targetTag := pickServerTargetTag(chosen, "")
 	st.attemptedEntries[chosen.EntryID] = true
 	st.activeEntryID = chosen.EntryID
+	st.coreOwnerEntryID = chosen.EntryID
 	st.activeTag = targetTag
 	st.activeLatencyMs = chosen.LatencyMs
 
@@ -598,10 +779,35 @@ func (a *Actor) resolvePendingConnect(st *actorState, err error) {
 	}
 }
 
+func (a *Actor) ensureWatchdogMonitoring(st *actorState, isAfterNetSwap bool) error {
+	if a.cfg.watchdog == nil || st.watchdogActive || st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		return nil
+	}
+	if st.activePatch == nil || a.cfg.runner == nil || !a.cfg.runner.IsRunning() {
+		return fmt.Errorf("watchdog cannot start without active tunnel")
+	}
+	if wErr := a.startWatchdogSession(st, WatchdogStartParams{
+		EntryID:     a.sessionEntryID(st),
+		OutboundTag: st.activeTag,
+		PoolTags:    a.poolTagsForState(st, st.activeTag),
+		Ports:       st.activePatch.Ports,
+		ProbeAuth:   st.activePatch.ProbeAuth,
+		Profile:     st.settings.GetWatchdogProfile(),
+	}); wErr != nil {
+		return wErr
+	}
+	if isAfterNetSwap {
+		a.notifyWatchdogNetChanged(st)
+	}
+	return nil
+}
+
 func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNetSwap bool) {
 	cancelFn(&st.phase2Cancel)
 	resetTimer(&st.phase2Timer, &st.phase2C, a.cfg.timers.Phase2VerifyTimeout)
 	st.fromNetSwap = isAfterNetSwap
+	st.phase2AttemptID++
+	attemptID := st.phase2AttemptID
 
 	if st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.runner != nil && !a.cfg.runner.IsRunning() {
 		failReason := enginev1.ReasonCode_REASON_CODE_CORE_CRASH
@@ -613,7 +819,7 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 			}
 		}
 		a.post(func(cur *actorState) {
-			a.handlePhase2Result(cur, gen, Phase2Outcome{
+			a.handlePhase2Result(cur, gen, attemptID, Phase2Outcome{
 				Passed:     false,
 				ReasonCode: failReason,
 				Detail:     failDetail,
@@ -621,11 +827,34 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 		})
 		return
 	}
+	if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && a.cfg.zapret != nil && (st.zapretStartPending || !a.hasActiveZapretForMode(st.mode)) {
+		a.post(func(cur *actorState) {
+			a.handlePhase2Result(cur, gen, attemptID, Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+				Detail:     "zapret is not running",
+			})
+		})
+		return
+	}
+
+	if wErr := a.ensureWatchdogMonitoring(st, isAfterNetSwap); wErr != nil {
+		log.Printf("orchestrator: watchdog start failed in beginPhase2: %v", wErr)
+		a.post(func(cur *actorState) {
+			a.handlePhase2Result(cur, gen, attemptID, Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+				Detail:     "watchdog start failed: " + wErr.Error(),
+			})
+		})
+		return
+	}
+	a.resolvePendingConnect(st, nil)
 
 	verifier := a.cfg.phase2
 	if verifier == nil || (st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.activePatch == nil) {
 		a.post(func(cur *actorState) {
-			a.handlePhase2Result(cur, gen, Phase2Outcome{
+			a.handlePhase2Result(cur, gen, attemptID, Phase2Outcome{
 				Passed:      true,
 				LatencyMs:   cur.activeLatencyMs,
 				FirstByteAt: a.cfg.now(),
@@ -644,7 +873,7 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 		probeAuth = st.activePatch.ProbeAuth
 	}
 	params := Phase2Params{
-		EntryID:        st.activeEntryID,
+		EntryID:        a.sessionEntryID(st),
 		OutboundTag:    st.activeTag,
 		ProbePort:      probePort,
 		ProbeAuth:      probeAuth,
@@ -656,8 +885,15 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 
 	go func() {
 		outcome := verifier.Verify(pCtx, params)
+		if deadline, ok := pCtx.Deadline(); (ok && !time.Now().Before(deadline)) || errors.Is(pCtx.Err(), context.DeadlineExceeded) {
+			outcome = Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_NODE_TIMEOUT,
+				Detail:     "phase 2 verification timeout",
+			}
+		}
 		a.post(func(cur *actorState) {
-			a.handlePhase2Result(cur, gen, outcome)
+			a.handlePhase2Result(cur, gen, attemptID, outcome)
 		})
 	}()
 }
@@ -665,23 +901,39 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 // ReportPhase2Result delivers an external Phase 2 verification outcome to the actor.
 func (a *Actor) ReportPhase2Result(ctx context.Context, outcome Phase2Outcome) error {
 	return a.do(ctx, func(st *actorState) {
-		a.handlePhase2Result(st, st.generation, outcome)
+		a.handlePhase2Result(st, st.generation, st.phase2AttemptID, outcome)
 	})
 }
 
-func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Outcome) {
-	if st.generation != gen {
+func (a *Actor) handlePhase2Result(st *actorState, gen, attemptID uint64, outcome Phase2Outcome) {
+	if st.generation != gen || st.phase2AttemptID != attemptID {
 		return
 	}
 	if st.state != StateConnectedUnverified && st.state != StateVerifying {
 		return
 	}
 	stopTimer(&st.phase2Timer, &st.phase2C)
+	cancelFn(&st.phase2Cancel)
+	st.phase2AttemptID++
 
 	if outcome.Passed {
+		if wErr := a.ensureWatchdogMonitoring(st, st.fromNetSwap); wErr != nil {
+			log.Printf("orchestrator: watchdog monitoring inactive on Phase 2 pass: %v", wErr)
+			a.handlePhase2Result(st, gen, st.phase2AttemptID, Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+				Detail:     "watchdog start failed: " + wErr.Error(),
+			})
+			return
+		}
+		a.resolvePendingConnect(st, nil)
 		stopTimer(&st.rollbackTimer, &st.rollbackC)
 		st.fromApplying = false
 		st.fromNetSwap = false
+		st.prevWorkingOverrideActive = false
+		st.prevWorkingUserPinned = false
+		st.prevWorkingPinnedBalancer = ""
+		st.prevWorkingPinnedNode = ""
 		st.consecutiveStartFailures = 0
 		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 		st.lastCoreCrashDetail = ""
@@ -713,11 +965,12 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 			return
 		}
 		a.armDriftTimer(st)
-		if a.cfg.subStore != nil && st.activeEntryID != "" {
+		ownerID := a.sessionEntryID(st)
+		if a.cfg.subStore != nil && ownerID != "" {
 			nowUnix := a.cfg.now().Unix()
 			if st.network.FingerprintID != "" {
 				_ = a.cfg.subStore.UpsertLastGoodCache(a.ctx, store.LastGoodEntry{
-					EntryID:        st.activeEntryID,
+					EntryID:        ownerID,
 					NetFingerprint: st.network.FingerprintID,
 					LatencyMs:      st.activeLatencyMs,
 					VerifiedAtUnix: nowUnix,
@@ -725,7 +978,7 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 			}
 			if st.exitIP != "" || st.exitCountryCode != "" {
 				_ = a.cfg.subStore.UpsertGeoCache(a.ctx, store.GeoCacheEntry{
-					EntryID:       st.activeEntryID,
+					EntryID:       ownerID,
 					ExitIP:        st.exitIP,
 					CountryCode:   st.exitCountryCode,
 					UpdatedAtUnix: nowUnix,
@@ -761,21 +1014,23 @@ func (a *Actor) handlePhase2Result(st *actorState, gen uint64, outcome Phase2Out
 			st.fromNetSwap = false
 			a.stopActiveCoreAndZapret(st)
 			_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, reason, detail)
+			a.resolvePendingConnect(st, fmt.Errorf("%s", detail))
 			return
 		}
 		// Retry verification if below fault threshold.
-		go func(retryGen uint64, netSwap bool) {
+		retryToken := st.phase2AttemptID
+		go func(retryGen, token uint64, netSwap bool) {
 			select {
 			case <-a.ctx.Done():
 				return
 			case <-time.After(15 * time.Millisecond):
 			}
 			a.post(func(cur *actorState) {
-				if cur.generation == retryGen && cur.state == StateVerifying {
+				if cur.generation == retryGen && cur.state == StateVerifying && cur.phase2AttemptID == token {
 					a.beginPhase2(cur, retryGen, false, netSwap)
 				}
 			})
-		}(gen, st.fromNetSwap)
+		}(gen, retryToken, st.fromNetSwap)
 		return
 	}
 	degradeReason := reason
@@ -793,10 +1048,14 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	if _, err := a.transition(st, EventApplyTimeout15s, GuardContext{FromApplying: st.fromApplying}, enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED, "15s apply timeout; rolling back"); err != nil {
 		return
 	}
-	st.generation++
+	a.bumpGeneration(st)
 	st.fromApplying = false
 	st.fromNetSwap = false
+	st.zapretStartPending = false
 	st.consecutiveStartFailures = 0
+	wasClearedRPC := st.clearOverrideRPCDone
+	st.clearOverrideRPCDone = false
+	st.overrideInFlight = false
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	st.lastCoreCrashDetail = ""
 	stopTimer(&st.phase2Timer, &st.phase2C)
@@ -806,6 +1065,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	cancelFn(&st.phase2Cancel)
 
 	prevModeBeforeRollback := st.mode
+	prevActiveBalancer := st.activeBalancerTag
 	if st.prevWorkingSettings != nil {
 		st.settings = cloneSettings(st.prevWorkingSettings)
 		if st.prevWorkingMode != enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {
@@ -814,6 +1074,11 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
 			st.activeEntryID = ""
 			st.activeTag = ""
+			st.overrideActive = false
+			st.userPinnedOverride = false
+			st.pinnedBalancerTag = ""
+			st.pinnedNodeTag = ""
+			st.activeBalancerTag = ""
 		} else {
 			if st.prevWorkingEntryID != "" {
 				st.activeEntryID = st.prevWorkingEntryID
@@ -821,7 +1086,15 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 			if st.prevWorkingTag != "" {
 				st.activeTag = st.prevWorkingTag
 			}
+			st.overrideActive = st.prevWorkingOverrideActive
+			st.userPinnedOverride = st.prevWorkingUserPinned
+			st.pinnedBalancerTag = st.prevWorkingPinnedBalancer
+			st.pinnedNodeTag = st.prevWorkingPinnedNode
 		}
+		st.prevWorkingOverrideActive = false
+		st.prevWorkingUserPinned = false
+		st.prevWorkingPinnedBalancer = ""
+		st.prevWorkingPinnedNode = ""
 		_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 			ActiveSubscriptionID: st.activeSubID,
 			ActiveEntryID:        st.activeEntryID,
@@ -829,70 +1102,191 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 			Settings:             st.settings,
 		}, a.cfg.now())
 	}
+	if wasClearedRPC && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		poolTag := st.activeBalancerTag
+		if poolTag == "" {
+			poolTag = st.pinnedBalancerTag
+		}
+		if poolTag == "" {
+			poolTag = prevActiveBalancer
+		}
+		if poolTag == "" && a.cfg.subStore != nil && st.activeEntryID != "" {
+			if srv, sErr := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); sErr == nil {
+				poolTag = resolveBalancerTagForServer(*srv, st.activePatch, st.activeTag)
+			}
+		}
+		st.overrideActive = false
+		st.userPinnedOverride = false
+		st.pinnedBalancerTag = ""
+		st.pinnedNodeTag = ""
+		if poolTag != "" {
+			st.activeTag = poolTag
+			st.prevWorkingTag = poolTag
+		}
+	}
 
 	// Restart core with restored settings if possible, then transition Rollback -> Verifying (TR-15).
 	st.coreExited = nil
 	st.activePatch = nil
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
-	}
-	_ = a.cfg.runner.Stop(context.Background())
+	st.coreOwnerEntryID = ""
+	a.stopWatchdogSession(st)
+	stopErr := a.stopRunnerChecked(context.Background())
 
 	restarted := false
-	if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+	var rollbackDBErr error
+	var zapretErr error
+	if stopErr != nil {
+		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_VPN && prevModeBeforeRollback != enginev1.ConnectionMode_CONNECTION_MODE_VPN {
+			_ = a.stopZapretAll(context.Background())
+		}
+	} else if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
 		if a.cfg.zapret != nil {
-			_ = a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil)
+			if _, zErr := a.startZapretOwned(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); zErr != nil {
+				zapretErr = zErr
+				_ = a.stopZapretAll(context.Background())
+			}
 		}
 	} else {
-		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_VPN && prevModeBeforeRollback != enginev1.ConnectionMode_CONNECTION_MODE_VPN && a.cfg.zapret != nil {
-			_ = a.cfg.zapret.Stop(context.Background())
+		if st.mode == enginev1.ConnectionMode_CONNECTION_MODE_VPN && prevModeBeforeRollback != enginev1.ConnectionMode_CONNECTION_MODE_VPN {
+			_ = a.stopZapretAll(context.Background())
 		}
 		if a.cfg.subStore != nil && st.activeEntryID != "" {
 			if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
 				if patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm); pErr == nil {
-					if tErr := a.cfg.adapter.TestXray(a.ctx, string(patchRes.TrimmedTestJSON)); tErr == nil {
-						if rErr := a.cfg.runner.Start(a.ctx, CoreStartConfig{
-							ConfigJSON:               string(patchRes.ConfigJSON),
-							TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
-							RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
-							ProbePort:                patchRes.Ports.ProbePort,
-						}); rErr == nil {
-							st.activePatch = patchRes
-							st.coreExited = a.cfg.runner.Exited()
-							restarted = true
+					if exitCh, rErr := a.testAndStartRunner(a.ctx, string(patchRes.TrimmedTestJSON), CoreStartConfig{
+						ConfigJSON:               string(patchRes.ConfigJSON),
+						TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+						RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+						ProbePort:                patchRes.Ports.ProbePort,
+					}); rErr == nil {
+						st.activePatch = patchRes
+						st.coreExited = exitCh
+						st.coreOwnerEntryID = st.activeEntryID
+						switch {
+						case slices.Contains(srv.BalancerTags, st.activeTag):
+							st.activeBalancerTag = st.activeTag
+						case st.pinnedBalancerTag != "" && slices.Contains(srv.BalancerTags, st.pinnedBalancerTag):
+							st.activeBalancerTag = st.pinnedBalancerTag
+						case prevActiveBalancer != "" && slices.Contains(srv.BalancerTags, prevActiveBalancer):
+							st.activeBalancerTag = prevActiveBalancer
+						default:
+							if bal := resolveBalancerForNodeTag(*srv, patchRes, st.activeTag); bal != "" {
+								st.activeBalancerTag = bal
+							} else if len(srv.BalancerTags) > 0 {
+								st.activeBalancerTag = srv.BalancerTags[0]
+							} else {
+								st.activeBalancerTag = ""
+							}
 						}
+						restarted = true
 					}
 				}
 			}
 		}
-		if restarted && st.mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID && a.cfg.zapret != nil && st.activePatch != nil {
-			_ = a.cfg.zapret.StartForMode(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_HYBRID, st.activePatch)
+		if restarted && st.overrideActive && st.pinnedBalancerTag != "" && st.pinnedNodeTag != "" && a.cfg.routing != nil && st.activePatch != nil && st.activePatch.Ports.APIPort > 0 {
+			ovCtx, ovCancel := context.WithTimeout(a.ctx, 300*time.Millisecond)
+			oErr := a.cfg.routing.OverrideBalancerTarget(ovCtx, st.activePatch.Ports.APIPort, st.pinnedBalancerTag, st.pinnedNodeTag)
+			ovCancel()
+			if oErr != nil {
+				log.Printf("orchestrator: rollback OverrideBalancerTarget failed: %v", oErr)
+				chkCtx, chkCancel := context.WithTimeout(a.ctx, 300*time.Millisecond)
+				confirmed, safePool, chkErr := a.confirmOrClearBalancerOverride(chkCtx, st.activePatch.Ports.APIPort, st.pinnedBalancerTag, st.pinnedNodeTag)
+				chkCancel()
+				switch {
+				case confirmed:
+					if st.activeEntryID != "" && st.activeTag != "" {
+						if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, st.activeEntryID, st.activeTag); dbErr != nil {
+							rollbackDBErr = dbErr
+						}
+					}
+				case safePool:
+					st.overrideActive = false
+					st.userPinnedOverride = false
+					st.pinnedBalancerTag = ""
+					st.pinnedNodeTag = ""
+					if st.activeBalancerTag != "" {
+						st.activeTag = st.activeBalancerTag
+						if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, st.activeEntryID, st.activeTag); dbErr != nil {
+							rollbackDBErr = dbErr
+						}
+					}
+				default:
+					if repErr := a.replaceCoreUnpinnedOnRollback(st, prevActiveBalancer); repErr != nil {
+						restarted = false
+						rollbackDBErr = repErr
+						if rollbackDBErr == nil {
+							rollbackDBErr = chkErr
+						}
+					} else if st.activeEntryID != "" && st.activeTag != "" {
+						if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, st.activeEntryID, st.activeTag); dbErr != nil {
+							rollbackDBErr = dbErr
+						}
+					}
+				}
+			} else if st.activeEntryID != "" && st.activeTag != "" {
+				if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, st.activeEntryID, st.activeTag); dbErr != nil {
+					rollbackDBErr = dbErr
+				}
+			}
+		} else if restarted && st.activeEntryID != "" && st.activeTag != "" {
+			if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, st.activeEntryID, st.activeTag); dbErr != nil {
+				rollbackDBErr = dbErr
+			}
+		}
+		if restarted && rollbackDBErr == nil && st.mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID && a.cfg.zapret != nil && st.activePatch != nil {
+			if _, zErr := a.startZapretOwned(a.ctx, enginev1.ConnectionMode_CONNECTION_MODE_HYBRID, st.activePatch); zErr != nil {
+				zapretErr = zErr
+				restarted = false
+				st.coreExited = nil
+				st.activePatch = nil
+				st.coreOwnerEntryID = ""
+				if sErr := a.stopRunnerChecked(context.Background()); sErr != nil {
+					stopErr = sErr
+				}
+				_ = a.stopZapretAll(context.Background())
+			}
 		}
 	}
 
+	if stopErr != nil {
+		a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, stopErr.Error())
+		return
+	}
+	if rollbackDBErr != nil {
+		a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, rollbackDBErr.Error())
+		return
+	}
+	if zapretErr != nil {
+		a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, zapretErr.Error())
+		return
+	}
 	if _, err := a.transition(st, EventRollbackRestored, GuardContext{}, enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED, "restored previous working config"); err != nil {
 		return
 	}
 	if restarted && a.cfg.watchdog != nil && st.activePatch != nil {
-		if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
-			EntryID:     st.activeEntryID,
+		if wErr := a.startWatchdogSession(st, WatchdogStartParams{
+			EntryID:     a.sessionEntryID(st),
 			OutboundTag: st.activeTag,
+			PoolTags:    a.poolTagsForState(st, st.activeTag),
 			Ports:       st.activePatch.Ports,
 			ProbeAuth:   st.activePatch.ProbeAuth,
 			Profile:     st.settings.GetWatchdogProfile(),
-		}); wErr == nil {
-			st.watchdogActive = true
+		}); wErr != nil {
+			log.Printf("orchestrator: watchdog start failed after rollback: %v", wErr)
+			st.phase2AttemptID++
+			a.handlePhase2Result(st, st.generation, st.phase2AttemptID, Phase2Outcome{
+				Passed:     false,
+				ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+				Detail:     "watchdog start failed: " + wErr.Error(),
+			})
+			return
 		}
 	}
 	a.beginPhase2(st, st.generation, false, false)
 }
 
 func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
-	}
+	a.stopWatchdogSession(st)
 	if st.state == StateStopping || st.state == StateIdle || st.state == StateAttention || st.state == StateFault {
 		return
 	}
@@ -927,31 +1321,177 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 }
 
 func (a *Actor) stopActiveCoreAndZapret(st *actorState) {
-	st.generation++
+	a.bumpGeneration(st)
 	stopTransientTimersAndWorkers(st)
 	st.coreExited = nil
 	st.activePatch = nil
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
+	st.coreOwnerEntryID = ""
+	st.clearOverrideRPCDone = false
+	st.overrideInFlight = false
+	st.watchdogEpochInvalidated = false
+	st.connectEntryID = ""
+	st.connectTargetTag = ""
+	st.connectNeedsCandidateSelection = false
+	st.zapretStartPending = false
+	st.disconnectPending = false
+	a.stopWatchdogSession(st)
+	_ = a.stopRunner(context.Background())
+	_ = a.stopZapretAll(context.Background())
+}
+
+func (a *Actor) confirmOrClearBalancerOverride(ctx context.Context, apiPort int, balancerTag, targetTag string) (confirmed bool, safePool bool, err error) {
+	if a.cfg.routing == nil || apiPort <= 0 || balancerTag == "" {
+		return false, false, fmt.Errorf("routing client unavailable")
 	}
-	if a.cfg.runner != nil {
-		_ = a.cfg.runner.Stop(context.Background())
+	info, gErr := a.cfg.routing.GetBalancerInfo(ctx, apiPort, balancerTag)
+	if ctx.Err() != nil {
+		return false, false, ctx.Err()
 	}
-	if a.cfg.zapret != nil {
-		_ = a.cfg.zapret.Stop(context.Background())
+	if gErr == nil && info != nil {
+		if info.OverrideTarget == targetTag {
+			return true, false, nil
+		}
+		if info.OverrideTarget == "" {
+			return false, true, nil
+		}
 	}
+	cErr := a.cfg.routing.OverrideBalancerTarget(ctx, apiPort, balancerTag, "")
+	if ctx.Err() != nil {
+		return false, false, ctx.Err()
+	}
+	if cErr == nil {
+		return false, true, nil
+	}
+	return false, false, cErr
+}
+
+func (a *Actor) replaceCoreUnpinnedOnRollback(st *actorState, prevActiveBalancer string) error {
+	st.coreExited = nil
+	st.activePatch = nil
+	if stopErr := a.stopRunnerChecked(context.Background()); stopErr != nil {
+		return stopErr
+	}
+	poolTag := st.activeBalancerTag
+	if poolTag == "" {
+		poolTag = prevActiveBalancer
+	}
+	if poolTag == "" {
+		poolTag = st.pinnedBalancerTag
+	}
+	st.overrideActive = false
+	st.userPinnedOverride = false
+	st.pinnedBalancerTag = ""
+	st.pinnedNodeTag = ""
+	if a.cfg.subStore == nil || st.activeEntryID == "" {
+		return fmt.Errorf("missing server to replace core on rollback")
+	}
+	srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
+	if err != nil {
+		return err
+	}
+	if poolTag == "" {
+		poolTag = resolveBalancerTagForServer(*srv, nil, st.activeTag)
+	}
+	if poolTag != "" {
+		st.activeBalancerTag = poolTag
+		st.activeTag = poolTag
+	}
+	patchRes, pErr := a.preparePatchedConfig(*srv, st.settings, st.mode, st.activeTag, a.cfg.zapretDir, a.cfg.prewarm)
+	if pErr != nil {
+		return pErr
+	}
+	exitCh, err := a.testAndStartRunner(a.ctx, string(patchRes.TrimmedTestJSON), CoreStartConfig{
+		ConfigJSON:               string(patchRes.ConfigJSON),
+		TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
+		RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
+		ProbePort:                patchRes.Ports.ProbePort,
+	})
+	if err != nil {
+		return err
+	}
+	st.activePatch = patchRes
+	st.coreExited = exitCh
+	st.coreOwnerEntryID = st.activeEntryID
+	if st.activeBalancerTag == "" {
+		if bal := resolveBalancerTagForServer(*srv, patchRes, st.activeTag); bal != "" {
+			st.activeBalancerTag = bal
+			st.activeTag = bal
+		}
+	}
+	return nil
+}
+
+func (a *Actor) handleOnCoreStartedFailure(
+	st *actorState,
+	gen uint64,
+	srv store.StoredServer,
+	mode enginev1.ConnectionMode,
+	targetTag string,
+	detailPrefix string,
+	cause error,
+) {
+	stopErr := a.stopRunnerChecked(context.Background())
+	if mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
+		_ = a.stopZapretAll(context.Background())
+	}
+	st.coreExited = nil
+	st.activePatch = nil
+	st.coreOwnerEntryID = ""
+	if stopErr != nil {
+		a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, stopErr.Error())
+		return
+	}
+	st.consecutiveStartFailures++
+	threshold := a.cfg.timers.ConsecutiveStartFailuresForFault
+	if threshold <= 0 {
+		threshold = 3
+	}
+	if st.consecutiveStartFailures >= threshold {
+		_, _ = a.transition(st, EventCoreStartFailed, GuardContext{ConsecutiveFailures: st.consecutiveStartFailures}, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, detailPrefix+cause.Error())
+		a.resolvePendingConnect(st, cause)
+		return
+	}
+	go func(retryGen uint64) {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(10 * time.Millisecond):
+		}
+		a.post(func(cur *actorState) {
+			if cur.generation == retryGen && cur.state == StateStarting {
+				a.launchStartWorker(cur, retryGen, srv, mode, targetTag, false)
+			}
+		})
+	}(gen)
 }
 
 func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
+	cancelFn(&st.pingCancel)
 	if st.state == StateIdle {
 		if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
-			a.stopActiveCoreAndZapret(st)
+			a.stopWatchdogSession(st)
+			stopErr := a.stopRunnerChecked(context.Background())
+			_ = a.stopZapretAll(context.Background())
+			if stopErr != nil {
+				reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+				return
+			}
+			st.coreExited = nil
+			st.activePatch = nil
 		}
 		reply <- connectOutcome{status: a.buildStatus(st)}
 		return
 	}
 	if st.state == StateAttention || st.state == StateFault {
+		if a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+			a.stopWatchdogSession(st)
+			stopErr := a.stopRunnerChecked(context.Background())
+			_ = a.stopZapretAll(context.Background())
+			if stopErr != nil {
+				reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
+				return
+			}
+		}
 		a.stopActiveCoreAndZapret(st)
 		_, _ = a.transition(st, EventUserResetOrReconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "disconnect cleared terminal state")
 		st.consecutiveStartFailures = 0
@@ -962,39 +1502,135 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 		return
 	}
 
-	st.generation++
+	gen := a.bumpGeneration(st)
 	stopTransientTimersAndWorkers(st)
-	st.coreExited = nil
-	st.overrideActive = false
-	st.pinnedNodeTag = ""
-	st.pinnedBalancerTag = ""
-	st.activeBalancerTag = ""
-	if st.flapGuard != nil {
-		st.flapGuard.Reset()
-	}
-	if st.backoff != nil {
-		st.backoff.Reset()
+	st.disconnectPending = true
+	if st.state != StateStopping {
+		if _, err := a.transition(st, EventDisconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "stopping core"); err != nil {
+			st.disconnectPending = false
+			reply <- connectOutcome{status: a.buildStatus(st), err: err}
+			return
+		}
 	}
 
-	if _, err := a.transition(st, EventDisconnect, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "stopping core"); err != nil {
-		reply <- connectOutcome{status: a.buildStatus(st), err: err}
+	a.stopWatchdogSession(st)
+	stopErr := a.stopRunnerChecked(context.Background())
+	_ = a.stopZapretAll(context.Background())
+	if stopErr != nil {
+		a.resolvePendingConnect(st, context.Canceled)
+		reply <- connectOutcome{status: a.buildStatus(st), err: stopErr}
 		return
 	}
+	st.coreExited = nil
+	st.activePatch = nil
 
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
-	}
-	_ = a.cfg.runner.Stop(context.Background())
-	if a.cfg.zapret != nil {
-		_ = a.cfg.zapret.Stop(context.Background())
+	resetEntryID, resetTag := computeDisconnectResetTarget(st)
+	finishDisconnect := func(cur *actorState) {
+		a.finalizeDisconnectedState(cur, resetEntryID, resetTag)
+		a.resolvePendingConnect(cur, context.Canceled)
+		reply <- connectOutcome{status: a.buildStatus(cur)}
 	}
 
-	_, _ = a.transition(st, EventCoreStopped, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "core stopped")
-	st.consecutiveStartFailures = 0
-	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
-	st.lastCoreCrashDetail = ""
-	st.attemptedEntries = nil
-	a.resolvePendingConnect(st, context.Canceled)
-	reply <- connectOutcome{status: a.buildStatus(st)}
+	if a.cfg.store != nil && resetEntryID != "" && resetTag != "" {
+		if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, resetEntryID, resetTag); dbErr != nil {
+			attempts := a.tagPersistRetryLimit()
+			if attempts <= 1 {
+				a.resolvePendingConnect(st, context.Canceled)
+				reply <- connectOutcome{status: a.buildStatus(st), err: dbErr}
+				return
+			}
+			entryID := resetEntryID
+			go func(lastErr error) {
+				for i := 1; i < attempts; i++ {
+					select {
+					case <-a.ctx.Done():
+						reply <- connectOutcome{err: ErrActorClosed}
+						return
+					case <-time.After(10 * time.Millisecond):
+					}
+					type retryRes struct {
+						stale bool
+						done  bool
+						err   error
+					}
+					res, callErr := callActor(a, a.ctx, func(cur *actorState) retryRes {
+						if cur.generation != gen || cur.state != StateStopping {
+							reply <- connectOutcome{status: a.buildStatus(cur), err: context.Canceled}
+							return retryRes{stale: true}
+						}
+						if wErr := updateServerActiveTag(a.ctx, a.cfg.store, entryID, resetTag); wErr != nil {
+							if i+1 < attempts {
+								return retryRes{err: wErr}
+							}
+							a.resolvePendingConnect(cur, context.Canceled)
+							reply <- connectOutcome{status: a.buildStatus(cur), err: wErr}
+							return retryRes{done: true, err: wErr}
+						}
+						finishDisconnect(cur)
+						return retryRes{done: true}
+					})
+					if callErr != nil {
+						reply <- connectOutcome{err: callErr}
+						return
+					}
+					if res.stale || res.done {
+						return
+					}
+					lastErr = res.err
+				}
+				reply <- connectOutcome{err: lastErr}
+			}(dbErr)
+			return
+		}
+	}
+
+	finishDisconnect(st)
+}
+
+func computeDisconnectResetTarget(st *actorState) (string, string) {
+	resetEntryID := st.coreOwnerEntryID
+	if resetEntryID == "" {
+		resetEntryID = st.activeEntryID
+	}
+	resetTag := st.pinnedBalancerTag
+	if resetTag == "" {
+		resetTag = st.activeBalancerTag
+	}
+	return resetEntryID, resetTag
+}
+
+func (a *Actor) finalizeDisconnectedState(cur *actorState, resetEntryID, resetTag string) {
+	if resetTag != "" && (cur.activeEntryID == "" || cur.activeEntryID == resetEntryID) {
+		cur.activeTag = resetTag
+	} else if cur.activeEntryID != "" && cur.activeEntryID != resetEntryID && a.cfg.subStore != nil {
+		if selSrv, sErr := a.cfg.subStore.GetServer(a.ctx, cur.activeEntryID); sErr == nil {
+			cur.activeTag = pickServerTargetTag(*selSrv, "")
+		}
+	}
+	cur.coreOwnerEntryID = ""
+	cur.overrideActive = false
+	cur.userPinnedOverride = false
+	cur.pinnedNodeTag = ""
+	cur.pinnedBalancerTag = ""
+	cur.activeBalancerTag = ""
+	cur.clearOverrideRPCDone = false
+	cur.overrideInFlight = false
+	cur.watchdogEpochInvalidated = false
+	cur.connectEntryID = ""
+	cur.connectTargetTag = ""
+	cur.connectNeedsCandidateSelection = false
+	cur.zapretStartPending = false
+	cur.disconnectPending = false
+	if cur.flapGuard != nil {
+		cur.flapGuard.Reset()
+	}
+	if cur.backoff != nil {
+		cur.backoff.Reset()
+	}
+	_, _ = a.transition(cur, EventCoreStopped, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "core stopped")
+	cur.consecutiveStartFailures = 0
+	cur.clearTagPersistFailures = 0
+	cur.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
+	cur.lastCoreCrashDetail = ""
+	cur.attemptedEntries = nil
 }

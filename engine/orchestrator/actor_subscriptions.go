@@ -499,9 +499,13 @@ func (a *Actor) SelectServer(ctx context.Context, req *enginev1.SelectServerRequ
 		reconnectMode   enginev1.ConnectionMode
 	}
 	sel, err := callActor(a, ctx, func(st *actorState) selectOutcome {
+		st.selectServerSeq++
 		st.activeEntryID = srv.EntryID
 		st.activeSubID = srv.SubscriptionID
-		st.activeTag = pickServerTargetTag(*srv, "")
+		if !IsActiveState(st.state) && st.state != StateStopping {
+			st.activeTag = pickServerTargetTag(*srv, "")
+			st.coreOwnerEntryID = srv.EntryID
+		}
 		_ = markLastUsedServer(a.ctx, a.cfg.store, srv.SubscriptionID, srv.EntryID)
 		_ = saveSessionState(a.ctx, a.cfg.store, &persistedSession{
 			ActiveSubscriptionID: st.activeSubID,
@@ -551,11 +555,11 @@ func (a *Actor) ToggleFavorite(ctx context.Context, entryID string, fav bool) er
 }
 
 func (a *Actor) isCoreActiveForPing(ctx context.Context) bool {
-	if a.cfg.adapter.GetXrayState() == libxray.StateRunning || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
+	if a.stopUnconfirmed.Load() || a.cfg.adapter.GetXrayState() == libxray.StateRunning || (a.cfg.runner != nil && a.cfg.runner.IsRunning()) {
 		return true
 	}
 	active, err := callActor(a, ctx, func(st *actorState) bool {
-		return IsActiveState(st.state)
+		return IsActiveState(st.state) || st.state == StateStopping
 	})
 	return err != nil || active
 }
@@ -613,11 +617,23 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 	}
 
 	pingCtx, cancel := context.WithCancel(a.ctx)
-	_ = a.do(ctx, func(st *actorState) {
+	active, err := callActor(a, ctx, func(st *actorState) bool {
+		if IsActiveState(st.state) || st.state == StateStopping {
+			return true
+		}
 		cancelFn(&st.pingCancel)
 		st.pingCancel = cancel
 		st.pingOpID = opID
+		return false
 	})
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	if active {
+		cancel()
+		return nil, libxray.ErrXrayRunning
+	}
 
 	pingURL := a.cfg.pingURL
 	go func() {
@@ -638,25 +654,21 @@ func (a *Actor) PingServers(ctx context.Context, req *enginev1.PingServersReques
 		}
 
 		for start := 0; start < len(list); start += libxray.MaxPingBatchConfigs {
-			if pingCtx.Err() != nil || a.isCoreActiveForPing(pingCtx) {
-				emitCancelled()
-				return
-			}
 			end := min(start+libxray.MaxPingBatchConfigs, len(list))
 			cfgs := make([]string, 0, end-start)
 			for i := start; i < end; i++ {
 				cfgs = append(cfgs, string(list[i].probeCfg.JSON))
 			}
-			results, err := a.cfg.adapter.PingBatch(pingCtx, libxray.PingBatchRequest{
+			blocked, results, err := a.pingBatchSerialized(pingCtx, libxray.PingBatchRequest{
 				Configs: cfgs,
 				URL:     pingURL,
 				Timeout: 4 * time.Second,
-			})
+			}, func() bool { return a.coreSessionActive.Load() })
+			if blocked || pingCtx.Err() != nil || a.coreSessionActive.Load() || (err != nil && errors.Is(err, libxray.ErrXrayRunning)) {
+				emitCancelled()
+				return
+			}
 			if err != nil {
-				if errors.Is(err, libxray.ErrXrayRunning) || pingCtx.Err() != nil || a.isCoreActiveForPing(pingCtx) {
-					emitCancelled()
-					return
-				}
 				log.Printf("orchestrator: ping batch (%d..%d) failed: %v", start, end, err)
 			}
 			for offset := 0; offset < end-start; offset++ {
@@ -789,7 +801,7 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 			cfg:          cfg,
 			mode:         st.mode,
 			settings:     cloneSettings(st.settings),
-			entryID:      st.activeEntryID,
+			entryID:      a.sessionEntryID(st),
 			subID:        st.activeSubID,
 			activeTarget: activeTarget,
 		}
@@ -1030,13 +1042,19 @@ func (a *Actor) loadCandidateServers(subID, explicitEntryID string) ([]store.Sto
 		return nil, err
 	}
 	out := make([]store.StoredServer, 0, len(rows))
+	var lastMatErr error
 	for _, r := range rows {
 		if r.Class != subscription.ClassStub {
 			if err := a.materializeServer(a.ctx, &r); err != nil {
-				return nil, err
+				log.Printf("orchestrator: skipping unmaterializable candidate %s: %v", r.EntryID, err)
+				lastMatErr = err
+				continue
 			}
 			out = append(out, r)
 		}
+	}
+	if len(out) == 0 && lastMatErr != nil {
+		return nil, lastMatErr
 	}
 	sortCandidateServers(out)
 	return out, nil
@@ -1180,11 +1198,11 @@ func pickServerTargetTag(srv store.StoredServer, override string) string {
 	if strings.TrimSpace(override) != "" {
 		return strings.TrimSpace(override)
 	}
-	if srv.ActiveOutboundTag != "" {
-		return srv.ActiveOutboundTag
-	}
 	if len(srv.BalancerTags) > 0 {
 		return srv.BalancerTags[0]
+	}
+	if srv.ActiveOutboundTag != "" {
+		return srv.ActiveOutboundTag
 	}
 	if len(srv.Nodes) > 0 {
 		return srv.Nodes[0].Tag

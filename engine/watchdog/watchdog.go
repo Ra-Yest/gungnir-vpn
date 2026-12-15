@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,7 @@ const (
 type Signal struct {
 	Kind        SignalKind
 	SessionID   uint64
+	NetEpoch    uint64
 	EntryID     string
 	OutboundTag string
 	ReasonCode  enginev1.ReasonCode
@@ -49,6 +51,7 @@ type Signal struct {
 type SessionConfig struct {
 	EntryID       string
 	OutboundTag   string
+	PoolTags      []string // Real outbound tags when OutboundTag is an unpinned balancer.
 	DirectTag     string
 	Ports         patcher.AllocatedPorts
 	ProbeAuth     patcher.ProbeAuth
@@ -78,6 +81,8 @@ type Config struct {
 
 type activeSession struct {
 	id       uint64
+	netEpoch uint64
+	probeSeq uint64
 	cfg      SessionConfig
 	stats    StatsSource
 	detector *Detector
@@ -106,6 +111,7 @@ type Watchdog struct {
 	lifeCancel   context.CancelFunc
 
 	mu        sync.Mutex
+	lifeMu    sync.Mutex
 	closed    bool
 	sessionID uint64
 	session   *activeSession
@@ -158,19 +164,39 @@ func New(cfg Config) *Watchdog {
 	}
 }
 
+// ActiveSessionID identifies the current session, or zero when stopped.
+func (w *Watchdog) ActiveSessionID() uint64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.session == nil {
+		return 0
+	}
+	return w.session.id
+}
+
+// ActiveNetEpoch identifies the current session's network epoch, or zero when stopped.
+func (w *Watchdog) ActiveNetEpoch() uint64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.session == nil {
+		return 0
+	}
+	return w.session.netEpoch
+}
+
 // Signals returns a read-only channel of Watchdog signals for orchestrator consumption.
 func (w *Watchdog) Signals() <-chan Signal {
 	return w.signals
 }
 
-func (w *Watchdog) canEmitPhase2(startSession *activeSession, startSessionID uint64) bool {
+func (w *Watchdog) canEmitPhase2(startSession *activeSession, startSessionID, startNetEpoch uint64) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {
 		return false
 	}
 	if startSession != nil {
-		return w.session == startSession && w.sessionID == startSessionID
+		return w.session == startSession && w.sessionID == startSessionID && startSession.netEpoch == startNetEpoch
 	}
 	return w.session == nil && w.sessionID == startSessionID
 }
@@ -182,6 +208,10 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 	w.mu.Lock()
 	startSession := w.session
 	startSessionID := w.sessionID
+	var startNetEpoch uint64
+	if startSession != nil {
+		startNetEpoch = startSession.netEpoch
+	}
 	w.mu.Unlock()
 
 	if len(target.URLs) == 0 && len(w.phase2URLs) > 0 {
@@ -201,7 +231,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 		}
 		w.mu.Unlock()
 		if canSpawn {
-			go func(ep ProbeEndpoint, entryID, locURL string, origSess *activeSession, origSessID uint64) {
+			go func(ep ProbeEndpoint, entryID, locURL string, origSess *activeSession, origSessID, origEpoch uint64) {
 				defer w.geoWG.Done()
 				locCtx, cancel := context.WithTimeout(w.lifeCtx, defaultLocationTimeout)
 				defer cancel()
@@ -209,7 +239,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 				if err != nil || locCtx.Err() != nil {
 					return
 				}
-				if !w.canEmitPhase2(origSess, origSessID) {
+				if !w.canEmitPhase2(origSess, origSessID, origEpoch) {
 					return
 				}
 				geo.EntryID = entryID
@@ -224,9 +254,13 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 						UpdatedAtUnix: geo.UpdatedAt.Unix(),
 					})
 				}
+				if !w.canEmitPhase2(origSess, origSessID, origEpoch) {
+					return
+				}
 				w.emit(Signal{
 					Kind:        SignalGeoUpdated,
 					SessionID:   origSessID,
+					NetEpoch:    origEpoch,
 					EntryID:     entryID,
 					ExitIP:      geo.ExitIP,
 					CountryCode: geo.CountryCode,
@@ -237,7 +271,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 				case locCh <- geo:
 				default:
 				}
-			}(target.Endpoint, target.EntryID, target.LocationURL, startSession, startSessionID)
+			}(target.Endpoint, target.EntryID, target.LocationURL, startSession, startSessionID, startNetEpoch)
 		}
 	}
 
@@ -251,7 +285,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 	default:
 	}
 
-	if !w.canEmitPhase2(startSession, startSessionID) {
+	if target.SuppressResultSignal || (ctx != nil && ctx.Err() != nil) || !w.canEmitPhase2(startSession, startSessionID, startNetEpoch) {
 		return res
 	}
 
@@ -259,6 +293,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 		w.emit(Signal{
 			Kind:        SignalPhase2Verified,
 			SessionID:   startSessionID,
+			NetEpoch:    startNetEpoch,
 			EntryID:     target.EntryID,
 			ExitIP:      res.ExitIP,
 			CountryCode: res.CountryCode,
@@ -270,6 +305,7 @@ func (w *Watchdog) VerifyPhase2(ctx context.Context, target Phase2Target) Phase2
 		w.emit(Signal{
 			Kind:       SignalDegraded,
 			SessionID:  startSessionID,
+			NetEpoch:   startNetEpoch,
 			EntryID:    target.EntryID,
 			ReasonCode: res.ReasonCode,
 			Detail:     res.Detail,
@@ -299,12 +335,20 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 
 	stats := cfg.StatsOverride
 	if stats == nil {
+		cfg.PoolTags = append([]string(nil), cfg.PoolTags...)
 		var primary, fallback StatsSource
 		if cfg.Ports.MetricsPort > 0 {
-			primary = NewExpvarStatsClient(cfg.Ports.MetricsPort, nil)
+			metrics := NewExpvarStatsClient(cfg.Ports.MetricsPort, nil)
+			metrics.PoolTags = cfg.PoolTags
+			primary = metrics
 		}
 		if cfg.Ports.APIPort > 0 {
-			fallback = NewGRPCStatsClient(cfg.Ports.APIPort, nil)
+			api := NewGRPCStatsClient(cfg.Ports.APIPort, nil)
+			api.PoolTags = cfg.PoolTags
+			fallback = api
+		}
+		if primary == nil && fallback == nil && !cfg.DisableLoop {
+			return errors.New("watchdog: no statistics endpoint")
 		}
 		stats = &FallbackStatsSource{
 			Primary:  primary,
@@ -320,8 +364,11 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 		det.NotifyNetChanged(now, cfg.SoftStart)
 	}
 
-	// Stop any prior session before installing the new one (idempotent).
-	w.StopSession()
+	// Serialize StartSession/StopSession so concurrent callers cannot overwrite an
+	// active session without cancelling it and waiting for its loop to exit.
+	w.lifeMu.Lock()
+	defer w.lifeMu.Unlock()
+	w.stopSessionLocked()
 
 	if ctx == nil {
 		ctx = context.Background()
@@ -329,6 +376,7 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 	sessCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	sess := &activeSession{
+		netEpoch: 1,
 		cfg:      cfg,
 		stats:    stats,
 		detector: det,
@@ -342,6 +390,11 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 	}
 
 	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		cancel()
+		return errors.New("watchdog: closed")
+	}
 	w.sessionID++
 	sess.id = w.sessionID
 	w.session = sess
@@ -359,6 +412,12 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 
 // StopSession stops the active monitoring session idempotently and waits for its loop to exit.
 func (w *Watchdog) StopSession() {
+	w.lifeMu.Lock()
+	defer w.lifeMu.Unlock()
+	w.stopSessionLocked()
+}
+
+func (w *Watchdog) stopSessionLocked() {
 	w.mu.Lock()
 	sess := w.session
 	w.session = nil
@@ -379,8 +438,11 @@ func (w *Watchdog) StopSession() {
 func (w *Watchdog) NotifyNetChanged(softStart time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.session != nil && w.session.detector != nil {
-		w.session.detector.NotifyNetChanged(w.clock.Now(), softStart)
+	if w.session != nil {
+		w.session.netEpoch++
+		if w.session.detector != nil {
+			w.session.detector.NotifyNetChanged(w.clock.Now(), softStart)
+		}
 	}
 }
 
@@ -412,6 +474,23 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 	if sess == nil {
 		return Decision{}, errors.New("watchdog: no active session")
 	}
+	return w.stepSession(ctx, sess)
+}
+
+func (w *Watchdog) stepSession(ctx context.Context, sess *activeSession) (Decision, error) {
+	if sess == nil {
+		return Decision{}, errors.New("watchdog: no active session")
+	}
+	w.mu.Lock()
+	active := w.session == sess
+	var pollEpoch uint64
+	if active {
+		pollEpoch = sess.netEpoch
+	}
+	w.mu.Unlock()
+	if !active {
+		return Decision{}, errors.New("watchdog: session replaced")
+	}
 
 	snap, err := sess.stats.PollOutbound(ctx, sess.cfg.OutboundTag, sess.cfg.DirectTag)
 	if err != nil {
@@ -424,13 +503,31 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 		w.mu.Unlock()
 		return Decision{}, errors.New("watchdog: session replaced")
 	}
+	if sess.netEpoch != pollEpoch {
+		inSoft := sess.detector.InSoftStart(now)
+		w.mu.Unlock()
+		return Decision{
+			Action:      ActionNone,
+			Detail:      "discarded stale stats poll from previous network epoch",
+			InSoftStart: inSoft,
+		}, nil
+	}
 	dec := sess.detector.EvaluateSample(now, snap)
+	probeEpoch := sess.netEpoch
+	var probeSeq uint64
+	if dec.Action == ActionProbeDeadPipe || dec.Action == ActionProbeCanary {
+		sess.probeSeq++
+		probeSeq = sess.probeSeq
+	} else if !sess.detector.hasPendingProbeNode {
+		sess.probeSeq++
+	}
 	w.mu.Unlock()
 
 	if dec.Speed != nil {
 		w.emit(Signal{
 			Kind:        SignalSpeed,
 			SessionID:   sess.id,
+			NetEpoch:    probeEpoch,
 			EntryID:     sess.cfg.EntryID,
 			OutboundTag: sess.cfg.OutboundTag,
 			Speed:       dec.Speed,
@@ -440,7 +537,7 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 
 	switch dec.Action {
 	case ActionEmitDegraded, ActionEmitNetDown:
-		w.emitDecisionSignal(sess, dec, now)
+		w.emitDecisionSignal(sess, dec, probeEpoch, now)
 		return dec, nil
 
 	case ActionProbeDeadPipe, ActionProbeCanary:
@@ -451,6 +548,22 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 		headOK := headErr == nil
 		directAlive := true
 		if !headOK && w.directProber != nil {
+			w.mu.Lock()
+			if w.session != sess {
+				w.mu.Unlock()
+				return Decision{}, errors.New("watchdog: session replaced")
+			}
+			if sess.netEpoch != probeEpoch || sess.probeSeq != probeSeq || !sess.detector.hasPendingProbeNode {
+				inSoft := sess.detector.InSoftStart(w.clock.Now())
+				w.mu.Unlock()
+				return Decision{
+					Action:      ActionNone,
+					Detail:      "discarded stale probe outcome from previous network epoch or superseded probe",
+					InSoftStart: inSoft,
+				}, nil
+			}
+			w.mu.Unlock()
+
 			alive, _ := w.directProber.ProbeDirectInternet(ctx)
 			if ctx.Err() != nil {
 				return Decision{}, ctx.Err()
@@ -464,17 +577,27 @@ func (w *Watchdog) Step(ctx context.Context) (Decision, error) {
 			w.mu.Unlock()
 			return Decision{}, errors.New("watchdog: session replaced")
 		}
+		if sess.netEpoch != probeEpoch || sess.probeSeq != probeSeq || !sess.detector.hasPendingProbeNode {
+			inSoft := sess.detector.InSoftStart(probeAt)
+			w.mu.Unlock()
+			return Decision{
+				Action:      ActionNone,
+				Detail:      "discarded stale probe outcome from previous network epoch or superseded probe",
+				InSoftStart: inSoft,
+			}, nil
+		}
 		probeDec := sess.detector.RecordProbeOutcome(probeAt, headOK, directAlive)
+		probeDec.NodeTag = dec.NodeTag
 		w.mu.Unlock()
 
-		w.emitDecisionSignal(sess, probeDec, probeAt)
+		w.emitDecisionSignal(sess, probeDec, probeEpoch, probeAt)
 		return probeDec, nil
 	}
 
 	return dec, nil
 }
 
-func (w *Watchdog) emitDecisionSignal(sess *activeSession, dec Decision, at time.Duration) {
+func (w *Watchdog) emitDecisionSignal(sess *activeSession, dec Decision, epoch uint64, at time.Duration) {
 	var kind SignalKind
 	switch dec.Action {
 	case ActionEmitDegraded:
@@ -484,11 +607,22 @@ func (w *Watchdog) emitDecisionSignal(sess *activeSession, dec Decision, at time
 	default:
 		return
 	}
+	w.mu.Lock()
+	stillCurrent := !w.closed && w.session == sess && sess.netEpoch == epoch
+	w.mu.Unlock()
+	if !stillCurrent {
+		return
+	}
+	tag := sess.cfg.OutboundTag
+	if dec.NodeTag != "" {
+		tag = dec.NodeTag
+	}
 	w.emit(Signal{
 		Kind:        kind,
 		SessionID:   sess.id,
+		NetEpoch:    epoch,
 		EntryID:     sess.cfg.EntryID,
-		OutboundTag: sess.cfg.OutboundTag,
+		OutboundTag: tag,
 		ReasonCode:  dec.ReasonCode,
 		Detail:      dec.Detail,
 		At:          at,
@@ -501,14 +635,22 @@ func (w *Watchdog) runSessionLoop(ctx context.Context, sess *activeSession, inte
 	defer ticker.Stop()
 
 	// Capture initial baseline immediately on start.
-	_, _ = w.Step(ctx)
+	failed := false
+	poll := func() {
+		_, err := w.stepSession(ctx, sess)
+		if err != nil && !failed && ctx.Err() == nil {
+			log.Print("watchdog: statistics poll failed")
+		}
+		failed = err != nil
+	}
+	poll()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			_, _ = w.Step(ctx)
+			poll()
 		}
 	}
 }

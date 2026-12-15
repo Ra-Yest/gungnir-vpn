@@ -2,6 +2,7 @@ package watchdog
 
 import (
 	"fmt"
+	"maps"
 	"time"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -114,6 +115,7 @@ func (c DetectorConfig) CanaryInterval() time.Duration {
 // Decision is the output of evaluating a counter sample or probe result.
 type Decision struct {
 	Action        DetectorAction
+	NodeTag       string
 	ReasonCode    enginev1.ReasonCode
 	Detail        string
 	Speed         *enginev1.SpeedEvent
@@ -128,6 +130,7 @@ type historyPoint struct {
 	at        time.Duration
 	epochUp   uint64
 	epochDown uint64
+	nodes     map[string]TrafficCounters
 }
 
 // Detector implements the pure, monotonic-clock ADR-004 signal detector.
@@ -141,8 +144,10 @@ type Detector struct {
 	hasBaseline    bool
 	baseActive     TrafficCounters
 	baseDirect     TrafficCounters
+	baseNodes      map[string]TrafficCounters
 	prevRawActive  TrafficCounters
 	prevRawDirect  TrafficCounters
+	prevRawNodes   map[string]TrafficCounters
 	prevAt         time.Duration
 	prevEpochUp    uint64
 	prevEpochDown  uint64
@@ -152,7 +157,11 @@ type Detector struct {
 	history []historyPoint
 
 	stallConfirmations    int
+	stallNodeTag          string
 	deadPipeConfirmations int
+	deadPipeNodeTag       string
+	pendingProbeNodeTag   string
+	hasPendingProbeNode   bool
 	netDownConfirmations  int
 }
 
@@ -171,8 +180,10 @@ func (d *Detector) ResetEpoch(now time.Duration) {
 	d.hasBaseline = false
 	d.baseActive = TrafficCounters{}
 	d.baseDirect = TrafficCounters{}
+	d.baseNodes = nil
 	d.prevRawActive = TrafficCounters{}
 	d.prevRawDirect = TrafficCounters{}
+	d.prevRawNodes = nil
 	d.prevAt = now
 	d.prevEpochUp = 0
 	d.prevEpochDown = 0
@@ -180,7 +191,11 @@ func (d *Detector) ResetEpoch(now time.Duration) {
 	d.lastCanaryAt = now
 	d.history = d.history[:0]
 	d.stallConfirmations = 0
+	d.stallNodeTag = ""
 	d.deadPipeConfirmations = 0
+	d.deadPipeNodeTag = ""
+	d.pendingProbeNodeTag = ""
+	d.hasPendingProbeNode = false
 	d.netDownConfirmations = 0
 }
 
@@ -192,7 +207,11 @@ func (d *Detector) NotifyNetChanged(now time.Duration, softStart time.Duration) 
 	}
 	d.softStartUntil = now + softStart
 	d.stallConfirmations = 0
+	d.stallNodeTag = ""
 	d.deadPipeConfirmations = 0
+	d.deadPipeNodeTag = ""
+	d.pendingProbeNodeTag = ""
+	d.hasPendingProbeNode = false
 	d.netDownConfirmations = 0
 }
 
@@ -218,14 +237,16 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 		d.hasBaseline = true
 		d.baseActive = snap.Active
 		d.baseDirect = snap.Direct
+		d.baseNodes = maps.Clone(snap.Nodes)
 		d.prevRawActive = snap.Active
 		d.prevRawDirect = snap.Direct
+		d.prevRawNodes = maps.Clone(snap.Nodes)
 		d.prevAt = now
 		d.prevEpochUp = 0
 		d.prevEpochDown = 0
 		d.lastTrafficAt = now
 		d.lastCanaryAt = now
-		d.history = append(d.history[:0], historyPoint{at: now, epochUp: 0, epochDown: 0})
+		d.history = append(d.history[:0], historyPoint{nodes: maps.Clone(snap.Nodes), at: now, epochUp: 0, epochDown: 0})
 		return Decision{
 			Action:      ActionNone,
 			Detail:      "epoch baseline captured",
@@ -241,14 +262,36 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 	if snap.Active.Uplink < d.prevRawActive.Uplink || snap.Active.Downlink < d.prevRawActive.Downlink {
 		d.epochStart = now
 		d.baseActive = snap.Active
+		d.baseNodes = maps.Clone(snap.Nodes)
 		d.prevEpochUp = 0
 		d.prevEpochDown = 0
 		d.lastTrafficAt = now
 		d.lastCanaryAt = now
 		d.history = d.history[:0]
 		d.stallConfirmations = 0
+		d.stallNodeTag = ""
 		d.deadPipeConfirmations = 0
+		d.deadPipeNodeTag = ""
+		d.pendingProbeNodeTag = ""
+		d.hasPendingProbeNode = false
 		d.netDownConfirmations = 0
+	} else if len(snap.Nodes) > 0 {
+		for tag, counters := range snap.Nodes {
+			if prev, ok := d.prevRawNodes[tag]; ok && (counters.Uplink < prev.Uplink || counters.Downlink < prev.Downlink) {
+				if d.baseNodes == nil {
+					d.baseNodes = make(map[string]TrafficCounters, len(snap.Nodes))
+				}
+				d.baseNodes[tag] = counters
+				if d.stallNodeTag == tag {
+					d.stallConfirmations = 0
+					d.stallNodeTag = ""
+				}
+				if d.deadPipeNodeTag == tag {
+					d.deadPipeConfirmations = 0
+					d.deadPipeNodeTag = ""
+				}
+			}
+		}
 	}
 	if snap.Direct.Uplink < d.prevRawDirect.Uplink || snap.Direct.Downlink < d.prevRawDirect.Downlink {
 		d.baseDirect = snap.Direct
@@ -271,12 +314,14 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 
 	d.prevRawActive = snap.Active
 	d.prevRawDirect = snap.Direct
+	d.prevRawNodes = maps.Clone(snap.Nodes)
 	d.prevAt = now
 	d.prevEpochUp = epochUp
 	d.prevEpochDown = epochDown
 
 	d.history = append(d.history, historyPoint{
 		at:        now,
+		nodes:     maps.Clone(snap.Nodes),
 		epochUp:   epochUp,
 		epochDown: epochDown,
 	})
@@ -294,7 +339,11 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 
 	if stepDown > 0 {
 		d.stallConfirmations = 0
+		d.stallNodeTag = ""
 		d.deadPipeConfirmations = 0
+		d.deadPipeNodeTag = ""
+		d.pendingProbeNodeTag = ""
+		d.hasPendingProbeNode = false
 		d.netDownConfirmations = 0
 	}
 	if stepUp > 0 || stepDown > 0 {
@@ -313,12 +362,41 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 		winDown := epochDown - ref.epochDown
 
 		if winUp > d.cfg.MinUplinkBytes && winDown == 0 {
+			// A balancer may spread connections across multiple nodes. Only
+			// attribute a stall when exactly one outbound sent data in this window.
+			for tag, counters := range snap.Nodes {
+				prev, ok := ref.nodes[tag]
+				if (ok && counters.Uplink > prev.Uplink) || (!ok && counters.Uplink > 0) {
+					if baseDecision.NodeTag != "" {
+						baseDecision.NodeTag = ""
+						break
+					}
+					baseDecision.NodeTag = tag
+				}
+			}
+			stallDown := epochDown
+			stallAttributed := true
+			if len(snap.Nodes) > 0 {
+				if baseDecision.NodeTag == "" {
+					stallAttributed = false
+				} else {
+					stallDown = d.nodeEpochDownlink(baseDecision.NodeTag, snap.Nodes[baseDecision.NodeTag])
+				}
+			}
 			// Check ADR-004 16 KiB stall counter pattern first:
 			// 9s uplink > 1 KiB, downlink == 0, 14-22 KiB epoch total received, epoch < 60s.
-			if epochAge < d.cfg.StallMaxEpochAge &&
-				epochDown >= d.cfg.StallMinBytes &&
-				epochDown <= d.cfg.StallMaxBytes {
+			if stallAttributed &&
+				epochAge < d.cfg.StallMaxEpochAge &&
+				stallDown >= d.cfg.StallMinBytes &&
+				stallDown <= d.cfg.StallMaxBytes {
+				if d.stallConfirmations > 0 && d.stallNodeTag != baseDecision.NodeTag {
+					d.stallConfirmations = 0
+				}
+				d.stallNodeTag = baseDecision.NodeTag
 				d.deadPipeConfirmations = 0
+				d.deadPipeNodeTag = ""
+				d.pendingProbeNodeTag = ""
+				d.hasPendingProbeNode = false
 				d.netDownConfirmations = 0
 				d.stallConfirmations++
 				baseDecision.Confirmations = d.stallConfirmations
@@ -327,7 +405,7 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 					baseDecision.ReasonCode = enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB
 					baseDecision.Detail = fmt.Sprintf(
 						"16 KiB stall confirmed (%d/%d): winUp=%dB winDown=0 epochDown=%dB epochAge=%s",
-						d.stallConfirmations, reqConf, winUp, epochDown, epochAge,
+						d.stallConfirmations, reqConf, winUp, stallDown, epochAge,
 					)
 					return baseDecision
 				}
@@ -341,6 +419,13 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 			// Otherwise trigger two-phase Upload-safe dead-pipe verification
 			// (HEAD via probe-inbound + direct internet liveness check).
 			d.stallConfirmations = 0
+			d.stallNodeTag = ""
+			if d.deadPipeConfirmations > 0 && d.deadPipeNodeTag != baseDecision.NodeTag {
+				d.deadPipeConfirmations = 0
+				d.deadPipeNodeTag = ""
+			}
+			d.pendingProbeNodeTag = baseDecision.NodeTag
+			d.hasPendingProbeNode = true
 			baseDecision.Action = ActionProbeDeadPipe
 			baseDecision.Detail = fmt.Sprintf(
 				"no downlink for %s with uplink=%dB; running two-phase dead-pipe probe",
@@ -353,6 +438,7 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 	// Reset 16 KiB stall streak when the current sample does not match the stall window
 	// (keeping deadPipe/netDown confirmations intact across idle ticks between canaries).
 	d.stallConfirmations = 0
+	d.stallNodeTag = ""
 
 	// Idle-only canary: fires ONLY when there is no user traffic for CanaryInterval
 	// (45s Normal / 120s Economy).
@@ -360,6 +446,12 @@ func (d *Detector) EvaluateSample(now time.Duration, snap CounterSnapshot) Decis
 		canaryInt := d.cfg.CanaryInterval()
 		if now-d.lastTrafficAt >= canaryInt && now-d.lastCanaryAt >= canaryInt {
 			d.lastCanaryAt = now
+			if d.deadPipeConfirmations > 0 && d.deadPipeNodeTag != "" {
+				d.deadPipeConfirmations = 0
+				d.deadPipeNodeTag = ""
+			}
+			d.pendingProbeNodeTag = ""
+			d.hasPendingProbeNode = true
 			baseDecision.Action = ActionProbeCanary
 			baseDecision.Detail = fmt.Sprintf("idle for %s; running canary HEAD probe", now-d.lastTrafficAt)
 			return baseDecision
@@ -379,8 +471,16 @@ func (d *Detector) RecordProbeOutcome(now time.Duration, headPassed bool, direct
 		reqConf = d.cfg.SoftStartConfirmations
 	}
 
+	var probeNodeTag string
+	if d.hasPendingProbeNode {
+		probeNodeTag = d.pendingProbeNodeTag
+	}
+	d.hasPendingProbeNode = false
+	d.pendingProbeNodeTag = ""
+
 	out := Decision{
 		Action:        ActionNone,
+		NodeTag:       probeNodeTag,
 		EpochUplink:   d.prevEpochUp,
 		EpochDownlink: d.prevEpochDown,
 		EpochAge:      now - d.epochStart,
@@ -389,7 +489,9 @@ func (d *Detector) RecordProbeOutcome(now time.Duration, headPassed bool, direct
 
 	if headPassed {
 		d.stallConfirmations = 0
+		d.stallNodeTag = ""
 		d.deadPipeConfirmations = 0
+		d.deadPipeNodeTag = ""
 		d.netDownConfirmations = 0
 		out.Detail = "probe-inbound HEAD succeeded; tunnel healthy"
 		return out
@@ -397,6 +499,7 @@ func (d *Detector) RecordProbeOutcome(now time.Duration, headPassed bool, direct
 
 	if !directInternetAlive {
 		d.deadPipeConfirmations = 0
+		d.deadPipeNodeTag = ""
 		d.netDownConfirmations++
 		out.Confirmations = d.netDownConfirmations
 		if d.netDownConfirmations >= reqConf {
@@ -409,6 +512,10 @@ func (d *Detector) RecordProbeOutcome(now time.Duration, headPassed bool, direct
 		return out
 	}
 
+	if d.deadPipeConfirmations > 0 && d.deadPipeNodeTag != probeNodeTag {
+		d.deadPipeConfirmations = 0
+	}
+	d.deadPipeNodeTag = probeNodeTag
 	d.netDownConfirmations = 0
 	d.deadPipeConfirmations++
 	out.Confirmations = d.deadPipeConfirmations
@@ -420,6 +527,14 @@ func (d *Detector) RecordProbeOutcome(now time.Duration, headPassed bool, direct
 	}
 	out.Detail = fmt.Sprintf("dead-pipe pending hysteresis (%d/%d)", d.deadPipeConfirmations, reqConf)
 	return out
+}
+
+func (d *Detector) nodeEpochDownlink(tag string, counters TrafficCounters) uint64 {
+	base, ok := d.baseNodes[tag]
+	if !ok || counters.Downlink < base.Downlink {
+		return counters.Downlink
+	}
+	return counters.Downlink - base.Downlink
 }
 
 func (d *Detector) windowReference(now time.Duration, window time.Duration) (historyPoint, bool) {

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -281,6 +282,23 @@ func TestBindSocketToInterfaceRealRawConn(t *testing.T) {
 	}
 }
 
+func TestPhysicalDirectProberDefaultsDoNotNeedDNS(t *testing.T) {
+	probe := NewPhysicalDirectProber(DirectProberConfig{}).httpProber(1)
+	if len(probe.URLs) < 2 {
+		t.Fatal("expected independent direct probe endpoints")
+	}
+	for _, raw := range probe.URLs {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || net.ParseIP(u.Hostname()) == nil {
+			t.Fatalf("direct probe requires a numeric HTTPS endpoint, got %q", raw)
+		}
+	}
+	redirect := httptest.NewRequest(http.MethodHead, "https://unreachable.invalid/", nil)
+	if probe.Client.CheckRedirect == nil || probe.Client.CheckRedirect(redirect, nil) != http.ErrUseLastResponse {
+		t.Fatal("direct probe must not follow redirects to hostnames")
+	}
+}
+
 func TestPhysicalDirectProber(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodHead {
@@ -334,5 +352,32 @@ func TestPhysicalDirectProber(t *testing.T) {
 	// Ensure windows package constant check (compile-time sanity).
 	if windows.IPPROTO_IP == 0 && ipUnicastIF != 31 {
 		t.Fatal("unexpected socket option constant")
+	}
+}
+
+func TestPhysicalDirectProberDoesNotFollowRedirectsWithCustomURLs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://unreachable.invalid/captive", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	var loopbackIdx uint32 = 1
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagLoopback != 0 && iface.Index > 0 {
+				loopbackIdx = uint32(iface.Index)
+				break
+			}
+		}
+	}
+
+	prober := NewPhysicalDirectProber(DirectProberConfig{
+		URLs:      []string{srv.URL},
+		Timeout:   2 * time.Second,
+		ResolveIf: func(context.Context) (uint32, error) { return loopbackIdx, nil },
+	})
+	ok, err := prober.ProbeDirectInternet(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("expected direct probe to stop at 302 without DNS lookup, got ok=%v err=%v", ok, err)
 	}
 }

@@ -692,8 +692,14 @@ func TestRestartCoreForNodeSwitch_StopsWatchdogSynchronouslyBeforeRunnerStop(t *
 		mu:     &runner.mu,
 		events: &runner.events,
 	}
+	var overrideCalls atomic.Int32
 	routing := &fakeRoutingClient{
-		overrideErr: errors.New("override unsupported; fallback to restartCoreForNodeSwitch"),
+		overrideHook: func(_ context.Context, _, _ string) error {
+			if overrideCalls.Add(1) == 1 {
+				return errors.New("override unsupported; fallback to restartCoreForNodeSwitch")
+			}
+			return nil
+		},
 	}
 
 	timers := orchestrator.DefaultTimers()

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -272,6 +273,97 @@ func NewWatchdogAdapter(w *watchdog.Watchdog) *WatchdogAdapter {
 	return &WatchdogAdapter{wd: w}
 }
 
+type watchdogSessionProvider interface {
+	ActiveSessionID() uint64
+}
+
+type watchdogNetEpochProvider interface {
+	ActiveNetEpoch() uint64
+}
+
+// ActiveSessionID reports the active Watchdog session epoch, or zero when stopped.
+func (w *WatchdogAdapter) ActiveSessionID() uint64 {
+	if w == nil || w.wd == nil {
+		return 0
+	}
+	return w.wd.ActiveSessionID()
+}
+
+// ActiveNetEpoch reports the active Watchdog network epoch, or zero when stopped.
+func (w *WatchdogAdapter) ActiveNetEpoch() uint64 {
+	if w == nil || w.wd == nil {
+		return 0
+	}
+	return w.wd.ActiveNetEpoch()
+}
+
+func (a *Actor) watchdogSessionProvider() watchdogSessionProvider {
+	if a.cfg.wd != nil {
+		return a.cfg.wd
+	}
+	if p, ok := a.cfg.watchdog.(watchdogSessionProvider); ok {
+		return p
+	}
+	return nil
+}
+
+func (a *Actor) watchdogNetEpochProvider() watchdogNetEpochProvider {
+	if a.cfg.wd != nil {
+		return a.cfg.wd
+	}
+	if p, ok := a.cfg.watchdog.(watchdogNetEpochProvider); ok {
+		return p
+	}
+	return nil
+}
+
+func (a *Actor) stopWatchdogSession(st *actorState) {
+	st.watchdogActive = false
+	st.activeWatchdogSessionID = 0
+	st.activeWatchdogNetEpoch = 0
+	if a.cfg.watchdog != nil {
+		a.cfg.watchdog.OnTunnelStopped()
+	}
+}
+
+func (a *Actor) startWatchdogSession(st *actorState, params WatchdogStartParams) error {
+	if a.cfg.watchdog == nil {
+		return nil
+	}
+	if err := a.cfg.watchdog.OnTunnelStarted(a.ctx, params); err != nil {
+		st.watchdogActive = false
+		st.activeWatchdogSessionID = 0
+		st.activeWatchdogNetEpoch = 0
+		return err
+	}
+	st.watchdogActive = true
+	st.watchdogEpochInvalidated = false
+	if p := a.watchdogSessionProvider(); p != nil {
+		st.activeWatchdogSessionID = p.ActiveSessionID()
+	} else {
+		st.activeWatchdogSessionID = 0
+	}
+	if ep := a.watchdogNetEpochProvider(); ep != nil {
+		st.activeWatchdogNetEpoch = ep.ActiveNetEpoch()
+	} else {
+		st.activeWatchdogNetEpoch = 0
+	}
+	return nil
+}
+
+func (a *Actor) notifyWatchdogNetChanged(st *actorState) {
+	st.watchdogEpochInvalidated = false
+	if a.cfg.watchdog == nil {
+		return
+	}
+	a.cfg.watchdog.OnNetChanged(a.cfg.timers.NetChangedSoftStart)
+	if ep := a.watchdogNetEpochProvider(); ep != nil {
+		st.activeWatchdogNetEpoch = ep.ActiveNetEpoch()
+	} else if st.activeWatchdogNetEpoch != 0 {
+		st.activeWatchdogNetEpoch++
+	}
+}
+
 func (w *WatchdogAdapter) OnTunnelStarted(ctx context.Context, params WatchdogStartParams) error {
 	if w == nil || w.wd == nil {
 		return nil
@@ -279,6 +371,7 @@ func (w *WatchdogAdapter) OnTunnelStarted(ctx context.Context, params WatchdogSt
 	return w.wd.StartSession(ctx, watchdog.SessionConfig{
 		EntryID:     params.EntryID,
 		OutboundTag: params.OutboundTag,
+		PoolTags:    params.PoolTags,
 		Ports:       params.Ports,
 		ProbeAuth:   params.ProbeAuth,
 		Profile:     params.Profile,
@@ -309,8 +402,9 @@ func (w *WatchdogAdapter) Verify(ctx context.Context, params Phase2Params) Phase
 			Port: params.ProbePort,
 			Auth: params.ProbeAuth,
 		},
-		Profile: params.Profile,
-		Timeout: params.Timeout,
+		Profile:              params.Profile,
+		Timeout:              params.Timeout,
+		SuppressResultSignal: true,
 	})
 	return Phase2Outcome{
 		Passed:      res.Passed,
@@ -350,6 +444,22 @@ func (a *Actor) HandleWatchdogSignal(ctx context.Context, sig watchdog.Signal) e
 }
 
 func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
+	if st.watchdogEpochInvalidated {
+		return
+	}
+	if sig.SessionID != 0 {
+		if st.activeWatchdogSessionID != 0 {
+			if sig.SessionID != st.activeWatchdogSessionID {
+				return
+			}
+		} else if a.watchdogSessionProvider() != nil || (!st.watchdogActive && a.cfg.watchdog != nil) {
+			return
+		}
+	}
+	if sig.NetEpoch != 0 && st.activeWatchdogNetEpoch != 0 && sig.NetEpoch != st.activeWatchdogNetEpoch {
+		return
+	}
+	ownerID := a.sessionEntryID(st)
 	switch sig.Kind {
 	case watchdog.SignalSpeed:
 		if IsActiveState(st.state) && sig.Speed != nil {
@@ -359,7 +469,7 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 		}
 
 	case watchdog.SignalGeoUpdated:
-		if !IsActiveState(st.state) || (sig.EntryID != "" && st.activeEntryID != "" && sig.EntryID != st.activeEntryID) {
+		if !IsActiveState(st.state) || (sig.EntryID != "" && ownerID != "" && sig.EntryID != ownerID) {
 			return
 		}
 		if sig.ExitIP != "" {
@@ -383,36 +493,14 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 		})
 
 	case watchdog.SignalPhase2Verified:
-		if sig.EntryID != "" && st.activeEntryID != "" && sig.EntryID != st.activeEntryID {
-			return
-		}
-		if st.state == StateConnectedUnverified || st.state == StateVerifying {
-			a.handlePhase2Result(st, st.generation, Phase2Outcome{
-				Passed:      true,
-				ExitIP:      sig.ExitIP,
-				CountryCode: sig.CountryCode,
-				LatencyMs:   sig.LatencyMs,
-				Detail:      sig.Detail,
-				FirstByteAt: a.cfg.now(),
-			})
-		}
+		// Phase 2 completion is driven solely by beginPhase2/Phase2Verifier with (gen, attemptID).
+		return
 
 	case watchdog.SignalDegraded:
-		if sig.EntryID != "" && st.activeEntryID != "" && sig.EntryID != st.activeEntryID {
+		if sig.EntryID != "" && ownerID != "" && sig.EntryID != ownerID {
 			return
 		}
 		if sig.OutboundTag != "" && st.activeTag != "" && !a.matchesActiveOutboundOrPoolNode(st, sig.OutboundTag) {
-			return
-		}
-		if st.state == StateVerifying {
-			if st.fromApplying {
-				return
-			}
-			a.handlePhase2Result(st, st.generation, Phase2Outcome{
-				Passed:     false,
-				ReasonCode: sig.ReasonCode,
-				Detail:     sig.Detail,
-			})
 			return
 		}
 		if st.state == StateConnectedUnverified || st.state == StateConnectedVerified {
@@ -423,7 +511,7 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 		if st.state == StateIdle || st.state == StateStopping || st.state == StateOffline || st.state == StateAttention || st.state == StateFault {
 			return
 		}
-		if sig.EntryID != "" && st.activeEntryID != "" && sig.EntryID != st.activeEntryID {
+		if sig.EntryID != "" && ownerID != "" && sig.EntryID != ownerID {
 			return
 		}
 		detail := sig.Detail
@@ -431,12 +519,7 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 			detail = "watchdog confirmed network down"
 		}
 		if _, err := a.transition(st, EventNetworkLost3s, GuardContext{}, enginev1.ReasonCode_REASON_CODE_NET_DOWN, detail); err == nil {
-			stopTransientTimersAndWorkers(st)
-			st.generation++
-			st.watchdogActive = false
-			if a.cfg.watchdog != nil {
-				a.cfg.watchdog.OnTunnelStopped()
-			}
+			a.haltActiveSession(st)
 		}
 	}
 }
@@ -451,8 +534,9 @@ func (a *Actor) matchesActiveOutboundOrPoolNode(st *actorState, tag string) bool
 	if st.activeBalancerTag == "" && a.cfg.subStore == nil {
 		return false
 	}
-	if a.cfg.subStore != nil && st.activeEntryID != "" {
-		if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
+	ownerID := a.sessionEntryID(st)
+	if a.cfg.subStore != nil && ownerID != "" {
+		if srv, err := a.cfg.subStore.GetServer(a.ctx, ownerID); err == nil {
 			if st.activeTag != "" && !isServerBalancerTag(st, srv, st.activeTag) {
 				return false
 			}
@@ -479,34 +563,93 @@ func isServerBalancerTag(st *actorState, srv *store.StoredServer, tag string) bo
 	return false
 }
 
-func resolveActivePoolNode(srv *store.StoredServer, q *QuarantineTracker, now time.Time) string {
+func resolveActivePoolNode(srv *store.StoredServer, _ *QuarantineTracker, _ time.Time) string {
 	if srv == nil || len(srv.Nodes) == 0 {
 		return ""
 	}
-	var live []string
-	var all []string
+	var unique string
 	for _, n := range srv.Nodes {
 		tag := strings.TrimSpace(n.Tag)
-		if tag == "" {
+		if tag == "" || isServerBalancerTag(nil, srv, tag) {
 			continue
 		}
-		all = append(all, tag)
-		if q == nil || !q.IsQuarantined(nodeQuarantineKey(srv.EntryID, tag), now) {
-			live = append(live, tag)
+		if unique == "" {
+			unique = tag
+		} else if unique != tag {
+			// Multiple candidate nodes exist: without an explicit signal tag or
+			// balancer override, we have no proof which node failed.
+			return ""
 		}
 	}
-	candidates := live
-	if len(candidates) == 0 {
-		candidates = all
+	return unique
+}
+
+func balancerProxyFallbackTag(srv *store.StoredServer, patchRes *patcher.PatchResult, balancerTag string) string {
+	bTag := strings.TrimSpace(balancerTag)
+	if bTag == "" && srv != nil && len(srv.BalancerTags) > 0 {
+		bTag = srv.BalancerTags[0]
 	}
-	if len(candidates) == 0 {
+	if bTag == "" {
 		return ""
 	}
-	return candidates[0]
+	findInConfig := func(cfg map[string]any) string {
+		if cfg == nil {
+			return ""
+		}
+		routing, ok := cfg["routing"].(map[string]any)
+		if !ok {
+			return ""
+		}
+		balancers, ok := routing["balancers"].([]any)
+		if !ok {
+			return ""
+		}
+		var fb string
+		for _, item := range balancers {
+			b, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if strings.TrimSpace(strMapVal(b, "tag")) == bTag {
+				fb = strings.TrimSpace(strMapVal(b, "fallbackTag"))
+				break
+			}
+		}
+		if fb == "" {
+			return ""
+		}
+		outbounds := extractOutboundTags(cfg)
+		if protoName, ok := outbounds[fb]; ok {
+			if protoName == "" || protoName == "freedom" || protoName == "blackhole" || protoName == "dns" {
+				return ""
+			}
+			return fb
+		}
+		if srv != nil {
+			for _, n := range srv.Nodes {
+				if strings.TrimSpace(n.Tag) == fb {
+					return fb
+				}
+			}
+		}
+		return ""
+	}
+	if patchRes != nil && patchRes.Config != nil {
+		return findInConfig(patchRes.Config)
+	}
+	if srv != nil && len(srv.RawJSON) > 0 {
+		var cfg map[string]any
+		if err := json.Unmarshal(srv.RawJSON, &cfg); err == nil {
+			return findInConfig(cfg)
+		}
+	}
+	return ""
 }
 
 func resolvePoolNodeFromBalancerInfo(
 	srv *store.StoredServer,
+	patchRes *patcher.PatchResult,
+	balancerTag string,
 	info *BalancerInfo,
 	infoErr error,
 	q *QuarantineTracker,
@@ -516,23 +659,36 @@ func resolvePoolNodeFromBalancerInfo(
 		if ov := strings.TrimSpace(info.OverrideTarget); ov != "" && !isServerBalancerTag(nil, srv, ov) {
 			return ov
 		}
+		var uniquePT string
 		for _, pt := range info.PrincipleTargets {
 			pt = strings.TrimSpace(pt)
 			if pt == "" || isServerBalancerTag(nil, srv, pt) {
 				continue
 			}
-			if srv == nil || q == nil || !q.IsQuarantined(nodeQuarantineKey(srv.EntryID, pt), now) {
-				return pt
+			if uniquePT == "" {
+				uniquePT = pt
+			} else if uniquePT != pt {
+				// Multiple PrincipleTargets indicate the pool as a whole reported
+				// targets without pinpointing a single failing outbound.
+				return ""
 			}
 		}
-		for _, pt := range info.PrincipleTargets {
-			pt = strings.TrimSpace(pt)
-			if pt != "" && !isServerBalancerTag(nil, srv, pt) {
-				return pt
+		if uniquePT != "" {
+			// A single PrincipleTarget alongside a distinct proxy fallbackTag is
+			// ambiguous because traffic may have failed on the fallback outbound.
+			if fb := balancerProxyFallbackTag(srv, patchRes, balancerTag); fb != "" && fb != uniquePT {
+				return ""
 			}
+			return uniquePT
 		}
 	}
-	return resolveActivePoolNode(srv, q, now)
+	unique := resolveActivePoolNode(srv, q, now)
+	if unique != "" {
+		if fb := balancerProxyFallbackTag(srv, patchRes, balancerTag); fb != "" && fb != unique {
+			return ""
+		}
+	}
+	return unique
 }
 
 func (a *Actor) onChannelDegraded(st *actorState, reason enginev1.ReasonCode, detail string) {
@@ -555,9 +711,10 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 	}
 
 	now := a.cfg.now()
+	ownerID := a.sessionEntryID(st)
 	var srv *store.StoredServer
-	if a.cfg.subStore != nil && st.activeEntryID != "" {
-		srv, _ = a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
+	if a.cfg.subStore != nil && ownerID != "" {
+		srv, _ = a.cfg.subStore.GetServer(a.ctx, ownerID)
 	}
 
 	var failedTag string
@@ -574,6 +731,9 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 	isPool := st.activeBalancerTag != "" || (srv != nil && len(srv.BalancerTags) > 0)
 	if failedTag == "" && isPool {
 		balancerTag := st.activeBalancerTag
+		if balancerTag == "" {
+			balancerTag = st.pinnedBalancerTag
+		}
 		if balancerTag == "" && srv != nil && len(srv.BalancerTags) > 0 {
 			balancerTag = srv.BalancerTags[0]
 		}
@@ -597,23 +757,23 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 						return
 					}
 					curNow := a.cfg.now()
-					resolved := resolvePoolNodeFromBalancerInfo(srvCopy, info, gErr, cur.quarantine, curNow)
-					if cur.activeEntryID != "" && resolved != "" && cur.quarantine != nil {
-						cur.quarantine.Quarantine(nodeQuarantineKey(cur.activeEntryID, resolved), curNow)
+					resolved := resolvePoolNodeFromBalancerInfo(srvCopy, cur.activePatch, balancerTag, info, gErr, cur.quarantine, curNow)
+					if curOwnerID := a.sessionEntryID(cur); curOwnerID != "" && resolved != "" && cur.quarantine != nil {
+						cur.quarantine.Quarantine(nodeQuarantineKey(curOwnerID, resolved), curNow)
 					}
 					a.scheduleDegradedRecovery(cur, curNow)
 				})
 			}()
 			return
 		}
-		failedTag = resolveActivePoolNode(srv, st.quarantine, now)
+		failedTag = resolvePoolNodeFromBalancerInfo(srv, st.activePatch, balancerTag, nil, errors.New("routing info unavailable"), st.quarantine, now)
 	}
 
 	if failedTag == "" && !isPool {
 		failedTag = st.activeTag
 	}
-	if st.activeEntryID != "" && failedTag != "" && st.quarantine != nil {
-		st.quarantine.Quarantine(nodeQuarantineKey(st.activeEntryID, failedTag), now)
+	if ownerID != "" && failedTag != "" && st.quarantine != nil {
+		st.quarantine.Quarantine(nodeQuarantineKey(ownerID, failedTag), now)
 	}
 
 	a.scheduleDegradedRecovery(st, now)
@@ -659,10 +819,11 @@ func (a *Actor) handleFailoverTick(st *actorState) {
 }
 
 func (a *Actor) pickLiveNodeCandidate(st *actorState, now time.Time) string {
-	if a.cfg.subStore == nil || st.activeEntryID == "" {
+	ownerID := a.sessionEntryID(st)
+	if a.cfg.subStore == nil || ownerID == "" {
 		return ""
 	}
-	srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
+	srv, err := a.cfg.subStore.GetServer(a.ctx, ownerID)
 	if err != nil || len(srv.Nodes) <= 1 {
 		return ""
 	}
@@ -671,13 +832,21 @@ func (a *Actor) pickLiveNodeCandidate(st *actorState, now time.Time) string {
 		currentTag = st.activeTag
 	}
 
+	selectors, hasBalancer := balancerSelectorForState(st, srv)
+	if hasBalancer && len(selectors) == 0 {
+		return ""
+	}
+
 	var candidates []string
 	for _, n := range srv.Nodes {
 		tag := strings.TrimSpace(n.Tag)
 		if tag == "" || tag == currentTag {
 			continue
 		}
-		if st.quarantine.IsQuarantined(nodeQuarantineKey(st.activeEntryID, tag), now) {
+		if hasBalancer && !matchesBalancerSelector(tag, selectors) {
+			continue
+		}
+		if st.quarantine.IsQuarantined(nodeQuarantineKey(ownerID, tag), now) {
 			continue
 		}
 		candidates = append(candidates, tag)
@@ -692,12 +861,16 @@ func (a *Actor) switchToNode(st *actorState, nextNode string) {
 	if _, err := a.transition(st, EventSwitchNode, GuardContext{HasLiveCandidate: true}, st.reason, "switching node to "+nextNode); err != nil {
 		return
 	}
-	st.generation++
-	gen := st.generation
+	gen := a.bumpGeneration(st)
+	st.clearOverrideRPCDone = false
 
 	balancerTag := st.activeBalancerTag
-	if balancerTag == "" && a.cfg.subStore != nil && st.activeEntryID != "" {
-		if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil && len(srv.BalancerTags) > 0 {
+	if balancerTag == "" {
+		balancerTag = st.pinnedBalancerTag
+	}
+	ownerID := a.sessionEntryID(st)
+	if balancerTag == "" && a.cfg.subStore != nil && ownerID != "" {
+		if srv, err := a.cfg.subStore.GetServer(a.ctx, ownerID); err == nil && len(srv.BalancerTags) > 0 {
 			balancerTag = srv.BalancerTags[0]
 			st.activeBalancerTag = balancerTag
 		}
@@ -707,36 +880,59 @@ func (a *Actor) switchToNode(st *actorState, nextNode string) {
 		cancelFn(&st.opCancel)
 		opCtx, cancel := context.WithCancel(a.ctx)
 		st.opCancel = cancel
+		st.overrideInFlight = true
 		apiPort := st.activePatch.Ports.APIPort
-		entryID := st.activeEntryID
+		entryID := ownerID
 
 		go func() {
+			a.routingMu.Lock()
+			stillValid, checkErr := callActor(a, opCtx, func(cur *actorState) bool {
+				return cur.generation == gen && cur.state == StateSwitching && cur.activePatch != nil && cur.activePatch.Ports.APIPort == apiPort
+			})
+			if checkErr != nil || !stillValid {
+				a.routingMu.Unlock()
+				return
+			}
 			err := a.cfg.routing.OverrideBalancerTarget(opCtx, apiPort, balancerTag, nextNode)
+			a.routingMu.Unlock()
 			if opCtx.Err() != nil {
 				return
 			}
-			a.post(func(cur *actorState) {
-				if cur.generation != gen || cur.state != StateSwitching {
+			if err == nil {
+				stale, dbErr := a.persistActiveTagForGen(gen, StateSwitching, entryID, nextNode)
+				if stale || opCtx.Err() != nil {
 					return
 				}
-				if err == nil {
+				a.post(func(cur *actorState) {
+					if cur.generation != gen || cur.state != StateSwitching {
+						return
+					}
+					if dbErr != nil {
+						a.failToFaultFromActive(cur, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, dbErr.Error())
+						return
+					}
 					cur.pinnedBalancerTag = balancerTag
 					cur.pinnedNodeTag = nextNode
 					cur.overrideActive = true
+					cur.overrideInFlight = false
+					cur.clearOverrideRPCDone = false
+					cur.userPinnedOverride = false
 					cur.activeTag = nextNode
 					cur.timing.TSwitchDone = a.cfg.now()
-					_ = updateServerActiveTag(a.ctx, a.cfg.store, entryID, nextNode)
 
 					if a.cfg.watchdog != nil && cur.activePatch != nil {
-						a.cfg.watchdog.OnTunnelStopped()
-						if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
-							EntryID:     cur.activeEntryID,
+						a.stopWatchdogSession(cur)
+						if wErr := a.startWatchdogSession(cur, WatchdogStartParams{
+							EntryID:     a.sessionEntryID(cur),
 							OutboundTag: nextNode,
+							PoolTags:    a.poolTagsForState(cur, nextNode),
 							Ports:       cur.activePatch.Ports,
 							ProbeAuth:   cur.activePatch.ProbeAuth,
 							Profile:     cur.settings.GetWatchdogProfile(),
-						}); wErr == nil {
-							cur.watchdogActive = true
+						}); wErr != nil {
+							log.Printf("orchestrator: watchdog start failed after OverrideBalancerTarget: %v", wErr)
+							a.handleWatchdogStartFailureOnSwitch(cur, wErr, "watchdog start failed after OverrideBalancerTarget")
+							return
 						}
 					}
 
@@ -744,8 +940,14 @@ func (a *Actor) switchToNode(st *actorState, nextNode string) {
 						a.armDriftTimer(cur)
 						a.beginPhase2(cur, gen, false, false)
 					}
+				})
+				return
+			}
+			a.post(func(cur *actorState) {
+				if cur.generation != gen || cur.state != StateSwitching {
 					return
 				}
+				cur.overrideInFlight = false
 				a.restartCoreForNodeSwitch(cur, gen, nextNode)
 			})
 		}()
@@ -756,11 +958,12 @@ func (a *Actor) switchToNode(st *actorState, nextNode string) {
 }
 
 func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode string) {
-	if a.cfg.subStore == nil || st.activeEntryID == "" {
+	ownerID := a.sessionEntryID(st)
+	if a.cfg.subStore == nil || ownerID == "" {
 		a.failNodeSwitch(st, nextNode, "missing server for node switch")
 		return
 	}
-	srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID)
+	srv, err := a.cfg.subStore.GetServer(a.ctx, ownerID)
 	if err != nil {
 		a.failNodeSwitch(st, nextNode, "server lookup failed during node switch")
 		return
@@ -770,9 +973,13 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 	st.opCancel = cancel
 	st.coreExited = nil
 	st.activePatch = nil
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
+	st.coreOwnerEntryID = ownerID
+	st.overrideInFlight = false
+	st.clearOverrideRPCDone = false
+	a.stopWatchdogSession(st)
+	preferredBal := st.activeBalancerTag
+	if preferredBal == "" {
+		preferredBal = st.pinnedBalancerTag
 	}
 	settings := cloneSettings(st.settings)
 	mode := st.mode
@@ -782,6 +989,9 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 	go func() {
 		patchRes, err := a.preparePatchedConfig(*srv, settings, mode, nextNode, zapretDir, prewarm)
 		if err != nil {
+			if opCtx.Err() != nil {
+				return
+			}
 			a.post(func(cur *actorState) {
 				if cur.generation == gen && cur.state == StateSwitching {
 					a.failNodeSwitch(cur, nextNode, err.Error())
@@ -789,72 +999,215 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 			})
 			return
 		}
-		if opCtx.Err() != nil {
-			return
-		}
-		_ = a.cfg.runner.Stop(context.Background())
-		if err := a.cfg.adapter.TestXray(opCtx, string(patchRes.TrimmedTestJSON)); err != nil {
-			a.post(func(cur *actorState) {
-				if cur.generation == gen && cur.state == StateSwitching {
-					a.failNodeSwitch(cur, nextNode, err.Error())
-				}
-			})
-			return
-		}
-		if err := a.cfg.runner.Start(opCtx, CoreStartConfig{
+		startCfg := CoreStartConfig{
 			ConfigJSON:               string(patchRes.ConfigJSON),
 			TrimmedTestJSON:          string(patchRes.TrimmedTestJSON),
 			RequireSystemDNSFallback: patchRes.RequireSystemDNSFallback,
 			ProbePort:                patchRes.Ports.ProbePort,
-		}); err != nil {
+		}
+		stale, launchID, exitCh, phase, opErr := a.stopTestAndStartForGen(opCtx, gen, string(patchRes.TrimmedTestJSON), startCfg)
+		if stale {
+			return
+		}
+		if opErr != nil {
+			if opCtx.Err() != nil {
+				return
+			}
 			a.post(func(cur *actorState) {
 				if cur.generation == gen && cur.state == StateSwitching {
-					a.failNodeSwitch(cur, nextNode, err.Error())
+					if phase == "stop" {
+						a.failToFaultFromActive(cur, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, opErr.Error())
+						return
+					}
+					a.failNodeSwitch(cur, nextNode, opErr.Error())
 				}
 			})
 			return
 		}
 
+		var zapretOwnerID uint64
+		cleanupUnownedLaunch := func() {
+			_, _ = a.stopRunnerIfLaunchID(context.Background(), launchID)
+			if launchID != 0 && a.testHooks.betweenCleanupStops != nil {
+				a.testHooks.betweenCleanupStops(launchID)
+			}
+			if zapretOwnerID != 0 {
+				_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+			}
+		}
+
 		var pinnedBalancerTag string
 		var pinnedOK bool
-		if len(srv.BalancerTags) > 0 && a.cfg.routing != nil && patchRes.Ports.APIPort > 0 {
+		if preferredBal != "" && slices.Contains(srv.BalancerTags, preferredBal) {
+			pinnedBalancerTag = preferredBal
+		} else if bal := resolveBalancerForNodeTag(*srv, patchRes, nextNode); bal != "" {
+			pinnedBalancerTag = bal
+		} else if len(srv.BalancerTags) > 0 {
 			pinnedBalancerTag = srv.BalancerTags[0]
+		}
+		if pinnedBalancerTag != "" && a.cfg.routing != nil && patchRes.Ports.APIPort > 0 {
+			if opCtx.Err() != nil {
+				cleanupUnownedLaunch()
+				return
+			}
 			if oErr := a.cfg.routing.OverrideBalancerTarget(opCtx, patchRes.Ports.APIPort, pinnedBalancerTag, nextNode); oErr == nil {
 				pinnedOK = true
 			}
+			if opCtx.Err() != nil {
+				cleanupUnownedLaunch()
+				return
+			}
+		}
+
+		var zapretErr error
+		if (pinnedBalancerTag == "" || pinnedOK) && mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID && a.cfg.zapret != nil {
+			staleZ, zOwner, zErr := a.startZapretForGen(opCtx, gen, mode, patchRes)
+			if staleZ {
+				_, _ = a.stopRunnerIfLaunchID(context.Background(), launchID)
+				return
+			}
+			if zErr != nil {
+				if opCtx.Err() != nil {
+					cleanupUnownedLaunch()
+					return
+				}
+				zapretErr = zErr
+			} else {
+				zapretOwnerID = zOwner
+			}
+		}
+		if opCtx.Err() != nil {
+			cleanupUnownedLaunch()
+			return
 		}
 
 		a.post(func(cur *actorState) {
 			if cur.generation != gen || cur.state != StateSwitching {
-				_ = a.cfg.runner.Stop(context.Background())
+				if cur.state == StateIdle || cur.state == StateOffline || cur.state == StateSuspended || cur.state == StateStopping || cur.state == StateAttention || cur.state == StateFault {
+					cleanupUnownedLaunch()
+				}
+				return
+			}
+			if (pinnedBalancerTag != "" && !pinnedOK) || zapretErr != nil {
+				stopErr := a.stopRunnerChecked(context.Background())
+				if cur.mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
+					_ = a.stopZapretIfOwner(context.Background(), zapretOwnerID)
+				}
+				cur.overrideActive = false
+				cur.userPinnedOverride = false
+				cur.pinnedNodeTag = ""
+				cur.pinnedBalancerTag = ""
+				if stopErr != nil {
+					a.failToFaultFromActive(cur, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, stopErr.Error())
+					return
+				}
+				detail := "OverrideBalancerTarget failed after core restart"
+				if zapretErr != nil {
+					detail = zapretErr.Error()
+				}
+				a.failNodeSwitch(cur, nextNode, detail)
 				return
 			}
 			cur.activePatch = patchRes
-			cur.activeTag = nextNode
-			cur.coreExited = a.cfg.runner.Exited()
+			cur.coreExited = exitCh
+			cur.coreOwnerEntryID = ownerID
 			cur.timing.TSwitchDone = a.cfg.now()
+			effectiveTag := nextNode
 			if pinnedOK {
 				cur.pinnedBalancerTag = pinnedBalancerTag
 				cur.pinnedNodeTag = nextNode
 				cur.overrideActive = true
+				cur.userPinnedOverride = false
+				cur.activeTag = nextNode
+			} else {
+				cur.pinnedBalancerTag = ""
+				cur.pinnedNodeTag = ""
+				cur.overrideActive = false
+				cur.userPinnedOverride = false
+				if pinnedBalancerTag != "" {
+					effectiveTag = pinnedBalancerTag
+					cur.activeBalancerTag = effectiveTag
+				} else if len(srv.BalancerTags) > 0 {
+					effectiveTag = srv.BalancerTags[0]
+					cur.activeBalancerTag = effectiveTag
+				}
+				cur.activeTag = effectiveTag
 			}
-			if a.cfg.watchdog != nil {
-				if wErr := a.cfg.watchdog.OnTunnelStarted(a.ctx, WatchdogStartParams{
-					EntryID:     cur.activeEntryID,
-					OutboundTag: nextNode,
-					Ports:       patchRes.Ports,
-					ProbeAuth:   patchRes.ProbeAuth,
-					Profile:     cur.settings.GetWatchdogProfile(),
-				}); wErr == nil {
-					cur.watchdogActive = true
+			finishSwitch := func(stCur *actorState) {
+				if a.cfg.watchdog != nil {
+					if wErr := a.startWatchdogSession(stCur, WatchdogStartParams{
+						EntryID:     ownerID,
+						OutboundTag: effectiveTag,
+						PoolTags:    poolTagsForTarget(srv, patchRes, effectiveTag, stCur.activeBalancerTag, stCur.pinnedBalancerTag),
+						Ports:       patchRes.Ports,
+						ProbeAuth:   patchRes.ProbeAuth,
+						Profile:     stCur.settings.GetWatchdogProfile(),
+					}); wErr != nil {
+						log.Printf("orchestrator: watchdog start failed after core switch: %v", wErr)
+						a.handleWatchdogStartFailureOnSwitch(stCur, wErr, "watchdog start failed after core switch")
+						return
+					}
+				}
+				if _, tErr := a.transition(stCur, EventSwitchCompleted, GuardContext{}, stCur.reason, "restarted core on node "+nextNode); tErr == nil {
+					a.armDriftTimer(stCur)
+					a.beginPhase2(stCur, gen, false, false)
 				}
 			}
-			if _, tErr := a.transition(cur, EventSwitchCompleted, GuardContext{}, cur.reason, "restarted core on node "+nextNode); tErr == nil {
-				a.armDriftTimer(cur)
-				a.beginPhase2(cur, gen, false, false)
+			if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, ownerID, effectiveTag); dbErr != nil {
+				go func() {
+					stale, retryErr := a.persistActiveTagForGen(gen, StateSwitching, ownerID, effectiveTag)
+					if stale || opCtx.Err() != nil {
+						return
+					}
+					a.post(func(stCur *actorState) {
+						if stCur.generation != gen || stCur.state != StateSwitching {
+							return
+						}
+						if retryErr != nil {
+							a.failToFaultFromActive(stCur, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, retryErr.Error())
+							return
+						}
+						finishSwitch(stCur)
+					})
+				}()
+				return
 			}
+			finishSwitch(cur)
 		})
 	}()
+}
+
+func (a *Actor) handleWatchdogStartFailureOnSwitch(st *actorState, wErr error, contextLabel string) {
+	st.consecutiveStartFailures = 0
+	st.fromApplying = false
+	st.fromNetSwap = false
+	stopTimer(&st.phase2Timer, &st.phase2C)
+	stopTimer(&st.failoverTimer, &st.failoverC)
+	stopTimer(&st.driftTimer, &st.driftC)
+	cancelFn(&st.phase2Cancel)
+	cancelFn(&st.opCancel)
+
+	if st.state == StateSwitching {
+		if _, err := a.transition(st, EventNetSwitchReady, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, contextLabel); err != nil {
+			return
+		}
+	} else if st.state != StateVerifying && st.state != StateStarting {
+		if IsActiveState(st.state) || st.state == StateOffline || st.state == StateSuspended {
+			if _, err := a.transition(st, EventNetChanged, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, contextLabel); err != nil {
+				return
+			}
+			if _, err := a.transition(st, EventNetSwitchReady, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, contextLabel); err != nil {
+				return
+			}
+		}
+	}
+	gen := a.bumpGeneration(st)
+	st.phase2AttemptID++
+	a.handlePhase2Result(st, gen, st.phase2AttemptID, Phase2Outcome{
+		Passed:     false,
+		ReasonCode: enginev1.ReasonCode_REASON_CODE_CORE_CRASH,
+		Detail:     "watchdog start failed: " + wErr.Error(),
+	})
 }
 
 // failNodeSwitch routes a failed node switch from StateSwitching through the canonical
@@ -866,12 +1219,11 @@ func (a *Actor) failNodeSwitch(st *actorState, failedNode, detail string) {
 	cancelFn(&st.phase2Cancel)
 	st.coreExited = nil
 	st.activePatch = nil
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
-	}
-	if st.activeEntryID != "" && failedNode != "" && st.quarantine != nil {
-		st.quarantine.Quarantine(nodeQuarantineKey(st.activeEntryID, failedNode), now)
+	st.overrideInFlight = false
+	st.clearOverrideRPCDone = false
+	a.stopWatchdogSession(st)
+	if ownerID := a.sessionEntryID(st); ownerID != "" && failedNode != "" && st.quarantine != nil {
+		st.quarantine.Quarantine(nodeQuarantineKey(ownerID, failedNode), now)
 	}
 	if st.state == StateSwitching {
 		degradeReason := st.reason
@@ -889,9 +1241,9 @@ func (a *Actor) failNodeSwitch(st *actorState, failedNode, detail string) {
 }
 
 func (a *Actor) escalateToEntryFailover(st *actorState, now time.Time, detail string) {
-	if st.activeEntryID != "" && st.quarantine != nil {
-		_, until, _ := st.quarantine.Quarantine(entryQuarantineKey(st.activeEntryID), now)
-		_ = updateServerQuarantine(a.ctx, a.cfg.store, st.activeEntryID, until.Unix())
+	if ownerID := a.sessionEntryID(st); ownerID != "" && st.quarantine != nil {
+		_, until, _ := st.quarantine.Quarantine(entryQuarantineKey(ownerID), now)
+		_ = updateServerQuarantine(a.ctx, a.cfg.store, ownerID, until.Unix())
 	}
 	if _, err := a.transition(st, EventNoLiveCandidates, GuardContext{}, st.reason, detail); err != nil {
 		return
@@ -918,13 +1270,15 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 
 	candidates, err := a.loadCandidateServers(st.activeSubID, "")
 	if err != nil {
+		st.detail = err.Error()
+		a.escalateFailoverExhaustedToFault(st)
 		return
 	}
 	if st.attemptedEntries == nil {
 		st.attemptedEntries = make(map[string]bool)
 	}
-	if st.activeEntryID != "" {
-		st.attemptedEntries[st.activeEntryID] = true
+	if ownerID := a.sessionEntryID(st); ownerID != "" {
+		st.attemptedEntries[ownerID] = true
 	}
 
 	var live []store.StoredServer
@@ -946,12 +1300,15 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	sortCandidateServers(live)
 
 	chosen := live[0]
-	st.generation++
-	gen := st.generation
+	gen := a.bumpGeneration(st)
 	st.consecutiveStartFailures = 0
+	st.clearTagPersistFailures = 0
+	st.clearOverrideRPCDone = false
+	st.overrideInFlight = false
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	st.lastCoreCrashDetail = ""
 	st.overrideActive = false
+	st.userPinnedOverride = false
 	st.pinnedNodeTag = ""
 	st.pinnedBalancerTag = ""
 	st.activeBalancerTag = ""
@@ -959,15 +1316,20 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 		st.activeBalancerTag = chosen.BalancerTags[0]
 	}
 
-	st.watchdogActive = false
-	if a.cfg.watchdog != nil {
-		a.cfg.watchdog.OnTunnelStopped()
+	st.coreExited = nil
+	st.activePatch = nil
+	st.coreOwnerEntryID = ""
+	a.stopWatchdogSession(st)
+	if stopErr := a.stopRunnerChecked(context.Background()); stopErr != nil {
+		st.detail = stopErr.Error()
+		a.escalateFailoverExhaustedToFault(st)
+		return
 	}
-	_ = a.cfg.runner.Stop(context.Background())
 
 	targetTag := pickServerTargetTag(chosen, "")
 	st.attemptedEntries[chosen.EntryID] = true
 	st.activeEntryID = chosen.EntryID
+	st.coreOwnerEntryID = chosen.EntryID
 	st.activeTag = targetTag
 	st.activeLatencyMs = chosen.LatencyMs
 
@@ -1055,16 +1417,94 @@ func (a *Actor) armDriftTimer(st *actorState) {
 	resetTimer(&st.driftTimer, &st.driftC, interval)
 }
 
+func (a *Actor) finishDriftClearPersist(st *actorState, snapGen, snapLaunchID uint64, entryID, balancerTag string, apiPort int) error {
+	now := a.cfg.now()
+	ownerID := a.sessionEntryID(st)
+	sameLiveProcess := (st.state == StateApplying || (st.state == StateVerifying && st.fromApplying) || st.state == StateConnectedVerified) &&
+		st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET &&
+		snapLaunchID != 0 &&
+		a.activeLaunchID.Load() == snapLaunchID &&
+		st.activePatch != nil &&
+		(apiPort <= 0 || st.activePatch.Ports.APIPort == apiPort) &&
+		a.cfg.runner != nil &&
+		a.cfg.runner.IsRunning() &&
+		st.overrideActive &&
+		!st.userPinnedOverride &&
+		!st.overrideInFlight &&
+		(entryID == "" || ownerID == entryID) &&
+		(balancerTag == "" || st.pinnedBalancerTag == balancerTag) &&
+		(ownerID == "" || !st.quarantine.HasActivePrefix("node:"+ownerID+":", now))
+	if st.generation != snapGen && !sameLiveProcess {
+		return nil
+	}
+	st.clearOverrideRPCDone = true
+	targetTag := st.activeTag
+	if st.activeBalancerTag != "" {
+		targetTag = st.activeBalancerTag
+	} else if balancerTag != "" {
+		targetTag = balancerTag
+	}
+	if st.prevWorkingSettings != nil && (st.prevWorkingEntryID == "" || st.prevWorkingEntryID == ownerID) && st.prevWorkingMode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		st.prevWorkingOverrideActive = false
+		st.prevWorkingUserPinned = false
+		st.prevWorkingPinnedBalancer = ""
+		st.prevWorkingPinnedNode = ""
+		if targetTag != "" {
+			st.prevWorkingTag = targetTag
+		}
+	}
+	if ownerID != "" && targetTag != "" {
+		if dbErr := updateServerActiveTag(a.ctx, a.cfg.store, ownerID, targetTag); dbErr != nil {
+			log.Printf("orchestrator: failed to persist active_outbound_tag on quarantine expiry: %v", dbErr)
+			st.clearTagPersistFailures++
+			if st.clearTagPersistFailures >= a.tagPersistRetryLimit() {
+				st.clearOverrideRPCDone = false
+				a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, dbErr.Error())
+				return dbErr
+			}
+			// Keep overrideActive and drift timer armed so subsequent drift ticks retry SQLite without repeating RPC.
+			a.armDriftTimer(st)
+			return dbErr
+		}
+	}
+	st.clearTagPersistFailures = 0
+	st.clearOverrideRPCDone = false
+	st.overrideActive = false
+	st.userPinnedOverride = false
+	st.pinnedNodeTag = ""
+	st.pinnedBalancerTag = ""
+	st.activeTag = targetTag
+	if a.cfg.watchdog != nil && st.watchdogActive && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() && IsActiveState(st.state) {
+		a.stopWatchdogSession(st)
+		if wErr := a.startWatchdogSession(st, WatchdogStartParams{
+			EntryID:     ownerID,
+			OutboundTag: st.activeTag,
+			PoolTags:    a.poolTagsForState(st, st.activeTag),
+			Ports:       st.activePatch.Ports,
+			ProbeAuth:   st.activePatch.ProbeAuth,
+			Profile:     st.settings.GetWatchdogProfile(),
+		}); wErr != nil {
+			log.Printf("orchestrator: watchdog restart failed on quarantine expiry: %v", wErr)
+			a.handleWatchdogStartFailureOnSwitch(st, wErr, "watchdog restart failed on quarantine expiry")
+			return nil
+		}
+	}
+	a.armDriftTimer(st)
+	return nil
+}
+
 // CheckBalancerDrift verifies quarantine expirations and guards OverrideBalancerTarget
 // against burstObservatory drift, clearing the override with an empty target on expiry.
 func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 	type driftSnap struct {
 		gen            uint64
+		launchID       uint64
 		apiPort        int
 		entryID        string
 		balancerTag    string
 		pinnedNodeTag  string
 		overrideActive bool
+		clearRPCDone   bool
 		expiredKeys    []string
 		quarantined    map[string]bool
 	}
@@ -1077,31 +1517,34 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 			}
 		}
 
-		prefix := "node:" + st.activeEntryID + ":"
+		ownerID := a.sessionEntryID(st)
+		prefix := "node:" + ownerID + ":"
 		qTags := make(map[string]bool)
-		if a.cfg.subStore != nil && st.activeEntryID != "" {
-			if srv, err := a.cfg.subStore.GetServer(a.ctx, st.activeEntryID); err == nil {
+		if a.cfg.subStore != nil && ownerID != "" {
+			if srv, err := a.cfg.subStore.GetServer(a.ctx, ownerID); err == nil {
 				for _, n := range srv.Nodes {
-					if st.quarantine.IsQuarantined(nodeQuarantineKey(st.activeEntryID, n.Tag), now) {
+					if st.quarantine.IsQuarantined(nodeQuarantineKey(ownerID, n.Tag), now) {
 						qTags[n.Tag] = true
 					}
 				}
 			}
 		}
 
-		hasActiveEntryNodeQuarantine := st.activeEntryID != "" && st.quarantine.HasActivePrefix(prefix, now)
-		shouldClearOverride := st.overrideActive && len(qTags) == 0 && !hasActiveEntryNodeQuarantine
+		hasActiveEntryNodeQuarantine := ownerID != "" && st.quarantine.HasActivePrefix(prefix, now)
+		shouldClearOverride := st.overrideActive && !st.userPinnedOverride && len(qTags) == 0 && !hasActiveEntryNodeQuarantine
 		out := driftSnap{
 			gen:            st.generation,
-			entryID:        st.activeEntryID,
+			entryID:        ownerID,
 			balancerTag:    st.pinnedBalancerTag,
 			pinnedNodeTag:  st.pinnedNodeTag,
 			overrideActive: st.overrideActive,
+			clearRPCDone:   st.clearOverrideRPCDone,
 			expiredKeys:    expired,
 			quarantined:    qTags,
 		}
-		if st.activePatch != nil && a.cfg.runner.IsRunning() {
+		if st.state != StateSwitching && IsActiveState(st.state) && st.activePatch != nil && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
 			out.apiPort = st.activePatch.Ports.APIPort
+			out.launchID = a.activeLaunchID.Load()
 		}
 		if shouldClearOverride && st.pinnedBalancerTag != "" {
 			out.pinnedNodeTag = ""
@@ -1109,26 +1552,72 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 		return out
 	})
 	if err != nil {
+		if !errors.Is(err, ErrActorClosed) && a.ctx.Err() == nil {
+			rearm := func(st *actorState) {
+				a.armDriftTimer(st)
+			}
+			select {
+			case <-a.ctx.Done():
+			case a.cmdCh <- rearm:
+			default:
+				go a.post(rearm)
+			}
+		}
 		return err
+	}
+
+	if snap.overrideActive && snap.pinnedNodeTag == "" && snap.clearRPCDone {
+		persistErr, callErr := callActor(a, a.ctx, func(st *actorState) error {
+			if !st.clearOverrideRPCDone || !st.overrideActive || st.userPinnedOverride || st.state == StateSwitching || !IsActiveState(st.state) {
+				return nil
+			}
+			return a.finishDriftClearPersist(st, snap.gen, snap.launchID, snap.entryID, snap.balancerTag, snap.apiPort)
+		})
+		if callErr != nil {
+			return callErr
+		}
+		return persistErr
 	}
 
 	if a.cfg.routing != nil && snap.apiPort > 0 && snap.balancerTag != "" && snap.overrideActive {
 		if snap.pinnedNodeTag == "" {
 			// Quarantine expired -> clear OverrideBalancerTarget with empty target so pool regains control.
-			if cErr := a.cfg.routing.OverrideBalancerTarget(ctx, snap.apiPort, snap.balancerTag, ""); cErr == nil {
-				_ = a.do(ctx, func(st *actorState) {
-					if st.generation == snap.gen {
-						st.overrideActive = false
-						st.pinnedNodeTag = ""
-						st.pinnedBalancerTag = ""
-						if st.activeBalancerTag != "" {
-							st.activeTag = st.activeBalancerTag
-						}
-						a.armDriftTimer(st)
-					}
-				})
-				return nil
+			a.routingMu.Lock()
+			stillValid, checkErr := callActor(a, a.ctx, func(st *actorState) bool {
+				now := a.cfg.now()
+				ownerID := a.sessionEntryID(st)
+				prefix := "node:" + ownerID + ":"
+				return st.generation == snap.gen &&
+					st.overrideActive &&
+					!st.clearOverrideRPCDone &&
+					!st.userPinnedOverride &&
+					st.state != StateSwitching &&
+					IsActiveState(st.state) &&
+					st.pinnedBalancerTag == snap.balancerTag &&
+					st.activePatch != nil &&
+					st.activePatch.Ports.APIPort == snap.apiPort &&
+					(snap.launchID == 0 || a.activeLaunchID.Load() == snap.launchID) &&
+					a.cfg.runner != nil &&
+					a.cfg.runner.IsRunning() &&
+					(ownerID == "" || !st.quarantine.HasActivePrefix(prefix, now))
+			})
+			if checkErr != nil {
+				a.routingMu.Unlock()
+				return checkErr
 			}
+			if stillValid {
+				if cErr := a.cfg.routing.OverrideBalancerTarget(ctx, snap.apiPort, snap.balancerTag, ""); cErr == nil {
+					persistErr, callErr := callActor(a, a.ctx, func(st *actorState) error {
+						return a.finishDriftClearPersist(st, snap.gen, snap.launchID, snap.entryID, snap.balancerTag, snap.apiPort)
+					})
+					a.routingMu.Unlock()
+					if callErr != nil {
+						return callErr
+					}
+					return persistErr
+				}
+			}
+			a.routingMu.Unlock()
 		} else {
 			info, gErr := a.cfg.routing.GetBalancerInfo(ctx, snap.apiPort, snap.balancerTag)
 			if gErr == nil && info != nil {
@@ -1142,18 +1631,42 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 					}
 				}
 				if drifted {
-					_ = a.cfg.routing.OverrideBalancerTarget(ctx, snap.apiPort, snap.balancerTag, snap.pinnedNodeTag)
+					a.routingMu.Lock()
+					stillValid, checkErr := callActor(a, a.ctx, func(st *actorState) bool {
+						return st.generation == snap.gen &&
+							st.overrideActive &&
+							!st.clearOverrideRPCDone &&
+							st.pinnedBalancerTag == snap.balancerTag &&
+							st.pinnedNodeTag == snap.pinnedNodeTag &&
+							st.activePatch != nil &&
+							st.activePatch.Ports.APIPort == snap.apiPort &&
+							a.cfg.runner != nil &&
+							a.cfg.runner.IsRunning() &&
+							st.state != StateSwitching &&
+							IsActiveState(st.state)
+					})
+					if checkErr == nil && stillValid {
+						_ = a.cfg.routing.OverrideBalancerTarget(ctx, snap.apiPort, snap.balancerTag, snap.pinnedNodeTag)
+					}
+					a.routingMu.Unlock()
+					if checkErr != nil {
+						return checkErr
+					}
 				}
 			}
 		}
 	}
 
-	_ = a.do(ctx, func(st *actorState) {
+	_, callErr := callActor(a, a.ctx, func(st *actorState) struct{} {
 		if st.generation == snap.gen {
 			a.armDriftTimer(st)
 		}
+		return struct{}{}
 	})
-	return nil
+	if callErr != nil {
+		return callErr
+	}
+	return ctx.Err()
 }
 
 func hasBlockDomainRule(rules *enginev1.RulesConfig) bool {
@@ -1242,30 +1755,33 @@ func (a *Actor) launchApplyRulesWorker(
 	zapretDir := a.cfg.zapretDir
 
 	go func() {
-		if err := a.materializeServer(opCtx, &srv); err != nil {
-			return
-		}
-		patchRes, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
-			Mode:           mode,
-			Rules:          settings.GetRules(),
-			MTU:            settings.GetMtu(),
-			BootstrapDNS:   settings.GetBootstrapDns(),
-			Ipv6Policy:     settings.GetIpv6Policy(),
-			ZapretDir:      zapretDir,
-			TargetProbeTag: pickProbeTargetTag(srv, targetTag),
-			FixedPorts:     &prevPatch.Ports,
-			ProbeAuth:      &prevPatch.ProbeAuth,
-		})
+		var patchRes *patcher.PatchResult
 		var addErr error
-		if err == nil && !outboundTagSetsEqual(prevPatch.Config, patchRes.Config) {
-			addErr = fmt.Errorf("patched outbound tag set changed; hot AddRule rejected")
-		} else if err == nil && a.cfg.routing != nil {
-			rules := extractRoutingRulesSlice(patchRes.Config)
-			addErr = a.cfg.routing.AddRule(opCtx, prevPatch.Ports.APIPort, rules, false)
-		} else if err != nil {
+		if err := a.materializeServer(opCtx, &srv); err != nil {
 			addErr = err
 		} else {
-			addErr = fmt.Errorf("routing client unavailable")
+			var pErr error
+			patchRes, pErr = a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
+				Mode:           mode,
+				Rules:          settings.GetRules(),
+				MTU:            settings.GetMtu(),
+				BootstrapDNS:   settings.GetBootstrapDns(),
+				Ipv6Policy:     settings.GetIpv6Policy(),
+				ZapretDir:      zapretDir,
+				TargetProbeTag: pickProbeTargetTag(srv, targetTag),
+				FixedPorts:     &prevPatch.Ports,
+				ProbeAuth:      &prevPatch.ProbeAuth,
+			})
+			if pErr == nil && !outboundTagSetsEqual(prevPatch.Config, patchRes.Config) {
+				addErr = fmt.Errorf("patched outbound tag set changed; hot AddRule rejected")
+			} else if pErr == nil && a.cfg.routing != nil {
+				rules := extractRoutingRulesSlice(patchRes.Config)
+				addErr = a.cfg.routing.AddRule(opCtx, prevPatch.Ports.APIPort, rules, false)
+			} else if pErr != nil {
+				addErr = pErr
+			} else {
+				addErr = fmt.Errorf("routing client unavailable")
+			}
 		}
 
 		if opCtx.Err() != nil {
@@ -1287,12 +1803,256 @@ func (a *Actor) launchApplyRulesWorker(
 			// Fallback to fast core restart when AddRule is unavailable or rejected.
 			cur.coreExited = nil
 			cur.activePatch = nil
-			cur.watchdogActive = false
-			if a.cfg.watchdog != nil {
-				a.cfg.watchdog.OnTunnelStopped()
+			nextTargetTag := a.consumeClearedOverrideOnProcessReplace(cur, &srv)
+			a.stopWatchdogSession(cur)
+			if stopErr := a.stopRunnerChecked(context.Background()); stopErr != nil {
+				a.handleApplyTimeout(cur)
+				return
 			}
-			_ = a.cfg.runner.Stop(context.Background())
-			a.launchStartWorker(cur, gen, srv, mode, targetTag, true)
+			a.launchStartWorker(cur, gen, srv, mode, nextTargetTag, true)
 		})
 	}()
+}
+
+func (a *Actor) poolTagsForState(st *actorState, outboundTag string) []string {
+	var srv *store.StoredServer
+	if ownerID := a.sessionEntryID(st); a.cfg.subStore != nil && st != nil && ownerID != "" {
+		srv, _ = a.cfg.subStore.GetServer(a.ctx, ownerID)
+	}
+	var patchRes *patcher.PatchResult
+	var balHint, pinHint string
+	if st != nil {
+		patchRes = st.activePatch
+		balHint = st.activeBalancerTag
+		pinHint = st.pinnedBalancerTag
+	}
+	return poolTagsForTarget(srv, patchRes, outboundTag, balHint, pinHint)
+}
+
+func poolTagsForTarget(srv *store.StoredServer, patchRes *patcher.PatchResult, outboundTag string, balancerHints ...string) []string {
+	target := strings.TrimSpace(outboundTag)
+	if target == "" {
+		return nil
+	}
+	isBalancer := srv != nil && slices.Contains(srv.BalancerTags, target)
+	for _, h := range balancerHints {
+		if strings.TrimSpace(h) == target {
+			isBalancer = true
+			break
+		}
+	}
+
+	var selectors []string
+	var fallbackTag string
+	var proxyTags []string
+	if patchRes != nil && patchRes.Config != nil {
+		if routing, ok := patchRes.Config["routing"].(map[string]any); ok {
+			if balancers, ok := routing["balancers"].([]any); ok {
+				for _, item := range balancers {
+					b, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					if strings.TrimSpace(strMapVal(b, "tag")) == target {
+						isBalancer = true
+						selectors = toStringSlice(b["selector"])
+						fallbackTag = strings.TrimSpace(strMapVal(b, "fallbackTag"))
+						break
+					}
+				}
+			}
+		}
+		if rawOutbounds, ok := patchRes.Config["outbounds"].([]any); ok {
+			for _, item := range rawOutbounds {
+				ob, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				tag := strings.TrimSpace(strMapVal(ob, "tag"))
+				protoName := strings.ToLower(strings.TrimSpace(strMapVal(ob, "protocol")))
+				if tag == "" || protoName == "" || protoName == "freedom" || protoName == "blackhole" || protoName == "dns" {
+					continue
+				}
+				proxyTags = append(proxyTags, tag)
+			}
+		}
+	}
+	if !isBalancer {
+		return nil
+	}
+	if len(proxyTags) == 0 && srv != nil {
+		for _, n := range srv.Nodes {
+			if tag := strings.TrimSpace(n.Tag); tag != "" {
+				proxyTags = append(proxyTags, tag)
+			}
+		}
+	}
+	var out []string
+	seen := make(map[string]struct{}, len(proxyTags))
+	for _, tag := range proxyTags {
+		if len(selectors) > 0 {
+			matched := (fallbackTag != "" && tag == fallbackTag) || matchesBalancerSelector(tag, selectors)
+			if !matched {
+				continue
+			}
+		}
+		if _, dup := seen[tag]; dup {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+	}
+	return out
+}
+
+func matchesBalancerSelector(tag string, selectors []string) bool {
+	for _, sel := range selectors {
+		if sel != "" && strings.HasPrefix(tag, sel) {
+			return true
+		}
+	}
+	return false
+}
+
+func balancerSelectorFromConfig(cfg map[string]any, balancerTag string) ([]string, bool) {
+	if cfg == nil || balancerTag == "" {
+		return nil, false
+	}
+	routing, ok := cfg["routing"].(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	balancers, ok := routing["balancers"].([]any)
+	if !ok {
+		return nil, false
+	}
+	for _, item := range balancers {
+		b, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(strMapVal(b, "tag")) == balancerTag {
+			return toStringSlice(b["selector"]), true
+		}
+	}
+	return nil, false
+}
+
+func balancerSelectorForState(st *actorState, srv *store.StoredServer) ([]string, bool) {
+	var balancerTag string
+	if st != nil {
+		balancerTag = st.pinnedBalancerTag
+		if balancerTag == "" {
+			balancerTag = st.activeBalancerTag
+		}
+	}
+	if balancerTag == "" && srv != nil && len(srv.BalancerTags) > 0 {
+		balancerTag = srv.BalancerTags[0]
+	}
+	if balancerTag == "" {
+		return nil, false
+	}
+	if st != nil && st.activePatch != nil && st.activePatch.Config != nil {
+		if sel, ok := balancerSelectorFromConfig(st.activePatch.Config, balancerTag); ok {
+			return sel, true
+		}
+	}
+	if srv != nil && len(srv.RawJSON) > 0 {
+		var cfg map[string]any
+		if err := json.Unmarshal(srv.RawJSON, &cfg); err == nil {
+			if sel, ok := balancerSelectorFromConfig(cfg, balancerTag); ok {
+				return sel, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func resolveBalancerForFallbackTag(srv store.StoredServer, patchRes *patcher.PatchResult, targetTag string) string {
+	target := strings.TrimSpace(targetTag)
+	if target == "" || slices.Contains(srv.BalancerTags, target) {
+		return ""
+	}
+	matchConfig := func(cfg map[string]any) string {
+		if cfg == nil {
+			return ""
+		}
+		routing, ok := cfg["routing"].(map[string]any)
+		if !ok {
+			return ""
+		}
+		balancers, ok := routing["balancers"].([]any)
+		if !ok {
+			return ""
+		}
+		for _, item := range balancers {
+			b, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			bTag := strings.TrimSpace(strMapVal(b, "tag"))
+			fbTag := strings.TrimSpace(strMapVal(b, "fallbackTag"))
+			if bTag != "" && bTag != target && fbTag == target {
+				return bTag
+			}
+		}
+		return ""
+	}
+	if patchRes != nil && patchRes.Config != nil {
+		return matchConfig(patchRes.Config)
+	}
+	if len(srv.RawJSON) > 0 {
+		var cfg map[string]any
+		if err := json.Unmarshal(srv.RawJSON, &cfg); err == nil {
+			return matchConfig(cfg)
+		}
+	}
+	return ""
+}
+
+func resolveBalancerForNodeTag(srv store.StoredServer, patchRes *patcher.PatchResult, targetTag string) string {
+	target := strings.TrimSpace(targetTag)
+	if target == "" || slices.Contains(srv.BalancerTags, target) {
+		return ""
+	}
+	matchConfig := func(cfg map[string]any) string {
+		if cfg == nil {
+			return ""
+		}
+		routing, ok := cfg["routing"].(map[string]any)
+		if !ok {
+			return ""
+		}
+		balancers, ok := routing["balancers"].([]any)
+		if !ok {
+			return ""
+		}
+		for _, item := range balancers {
+			b, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			bTag := strings.TrimSpace(strMapVal(b, "tag"))
+			if bTag == "" {
+				continue
+			}
+			if bTag == target {
+				return ""
+			}
+			if selectors := toStringSlice(b["selector"]); len(selectors) > 0 && matchesBalancerSelector(target, selectors) {
+				return bTag
+			}
+		}
+		return ""
+	}
+	if patchRes != nil && patchRes.Config != nil {
+		return matchConfig(patchRes.Config)
+	}
+	if len(srv.RawJSON) > 0 {
+		var cfg map[string]any
+		if err := json.Unmarshal(srv.RawJSON, &cfg); err == nil {
+			return matchConfig(cfg)
+		}
+	}
+	return ""
 }

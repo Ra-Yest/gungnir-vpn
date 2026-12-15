@@ -45,8 +45,8 @@ const (
 )
 
 var DefaultDirectProbeURLs = []string{
-	"https://www.gstatic.com/generate_204",
-	"https://cp.cloudflare.com/generate_204",
+	"https://1.1.1.1/cdn-cgi/trace",
+	"https://8.8.8.8/dns-query",
 }
 
 // ProbeEndpoint identifies the local Xray SOCKS5 probe-inbound listener and credentials.
@@ -66,13 +66,14 @@ func (e ProbeEndpoint) Address() string {
 
 // Phase2Target describes a single Phase 2 probe execution.
 type Phase2Target struct {
-	EntryID     string
-	Endpoint    ProbeEndpoint
-	Profile     enginev1.WatchdogPowerProfile
-	Timeout     time.Duration
-	URLs        []string
-	ProviderURL string
-	LocationURL string
+	EntryID              string
+	Endpoint             ProbeEndpoint
+	Profile              enginev1.WatchdogPowerProfile
+	Timeout              time.Duration
+	URLs                 []string
+	ProviderURL          string
+	LocationURL          string
+	SuppressResultSignal bool
 }
 
 // URLProbeResult captures the outcome of a single Phase 2 download attempt.
@@ -155,9 +156,14 @@ func (p *HTTPDirectProber) ProbeDirectInternet(ctx context.Context) (bool, error
 			d := &net.Dialer{Timeout: timeout}
 			dialer = d.DialContext
 		}
-		tr := &http.Transport{DialContext: dialer}
+		tr := &http.Transport{DisableKeepAlives: true, DialContext: dialer}
 		defer tr.CloseIdleConnections()
-		client = &http.Client{Transport: tr}
+		client = &http.Client{
+			Transport: tr,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	ua := p.UserAgent
 	if ua == "" {
