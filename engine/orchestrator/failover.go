@@ -351,12 +351,28 @@ func (a *Actor) startWatchdogSession(st *actorState, params WatchdogStartParams)
 	return nil
 }
 
+type watchdogProfileSoftStartResolver interface {
+	ResolveNetChangedSoftStart(profile enginev1.WatchdogPowerProfile) time.Duration
+}
+
 func (a *Actor) notifyWatchdogNetChanged(st *actorState) {
 	st.watchdogEpochInvalidated = false
 	if a.cfg.watchdog == nil {
 		return
 	}
-	a.cfg.watchdog.OnNetChanged(a.cfg.timers.NetChangedSoftStart)
+	softStart := a.cfg.timers.NetChangedSoftStart
+	if !a.cfg.hasExplicitNetChangedSoftStart {
+		if resolver, ok := a.cfg.watchdog.(watchdogProfileSoftStartResolver); ok {
+			if resolved := resolver.ResolveNetChangedSoftStart(st.settings.GetWatchdogProfile()); resolved > 0 {
+				softStart = resolved
+			}
+		} else if a.cfg.wd != nil {
+			if resolved := a.cfg.wd.ResolveNetChangedSoftStart(st.settings.GetWatchdogProfile()); resolved > 0 {
+				softStart = resolved
+			}
+		}
+	}
+	a.cfg.watchdog.OnNetChanged(softStart)
 	if ep := a.watchdogNetEpochProvider(); ep != nil {
 		st.activeWatchdogNetEpoch = ep.ActiveNetEpoch()
 	} else if st.activeWatchdogNetEpoch != 0 {
@@ -389,6 +405,14 @@ func (w *WatchdogAdapter) OnNetChanged(softStart time.Duration) {
 	if w != nil && w.wd != nil {
 		w.wd.NotifyNetChanged(softStart)
 	}
+}
+
+// ResolveNetChangedSoftStart returns the resolved NetChanged soft-start duration for profile.
+func (w *WatchdogAdapter) ResolveNetChangedSoftStart(profile enginev1.WatchdogPowerProfile) time.Duration {
+	if w == nil || w.wd == nil {
+		return 0
+	}
+	return w.wd.ResolveNetChangedSoftStart(profile)
 }
 
 func (w *WatchdogAdapter) Verify(ctx context.Context, params Phase2Params) Phase2Outcome {

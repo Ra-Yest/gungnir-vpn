@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -71,6 +72,7 @@ type Config struct {
 	DirectProber   DirectProber
 	GeoStore       GeoCacheUpdater
 	DetectorConfig DetectorConfig
+	ThresholdsPath string
 	Phase2URLs     []string
 	HeadURL        string
 	LocationURL    string
@@ -100,8 +102,9 @@ type Watchdog struct {
 	prober       TunnelProber
 	directProber DirectProber
 	geoStore     GeoCacheUpdater
-	baseDetCfg   DetectorConfig
-	phase2URLs   []string
+	baseDetCfg     DetectorConfig
+	thresholdsPath string
+	phase2URLs     []string
 	headURL      string
 	locationURL  string
 	pollInterval time.Duration
@@ -152,8 +155,9 @@ func New(cfg Config) *Watchdog {
 		prober:       prober,
 		directProber: direct,
 		geoStore:     cfg.GeoStore,
-		baseDetCfg:   cfg.DetectorConfig,
-		phase2URLs:   append([]string(nil), cfg.Phase2URLs...),
+		baseDetCfg:     cfg.DetectorConfig,
+		thresholdsPath: cfg.ThresholdsPath,
+		phase2URLs:     append([]string(nil), cfg.Phase2URLs...),
 		headURL:      cfg.HeadURL,
 		locationURL:  cfg.LocationURL,
 		pollInterval: cfg.PollInterval,
@@ -356,8 +360,7 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 		}
 	}
 
-	detCfg := w.baseDetCfg
-	detCfg.Profile = cfg.Profile
+	detCfg, interval := w.resolveSessionConfig(cfg)
 	now := w.clock.Now()
 	det := NewDetector(detCfg, now)
 	if cfg.SoftStart > 0 {
@@ -405,7 +408,6 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 		return nil
 	}
 
-	interval := w.resolvePollInterval(cfg)
 	go w.runSessionLoop(sessCtx, sess, interval)
 	return nil
 }
@@ -434,7 +436,7 @@ func (w *Watchdog) stopSessionLocked() {
 	}
 }
 
-// NotifyNetChanged enables the 30s NetChanged soft-start hysteresis on the active session.
+// NotifyNetChanged enables the NetChanged soft-start hysteresis on the active session.
 func (w *Watchdog) NotifyNetChanged(softStart time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -444,6 +446,23 @@ func (w *Watchdog) NotifyNetChanged(softStart time.Duration) {
 			w.session.detector.NotifyNetChanged(w.clock.Now(), softStart)
 		}
 	}
+}
+
+// ResolveNetChangedSoftStart returns the resolved NetChanged soft-start duration
+// for the active session, or for profile when no session is active.
+func (w *Watchdog) ResolveNetChangedSoftStart(profile enginev1.WatchdogPowerProfile) time.Duration {
+	w.mu.Lock()
+	if w.session != nil && w.session.detector != nil {
+		d := w.session.detector.cfg.NetChangedSoftStart
+		w.mu.Unlock()
+		if d > 0 {
+			return d
+		}
+	} else {
+		w.mu.Unlock()
+	}
+	detCfg, _ := w.resolveSessionConfig(SessionConfig{Profile: profile})
+	return detCfg.NetChangedSoftStart
 }
 
 // WaitAsyncGeo waits for any in-flight asynchronous locationUrl goroutines to finish.
@@ -655,17 +674,49 @@ func (w *Watchdog) runSessionLoop(ctx context.Context, sess *activeSession, inte
 	}
 }
 
-func (w *Watchdog) resolvePollInterval(cfg SessionConfig) time.Duration {
+func (w *Watchdog) resolveSessionConfig(cfg SessionConfig) (DetectorConfig, time.Duration) {
+	isEco := isEcoProfile(cfg.Profile)
+	pollInterval := defaultPollIntervalNormal
+	if isEco {
+		pollInterval = defaultPollIntervalEco
+	}
+
+	var loadedThresholds *ThresholdsConfig
+	if strings.TrimSpace(w.thresholdsPath) != "" {
+		th, err := LoadThresholdsFile(w.thresholdsPath)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				log.Printf("watchdog: ignoring invalid thresholds file %q, using defaults: %v", w.thresholdsPath, err)
+			}
+		} else {
+			loadedThresholds = &th
+		}
+	}
+
+	var detCfg DetectorConfig
+	if loadedThresholds != nil {
+		detCfg = DefaultDetectorConfig(cfg.Profile)
+		detCfg.CanaryIntervalNormal = loadedThresholds.Normal.CanaryInterval
+		detCfg.CanaryIntervalEco = loadedThresholds.Eco.CanaryInterval
+		active := loadedThresholds.Normal
+		if isEco {
+			active = loadedThresholds.Eco
+		}
+		detCfg = active.applyToDetectorConfig(detCfg)
+		pollInterval = active.PollInterval
+		detCfg = applyDetectorConfigOverrides(detCfg, w.baseDetCfg)
+	} else {
+		detCfg = w.baseDetCfg
+	}
+	detCfg.Profile = cfg.Profile
+	detCfg = detCfg.normalized()
+
 	if cfg.PollInterval > 0 {
-		return cfg.PollInterval
+		pollInterval = cfg.PollInterval
+	} else if w.pollInterval > 0 {
+		pollInterval = w.pollInterval
 	}
-	if w.pollInterval > 0 {
-		return w.pollInterval
-	}
-	if cfg.Profile == enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO {
-		return defaultPollIntervalEco
-	}
-	return defaultPollIntervalNormal
+	return detCfg, pollInterval
 }
 
 func (w *Watchdog) emit(sig Signal) {

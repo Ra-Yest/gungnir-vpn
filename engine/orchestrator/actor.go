@@ -109,9 +109,10 @@ type actorConfig struct {
 	wd          *watchdog.Watchdog
 	wdSignals   <-chan watchdog.Signal
 	routing     RoutingClient
-	zapret      ZapretHooks
-	timers      Timers
-	now         func() time.Time
+	zapret                       ZapretHooks
+	timers                       Timers
+	hasExplicitNetChangedSoftStart bool
+	now                          func() time.Time
 	prewarm     *PrewarmCache
 	pingURL     string
 	zapretDir   string
@@ -143,7 +144,26 @@ func WithWatchdogSignals(ch <-chan watchdog.Signal) Option {
 }
 func WithRoutingClient(r RoutingClient) Option { return func(c *actorConfig) { c.routing = r } }
 func WithZapretHooks(z ZapretHooks) Option     { return func(c *actorConfig) { c.zapret = z } }
-func WithTimers(t Timers) Option                      { return func(c *actorConfig) { c.timers = t } }
+func WithTimers(t Timers) Option {
+	return func(c *actorConfig) {
+		c.timers = t
+		c.hasExplicitNetChangedSoftStart = t.NetChangedSoftStart > 0
+	}
+}
+
+// WithNetChangedSoftStart explicitly overrides the NetChanged soft-start hysteresis duration.
+// Passing d <= 0 clears any explicit override so the actor inherits the active watchdog profile.
+func WithNetChangedSoftStart(d time.Duration) Option {
+	return func(c *actorConfig) {
+		if d > 0 {
+			c.timers.NetChangedSoftStart = d
+			c.hasExplicitNetChangedSoftStart = true
+			return
+		}
+		c.timers.NetChangedSoftStart = 0
+		c.hasExplicitNetChangedSoftStart = false
+	}
+}
 func WithClock(now func() time.Time) Option           { return func(c *actorConfig) { c.now = now } }
 func WithPrewarmCache(p *PrewarmCache) Option         { return func(c *actorConfig) { c.prewarm = p } }
 func WithProbeURL(u string) Option                    { return func(c *actorConfig) { c.pingURL = u } }
@@ -361,6 +381,9 @@ func NewActor(opts ...Option) (*Actor, error) {
 	}
 	if cfg.timers.OfflineDebounce <= 0 {
 		cfg.timers.OfflineDebounce = 3 * time.Second
+	}
+	if cfg.timers.NetChangedSoftStart <= 0 {
+		cfg.timers.NetChangedSoftStart = DefaultTimers().NetChangedSoftStart
 	}
 
 	initCtx := context.Background()

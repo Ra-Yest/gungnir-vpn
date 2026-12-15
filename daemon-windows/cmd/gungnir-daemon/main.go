@@ -138,8 +138,9 @@ func NewDaemon(ctx context.Context, cfg DaemonConfig) (*Daemon, error) {
 		return nil, fmt.Errorf("daemon: init subscription store: %w", err)
 	}
 	wd := watchdog.New(watchdog.Config{
-		DirectProber: directProber,
-		GeoStore:     subStore,
+		DirectProber:   directProber,
+		GeoStore:       subStore,
+		ThresholdsPath: filepath.Join(cfg.DataDir, watchdog.DefaultThresholdsFileName),
 	})
 
 	nw := netwatch.NewObserver(netwatch.ObserverConfig{})
