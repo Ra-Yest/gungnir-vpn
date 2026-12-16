@@ -206,6 +206,7 @@ type Timers struct {
 	FlapGuardWindow                  time.Duration
 	ConsecutiveStartFailuresForFault int
 	BalancerDriftCheckInterval       time.Duration
+	StandbyTTL                       time.Duration
 	BackoffInitial                   time.Duration
 	BackoffMax                       time.Duration
 }
@@ -227,6 +228,7 @@ func DefaultTimers() Timers {
 		FlapGuardWindow:                  120 * time.Second,
 		ConsecutiveStartFailuresForFault: 3,
 		BalancerDriftCheckInterval:       5 * time.Second,
+		StandbyTTL:                       30 * time.Second,
 		BackoffInitial:                   100 * time.Millisecond,
 		BackoffMax:                       30 * time.Second,
 	}

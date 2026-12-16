@@ -36,6 +36,10 @@ type BalancerInfo struct {
 }
 
 // RoutingClient interacts with Xray's gRPC RoutingService on 127.0.0.1:<apiPort>.
+//
+// Contract for GetBalancerInfo: implementations must verify that any non-empty
+// BalancerInfo.Tag in the response matches the requested balancerTag (returning an
+// error on mismatch) and may normalize an empty Tag to balancerTag.
 type RoutingClient interface {
 	GetBalancerInfo(ctx context.Context, apiPort int, balancerTag string) (*BalancerInfo, error)
 	OverrideBalancerTarget(ctx context.Context, apiPort int, balancerTag, target string) error

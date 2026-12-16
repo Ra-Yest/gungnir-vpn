@@ -65,6 +65,7 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.attemptedEntries = make(map[string]bool)
+	clearStandbyPool(st)
 	st.explicitConnect = strings.TrimSpace(req.GetEntryId()) != ""
 	gen := a.bumpGeneration(st)
 
@@ -746,6 +747,7 @@ func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bo
 	chosen := live[0]
 	st.consecutiveStartFailures = 0
 	gen := a.bumpGeneration(st)
+	clearStandbyPool(st)
 	st.clearOverrideRPCDone = false
 	st.overrideInFlight = false
 	st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
@@ -1049,6 +1051,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 		return
 	}
 	a.bumpGeneration(st)
+	clearStandbyPool(st)
 	st.fromApplying = false
 	st.fromNetSwap = false
 	st.zapretStartPending = false
@@ -1287,6 +1290,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 
 func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 	a.stopWatchdogSession(st)
+	clearStandbyPool(st)
 	if st.state == StateStopping || st.state == StateIdle || st.state == StateAttention || st.state == StateFault {
 		return
 	}
@@ -1323,6 +1327,7 @@ func (a *Actor) handleCoreExited(st *actorState, info CoreExitInfo) {
 func (a *Actor) stopActiveCoreAndZapret(st *actorState) {
 	a.bumpGeneration(st)
 	stopTransientTimersAndWorkers(st)
+	clearStandbyPool(st)
 	st.coreExited = nil
 	st.activePatch = nil
 	st.coreOwnerEntryID = ""
@@ -1639,4 +1644,5 @@ func (a *Actor) finalizeDisconnectedState(cur *actorState, resetEntryID, resetTa
 	cur.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	cur.lastCoreCrashDetail = ""
 	cur.attemptedEntries = nil
+	clearStandbyPool(cur)
 }

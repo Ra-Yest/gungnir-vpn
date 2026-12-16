@@ -19,7 +19,7 @@
   - `WATCHDOG_POWER_PROFILE_ECO` → секция `"eco"`;
   - `WATCHDOG_POWER_PROFILE_NORMAL`, `WATCHDOG_POWER_PROFILE_AUTO`, `WATCHDOG_POWER_PROFILE_UNSPECIFIED` → секция `"normal"`.
 - Приоритет настроек: встроенные значения по умолчанию < `thresholds.json` < программные/тестовые overrides (`watchdog.Config.DetectorConfig`, `watchdog.Config.PollInterval`, `watchdog.SessionConfig.PollInterval`).
-- Примечание: загрузка Фазы 2 (`VerifyPhase2`: 64 КиБ / 16 КиБ) и «горячий резерв» этим файлом не управляются.
+- Примечание: загрузка Фазы 2 (`VerifyPhase2`: 64 КиБ / 16 КиБ) и параметры фонового горячего резерва `pool` в `engine/orchestrator` (период `BalancerDriftCheckInterval` с масштабированием `3×` для профиля `"eco"` и `StandbyTTL`) этим файлом не управляются.
 
 ## Пример `thresholds.json`
 

@@ -242,6 +242,20 @@ type actorState struct {
 	flapGuard                *FlapGuard
 	backoff                  *ExponentialBackoff
 	attemptedEntries         map[string]bool
+	standbyPool              *standbyPoolCache
+	standbyReqSeq            uint64
+	standbyPublishedSeq      uint64
+	standbyStoreRetryCount   int
+	clearOverrideSeq         uint64
+	clearOverrideToken       uint64
+	balancerInfoSeq          uint64
+	driftObservedSeq         uint64
+	driftResolvedSeq         uint64
+	driftRepairSeq           uint64
+	driftRepairToken         uint64
+	driftedTargets           map[string]bool
+	driftCheckSeq            uint64
+	driftCheckToken          uint64
 
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
@@ -304,6 +318,13 @@ type Actor struct {
 
 func (a *Actor) bumpGeneration(st *actorState) uint64 {
 	st.generation++
+	st.driftCheckToken = 0
+	st.standbyStoreRetryCount = 0
+	st.clearOverrideToken = 0
+	st.driftRepairToken = 0
+	st.driftObservedSeq = 0
+	st.driftResolvedSeq = 0
+	st.driftedTargets = nil
 	a.latestGen.Store(st.generation)
 	return st.generation
 }
@@ -384,6 +405,9 @@ func NewActor(opts ...Option) (*Actor, error) {
 	}
 	if cfg.timers.NetChangedSoftStart <= 0 {
 		cfg.timers.NetChangedSoftStart = DefaultTimers().NetChangedSoftStart
+	}
+	if cfg.timers.StandbyTTL <= 0 {
+		cfg.timers.StandbyTTL = DefaultTimers().StandbyTTL
 	}
 
 	initCtx := context.Background()
@@ -565,7 +589,24 @@ func (a *Actor) runLoop(st *actorState) {
 		case <-st.driftC:
 			st.driftTimer = nil
 			st.driftC = nil
+			if st.driftCheckToken != 0 {
+				break
+			}
+			st.driftCheckSeq++
+			token := st.driftCheckSeq
+			st.driftCheckToken = token
+			gen := st.generation
 			go func() {
+				defer func() {
+					a.post(func(cur *actorState) {
+						if cur.driftCheckToken == token {
+							cur.driftCheckToken = 0
+						}
+						if cur.generation == gen {
+							a.armDriftTimer(cur)
+						}
+					})
+				}()
 				dCtx, dCancel := context.WithTimeout(a.ctx, 2*time.Second)
 				defer dCancel()
 				_ = a.CheckBalancerDrift(dCtx)
@@ -933,6 +974,7 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 		st.fromApplying = false
 		st.fromNetSwap = false
 		st.attemptedEntries = nil
+		clearStandbyPool(st)
 		reply <- connectOutcome{status: a.buildStatus(st)}
 	}); err != nil {
 		return nil, err

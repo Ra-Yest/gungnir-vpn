@@ -62,6 +62,8 @@ func stopTransientTimersAndWorkers(st *actorState) {
 	stopTimer(&st.offlineTimer, &st.offlineC)
 	stopTimer(&st.failoverTimer, &st.failoverC)
 	stopTimer(&st.driftTimer, &st.driftC)
+	st.driftCheckToken = 0
+	st.standbyStoreRetryCount = 0
 	cancelFn(&st.opCancel)
 	cancelFn(&st.phase2Cancel)
 	st.fromApplying = false
@@ -70,6 +72,7 @@ func stopTransientTimersAndWorkers(st *actorState) {
 
 func (a *Actor) haltActiveSession(st *actorState) {
 	stopTransientTimersAndWorkers(st)
+	clearStandbyPool(st)
 	a.bumpGeneration(st)
 	st.clearOverrideRPCDone = false
 	a.stopWatchdogSession(st)
@@ -140,6 +143,7 @@ func (a *Actor) ReportOsSuspend(ctx context.Context) error {
 
 func (a *Actor) completePendingDisconnectOnResume(st *actorState) netSwapAction {
 	stopTransientTimersAndWorkers(st)
+	clearStandbyPool(st)
 	a.bumpGeneration(st)
 	a.stopWatchdogSession(st)
 	if st.state != StateStopping {
@@ -250,6 +254,7 @@ func (a *Actor) startNetChangedLocked(st *actorState, ev netwatch.NetChangedEven
 		st.backoff.Reset()
 	}
 	st.attemptedEntries = nil
+	clearStandbyPool(st)
 
 	if st.state == StateIdle || st.state == StateAttention || st.state == StateFault {
 		return netSwapAction{}
@@ -1770,6 +1775,9 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		}
 
 		if !liveChanged || (st.state != StateConnectedVerified && st.state != StateConnectedUnverified && st.state != StateDegraded) {
+			if !liveChanged && prev.GetWatchdogProfile() != normalized.GetWatchdogProfile() && st.state == StateConnectedVerified {
+				a.armDriftTimer(st)
+			}
 			return settingsRes{saved: cloneSettings(st.settings), hotApplied: false}
 		}
 
@@ -1806,6 +1814,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		}
 
 		gen := a.bumpGeneration(st)
+		clearStandbyPool(st)
 		st.consecutiveStartFailures = 0
 		st.fromNetSwap = false
 		stopTimer(&st.phase2Timer, &st.phase2C)
