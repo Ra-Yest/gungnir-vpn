@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -81,16 +82,57 @@ type Config struct {
 	OnSignal       func(Signal)
 }
 
+// ThresholdsSource identifies where the active Watchdog session obtained its thresholds.
+type ThresholdsSource uint8
+
+const (
+	ThresholdsSourceUnspecified ThresholdsSource = iota
+	ThresholdsSourceBuiltin
+	ThresholdsSourceFile
+	ThresholdsSourceError
+)
+
+// ToProto converts ThresholdsSource to its Protobuf enum representation.
+func (s ThresholdsSource) ToProto() enginev1.WatchdogThresholdsSource {
+	switch s {
+	case ThresholdsSourceBuiltin:
+		return enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_BUILTIN
+	case ThresholdsSourceFile:
+		return enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE
+	case ThresholdsSourceError:
+		return enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_ERROR
+	default:
+		return enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED
+	}
+}
+
+// RuntimeStatus captures the live Watchdog session profile and thresholds resolution state.
+type RuntimeStatus struct {
+	Active           bool
+	SessionID        uint64
+	NetEpoch         uint64
+	EffectiveProfile enginev1.WatchdogPowerProfile
+	ThresholdsSource ThresholdsSource
+	ThresholdsError  string
+}
+
+type sessionResolution struct {
+	effectiveProfile enginev1.WatchdogPowerProfile
+	thresholdsSource ThresholdsSource
+	thresholdsError  string
+}
+
 type activeSession struct {
-	id       uint64
-	netEpoch uint64
-	probeSeq uint64
-	cfg      SessionConfig
-	stats    StatsSource
-	detector *Detector
-	endpoint ProbeEndpoint
-	cancel   context.CancelFunc
-	done     chan struct{}
+	id         uint64
+	netEpoch   uint64
+	probeSeq   uint64
+	cfg        SessionConfig
+	resolution sessionResolution
+	stats      StatsSource
+	detector   *Detector
+	endpoint   ProbeEndpoint
+	cancel     context.CancelFunc
+	done       chan struct{}
 }
 
 // Watchdog coordinates Phase 2 verification, async locationUrl geolocation,
@@ -186,6 +228,23 @@ func (w *Watchdog) ActiveNetEpoch() uint64 {
 		return 0
 	}
 	return w.session.netEpoch
+}
+
+// RuntimeStatus returns the active Watchdog session's resolved profile and thresholds source.
+func (w *Watchdog) RuntimeStatus() RuntimeStatus {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.session == nil {
+		return RuntimeStatus{}
+	}
+	return RuntimeStatus{
+		Active:           true,
+		SessionID:        w.session.id,
+		NetEpoch:         w.session.netEpoch,
+		EffectiveProfile: w.session.resolution.effectiveProfile,
+		ThresholdsSource: w.session.resolution.thresholdsSource,
+		ThresholdsError:  w.session.resolution.thresholdsError,
+	}
 }
 
 // Signals returns a read-only channel of Watchdog signals for orchestrator consumption.
@@ -360,7 +419,7 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 		}
 	}
 
-	detCfg, interval := w.resolveSessionConfig(cfg)
+	detCfg, interval, resolution := w.resolveSessionConfigWithSource(cfg)
 	now := w.clock.Now()
 	det := NewDetector(detCfg, now)
 	if cfg.SoftStart > 0 {
@@ -379,10 +438,11 @@ func (w *Watchdog) StartSession(ctx context.Context, cfg SessionConfig) error {
 	sessCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	sess := &activeSession{
-		netEpoch: 1,
-		cfg:      cfg,
-		stats:    stats,
-		detector: det,
+		netEpoch:   1,
+		cfg:        cfg,
+		resolution: resolution,
+		stats:      stats,
+		detector:   det,
 		endpoint: ProbeEndpoint{
 			Host: "127.0.0.1",
 			Port: cfg.Ports.ProbePort,
@@ -675,10 +735,46 @@ func (w *Watchdog) runSessionLoop(ctx context.Context, sess *activeSession, inte
 }
 
 func (w *Watchdog) resolveSessionConfig(cfg SessionConfig) (DetectorConfig, time.Duration) {
+	detCfg, interval, _ := w.resolveSessionConfigWithSource(cfg)
+	return detCfg, interval
+}
+
+func sanitizeThresholdsError(path string, err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	trimmed := strings.TrimSpace(path)
+	if trimmed != "" {
+		msg = strings.ReplaceAll(msg, trimmed, DefaultThresholdsFileName)
+		cleaned := filepath.Clean(trimmed)
+		if cleaned != "" && cleaned != "." {
+			msg = strings.ReplaceAll(msg, cleaned, DefaultThresholdsFileName)
+		}
+		slash := filepath.ToSlash(trimmed)
+		if slash != "" {
+			msg = strings.ReplaceAll(msg, slash, DefaultThresholdsFileName)
+		}
+	}
+	const maxErrLen = 200
+	if len(msg) > maxErrLen {
+		msg = msg[:maxErrLen]
+	}
+	return msg
+}
+
+func (w *Watchdog) resolveSessionConfigWithSource(cfg SessionConfig) (DetectorConfig, time.Duration, sessionResolution) {
 	isEco := isEcoProfile(cfg.Profile)
+	effectiveProfile := enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_NORMAL
 	pollInterval := defaultPollIntervalNormal
 	if isEco {
+		effectiveProfile = enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO
 		pollInterval = defaultPollIntervalEco
+	}
+
+	res := sessionResolution{
+		effectiveProfile: effectiveProfile,
+		thresholdsSource: ThresholdsSourceBuiltin,
 	}
 
 	var loadedThresholds *ThresholdsConfig
@@ -686,10 +782,13 @@ func (w *Watchdog) resolveSessionConfig(cfg SessionConfig) (DetectorConfig, time
 		th, err := LoadThresholdsFile(w.thresholdsPath)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
+				res.thresholdsSource = ThresholdsSourceError
+				res.thresholdsError = sanitizeThresholdsError(w.thresholdsPath, err)
 				log.Printf("watchdog: ignoring invalid thresholds file %q, using defaults: %v", w.thresholdsPath, err)
 			}
 		} else {
 			loadedThresholds = &th
+			res.thresholdsSource = ThresholdsSourceFile
 		}
 	}
 
@@ -716,7 +815,7 @@ func (w *Watchdog) resolveSessionConfig(cfg SessionConfig) (DetectorConfig, time
 	} else if w.pollInterval > 0 {
 		pollInterval = w.pollInterval
 	}
-	return detCfg, pollInterval
+	return detCfg, pollInterval, res
 }
 
 func (w *Watchdog) emit(sig Signal) {

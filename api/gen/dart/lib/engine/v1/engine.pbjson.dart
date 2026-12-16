@@ -193,6 +193,73 @@ final $typed_data.Uint8List watchdogPowerProfileDescriptor = $convert.base64Deco
     'lGSUVEEAASHwobV0FUQ0hET0dfUE9XRVJfUFJPRklMRV9BVVRPEAESIQodV0FUQ0hET0dfUE9X'
     'RVJfUFJPRklMRV9OT1JNQUwQAhIeChpXQVRDSERPR19QT1dFUl9QUk9GSUxFX0VDTxAD');
 
+@$core.Deprecated('Use watchdogThresholdsSourceDescriptor instead')
+const WatchdogThresholdsSource$json = {
+  '1': 'WatchdogThresholdsSource',
+  '2': [
+    {'1': 'WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED', '2': 0},
+    {'1': 'WATCHDOG_THRESHOLDS_SOURCE_BUILTIN', '2': 1},
+    {'1': 'WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE', '2': 2},
+    {'1': 'WATCHDOG_THRESHOLDS_SOURCE_ERROR', '2': 3},
+  ],
+};
+
+/// Descriptor for `WatchdogThresholdsSource`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List watchdogThresholdsSourceDescriptor = $convert.base64Decode(
+    'ChhXYXRjaGRvZ1RocmVzaG9sZHNTb3VyY2USKgomV0FUQ0hET0dfVEhSRVNIT0xEU19TT1VSQ0'
+    'VfVU5TUEVDSUZJRUQQABImCiJXQVRDSERPR19USFJFU0hPTERTX1NPVVJDRV9CVUlMVElOEAES'
+    'LgoqV0FUQ0hET0dfVEhSRVNIT0xEU19TT1VSQ0VfVEhSRVNIT0xEU19GSUxFEAISJAogV0FUQ0'
+    'hET0dfVEhSRVNIT0xEU19TT1VSQ0VfRVJST1IQAw==');
+
+@$core.Deprecated('Use watchdogStandbyUnavailableReasonDescriptor instead')
+const WatchdogStandbyUnavailableReason$json = {
+  '1': 'WatchdogStandbyUnavailableReason',
+  '2': [
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED', '2': 0},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE', '2': 1},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE', '2': 2},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL', '2': 3},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSUPPORTED_STRATEGY', '2': 4},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_ROUTING_UNAVAILABLE', '2': 5},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY', '2': 6},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_EXPIRED', '2': 7},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_OVERRIDE_CLEARING', '2': 8},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED', '2': 9},
+    {'1': 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_ELIGIBLE_TARGET', '2': 10},
+  ],
+};
+
+/// Descriptor for `WatchdogStandbyUnavailableReason`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List watchdogStandbyUnavailableReasonDescriptor = $convert.base64Decode(
+    'CiBXYXRjaGRvZ1N0YW5kYnlVbmF2YWlsYWJsZVJlYXNvbhIzCi9XQVRDSERPR19TVEFOREJZX1'
+    'VOQVZBSUxBQkxFX1JFQVNPTl9VTlNQRUNJRklFRBAAEjAKLFdBVENIRE9HX1NUQU5EQllfVU5B'
+    'VkFJTEFCTEVfUkVBU09OX0lOQUNUSVZFEAESMwovV0FUQ0hET0dfU1RBTkRCWV9VTkFWQUlMQU'
+    'JMRV9SRUFTT05fWkFQUkVUX01PREUQAhIvCitXQVRDSERPR19TVEFOREJZX1VOQVZBSUxBQkxF'
+    'X1JFQVNPTl9OT19QT09MEAMSPAo4V0FUQ0hET0dfU1RBTkRCWV9VTkFWQUlMQUJMRV9SRUFTT0'
+    '5fVU5TVVBQT1JURURfU1RSQVRFR1kQBBI7CjdXQVRDSERPR19TVEFOREJZX1VOQVZBSUxBQkxF'
+    'X1JFQVNPTl9ST1VUSU5HX1VOQVZBSUxBQkxFEAUSMQotV0FUQ0hET0dfU1RBTkRCWV9VTkFWQU'
+    'lMQUJMRV9SRUFTT05fTk9UX1JFQURZEAYSLworV0FUQ0hET0dfU1RBTkRCWV9VTkFWQUlMQUJM'
+    'RV9SRUFTT05fRVhQSVJFRBAHEjkKNVdBVENIRE9HX1NUQU5EQllfVU5BVkFJTEFCTEVfUkVBU0'
+    '9OX09WRVJSSURFX0NMRUFSSU5HEAgSMwovV0FUQ0hET0dfU1RBTkRCWV9VTkFWQUlMQUJMRV9S'
+    'RUFTT05fUVVBUkFOVElORUQQCRI6CjZXQVRDSERPR19TVEFOREJZX1VOQVZBSUxBQkxFX1JFQV'
+    'NPTl9OT19FTElHSUJMRV9UQVJHRVQQCg==');
+
+@$core.Deprecated('Use watchdogAutoSwitchKindDescriptor instead')
+const WatchdogAutoSwitchKind$json = {
+  '1': 'WatchdogAutoSwitchKind',
+  '2': [
+    {'1': 'WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED', '2': 0},
+    {'1': 'WATCHDOG_AUTO_SWITCH_KIND_NODE', '2': 1},
+    {'1': 'WATCHDOG_AUTO_SWITCH_KIND_ENTRY', '2': 2},
+  ],
+};
+
+/// Descriptor for `WatchdogAutoSwitchKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List watchdogAutoSwitchKindDescriptor = $convert.base64Decode(
+    'ChZXYXRjaGRvZ0F1dG9Td2l0Y2hLaW5kEikKJVdBVENIRE9HX0FVVE9fU1dJVENIX0tJTkRfVU'
+    '5TUEVDSUZJRUQQABIiCh5XQVRDSERPR19BVVRPX1NXSVRDSF9LSU5EX05PREUQARIjCh9XQVRD'
+    'SERPR19BVVRPX1NXSVRDSF9LSU5EX0VOVFJZEAI=');
+
 @$core.Deprecated('Use appRoutingPolicyDescriptor instead')
 const AppRoutingPolicy$json = {
   '1': 'AppRoutingPolicy',
@@ -1279,6 +1346,131 @@ final $typed_data.Uint8List networkFingerprintDescriptor = $convert.base64Decode
     'FtZRIbCglzc2lkX2hpbnQYBCABKAlSCHNzaWRIaW50EiEKDGNvdW50cnlfY29kZRgFIAEoCVIL'
     'Y291bnRyeUNvZGUSEAoDYXNuGAYgASgJUgNhc24=');
 
+@$core.Deprecated('Use watchdogAutoSwitchDescriptor instead')
+const WatchdogAutoSwitch$json = {
+  '1': 'WatchdogAutoSwitch',
+  '2': [
+    {
+      '1': 'switched_at_unix_ms',
+      '3': 1,
+      '4': 1,
+      '5': 3,
+      '10': 'switchedAtUnixMs'
+    },
+    {
+      '1': 'kind',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.WatchdogAutoSwitchKind',
+      '10': 'kind'
+    },
+    {'1': 'from_entry_id', '3': 3, '4': 1, '5': 9, '10': 'fromEntryId'},
+    {'1': 'to_entry_id', '3': 4, '4': 1, '5': 9, '10': 'toEntryId'},
+    {'1': 'from_node_tag', '3': 5, '4': 1, '5': 9, '10': 'fromNodeTag'},
+    {'1': 'to_node_tag', '3': 6, '4': 1, '5': 9, '10': 'toNodeTag'},
+    {
+      '1': 'reason_code',
+      '3': 7,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.ReasonCode',
+      '10': 'reasonCode'
+    },
+  ],
+};
+
+/// Descriptor for `WatchdogAutoSwitch`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List watchdogAutoSwitchDescriptor = $convert.base64Decode(
+    'ChJXYXRjaGRvZ0F1dG9Td2l0Y2gSLQoTc3dpdGNoZWRfYXRfdW5peF9tcxgBIAEoA1IQc3dpdG'
+    'NoZWRBdFVuaXhNcxI9CgRraW5kGAIgASgOMikuZ3VuZ25pci5lbmdpbmUudjEuV2F0Y2hkb2dB'
+    'dXRvU3dpdGNoS2luZFIEa2luZBIiCg1mcm9tX2VudHJ5X2lkGAMgASgJUgtmcm9tRW50cnlJZB'
+    'IeCgt0b19lbnRyeV9pZBgEIAEoCVIJdG9FbnRyeUlkEiIKDWZyb21fbm9kZV90YWcYBSABKAlS'
+    'C2Zyb21Ob2RlVGFnEh4KC3RvX25vZGVfdGFnGAYgASgJUgl0b05vZGVUYWcSPgoLcmVhc29uX2'
+    'NvZGUYByABKA4yHS5ndW5nbmlyLmVuZ2luZS52MS5SZWFzb25Db2RlUgpyZWFzb25Db2Rl');
+
+@$core.Deprecated('Use watchdogStatusDescriptor instead')
+const WatchdogStatus$json = {
+  '1': 'WatchdogStatus',
+  '2': [
+    {'1': 'active', '3': 1, '4': 1, '5': 8, '10': 'active'},
+    {'1': 'current_node_tag', '3': 2, '4': 1, '5': 9, '10': 'currentNodeTag'},
+    {
+      '1': 'effective_profile',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.WatchdogPowerProfile',
+      '10': 'effectiveProfile'
+    },
+    {
+      '1': 'thresholds_source',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.WatchdogThresholdsSource',
+      '10': 'thresholdsSource'
+    },
+    {'1': 'thresholds_error', '3': 5, '4': 1, '5': 9, '10': 'thresholdsError'},
+    {'1': 'standby_node_tag', '3': 6, '4': 1, '5': 9, '10': 'standbyNodeTag'},
+    {'1': 'standby_ttl_ms', '3': 7, '4': 1, '5': 3, '10': 'standbyTtlMs'},
+    {
+      '1': 'standby_updated_at_unix_ms',
+      '3': 8,
+      '4': 1,
+      '5': 3,
+      '10': 'standbyUpdatedAtUnixMs'
+    },
+    {
+      '1': 'standby_expires_at_unix_ms',
+      '3': 9,
+      '4': 1,
+      '5': 3,
+      '10': 'standbyExpiresAtUnixMs'
+    },
+    {
+      '1': 'standby_unavailable_reason',
+      '3': 10,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.WatchdogStandbyUnavailableReason',
+      '10': 'standbyUnavailableReason'
+    },
+    {
+      '1': 'quarantined_nodes_count',
+      '3': 11,
+      '4': 1,
+      '5': 13,
+      '10': 'quarantinedNodesCount'
+    },
+    {
+      '1': 'last_auto_switch',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.WatchdogAutoSwitch',
+      '10': 'lastAutoSwitch'
+    },
+  ],
+};
+
+/// Descriptor for `WatchdogStatus`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List watchdogStatusDescriptor = $convert.base64Decode(
+    'Cg5XYXRjaGRvZ1N0YXR1cxIWCgZhY3RpdmUYASABKAhSBmFjdGl2ZRIoChBjdXJyZW50X25vZG'
+    'VfdGFnGAIgASgJUg5jdXJyZW50Tm9kZVRhZxJUChFlZmZlY3RpdmVfcHJvZmlsZRgDIAEoDjIn'
+    'Lmd1bmduaXIuZW5naW5lLnYxLldhdGNoZG9nUG93ZXJQcm9maWxlUhBlZmZlY3RpdmVQcm9maW'
+    'xlElgKEXRocmVzaG9sZHNfc291cmNlGAQgASgOMisuZ3VuZ25pci5lbmdpbmUudjEuV2F0Y2hk'
+    'b2dUaHJlc2hvbGRzU291cmNlUhB0aHJlc2hvbGRzU291cmNlEikKEHRocmVzaG9sZHNfZXJyb3'
+    'IYBSABKAlSD3RocmVzaG9sZHNFcnJvchIoChBzdGFuZGJ5X25vZGVfdGFnGAYgASgJUg5zdGFu'
+    'ZGJ5Tm9kZVRhZxIkCg5zdGFuZGJ5X3R0bF9tcxgHIAEoA1IMc3RhbmRieVR0bE1zEjoKGnN0YW'
+    '5kYnlfdXBkYXRlZF9hdF91bml4X21zGAggASgDUhZzdGFuZGJ5VXBkYXRlZEF0VW5peE1zEjoK'
+    'GnN0YW5kYnlfZXhwaXJlc19hdF91bml4X21zGAkgASgDUhZzdGFuZGJ5RXhwaXJlc0F0VW5peE'
+    '1zEnEKGnN0YW5kYnlfdW5hdmFpbGFibGVfcmVhc29uGAogASgOMjMuZ3VuZ25pci5lbmdpbmUu'
+    'djEuV2F0Y2hkb2dTdGFuZGJ5VW5hdmFpbGFibGVSZWFzb25SGHN0YW5kYnlVbmF2YWlsYWJsZV'
+    'JlYXNvbhI2ChdxdWFyYW50aW5lZF9ub2Rlc19jb3VudBgLIAEoDVIVcXVhcmFudGluZWROb2Rl'
+    'c0NvdW50Ek8KEGxhc3RfYXV0b19zd2l0Y2gYDCABKAsyJS5ndW5nbmlyLmVuZ2luZS52MS5XYX'
+    'RjaGRvZ0F1dG9Td2l0Y2hSDmxhc3RBdXRvU3dpdGNo');
+
 @$core.Deprecated('Use engineStatusDescriptor instead')
 const EngineStatus$json = {
   '1': 'EngineStatus',
@@ -1337,6 +1529,14 @@ const EngineStatus$json = {
     {'1': 'probe_completed', '3': 12, '4': 1, '5': 13, '10': 'probeCompleted'},
     {'1': 'probe_total', '3': 13, '4': 1, '5': 13, '10': 'probeTotal'},
     {'1': 'detail', '3': 14, '4': 1, '5': 9, '10': 'detail'},
+    {
+      '1': 'watchdog',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.WatchdogStatus',
+      '10': 'watchdog'
+    },
   ],
 };
 
@@ -1353,7 +1553,8 @@ final $typed_data.Uint8List engineStatusDescriptor = $convert.base64Decode(
     'dGVkX3NpbmNlX3VuaXgYCiABKANSEmNvbm5lY3RlZFNpbmNlVW5peBI/CgduZXR3b3JrGAsgAS'
     'gLMiUuZ3VuZ25pci5lbmdpbmUudjEuTmV0d29ya0ZpbmdlcnByaW50UgduZXR3b3JrEicKD3By'
     'b2JlX2NvbXBsZXRlZBgMIAEoDVIOcHJvYmVDb21wbGV0ZWQSHwoLcHJvYmVfdG90YWwYDSABKA'
-    '1SCnByb2JlVG90YWwSFgoGZGV0YWlsGA4gASgJUgZkZXRhaWw=');
+    '1SCnByb2JlVG90YWwSFgoGZGV0YWlsGA4gASgJUgZkZXRhaWwSPQoId2F0Y2hkb2cYDyABKAsy'
+    'IS5ndW5nbmlyLmVuZ2luZS52MS5XYXRjaGRvZ1N0YXR1c1IId2F0Y2hkb2c=');
 
 @$core.Deprecated('Use hwidInfoDescriptor instead')
 const HwidInfo$json = {

@@ -104,15 +104,21 @@ func (q *QuarantineTracker) ClearExpired(now time.Time) []string {
 
 // HasActivePrefix reports whether any active quarantine matches prefix at now.
 func (q *QuarantineTracker) HasActivePrefix(prefix string, now time.Time) bool {
+	return q.CountActivePrefix(prefix, now) > 0
+}
+
+// CountActivePrefix returns the number of active quarantines matching prefix at now.
+func (q *QuarantineTracker) CountActivePrefix(prefix string, now time.Time) int {
 	if q == nil {
-		return false
+		return 0
 	}
+	count := 0
 	for k, rec := range q.records {
 		if strings.HasPrefix(k, prefix) && rec.active && now.Before(rec.until) {
-			return true
+			count++
 		}
 	}
-	return false
+	return count
 }
 
 // NextExpiry returns the earliest active quarantine expiration timestamp after now.
@@ -505,13 +511,15 @@ func (a *Actor) handleWatchdogSignal(st *actorState, sig watchdog.Signal) {
 		if sig.CountryCode != "" {
 			st.exitCountryCode = sig.CountryCode
 		}
+		statusSnap := a.buildStatus(st)
+		a.recordPublishedWatchdogLocked(st, statusSnap.GetWatchdog())
 		a.emitEvent(&enginev1.EngineEvent{
 			Payload: &enginev1.EngineEvent_StateChanged{
 				StateChanged: &enginev1.StateChangedEvent{
 					PreviousState: st.state.ToProto(),
 					CurrentState:  st.state.ToProto(),
 					ReasonCode:    st.reason,
-					Status:        a.buildStatus(st),
+					Status:        statusSnap,
 				},
 			},
 		})
@@ -817,6 +825,7 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 					resolved := resolvePoolNodeFromBalancerInfo(srvCopy, cur.activePatch, snap.balancerTag, info, gErr, cur.quarantine, curNow)
 					if curOwnerID := a.sessionEntryID(cur); curOwnerID != "" && resolved != "" && cur.quarantine != nil {
 						cur.quarantine.Quarantine(nodeQuarantineKey(curOwnerID, resolved), curNow)
+						cur.lastDegradedNodeTag = resolved
 					}
 					if gErr == nil && info != nil && (info.Tag == "" || info.Tag == snap.balancerTag) {
 						var unexpectedOverride string
@@ -832,6 +841,7 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 						a.applyBalancerObservation(cur, opCtx, snap, false, !snap.overrideActive, unexpectedOverride, standbyInfo, fetchedAt)
 					}
 					a.scheduleDegradedRecovery(cur, curNow)
+					a.syncWatchdogTelemetry(cur)
 				})
 			}()
 			return
@@ -844,9 +854,11 @@ func (a *Actor) onChannelDegradedWithTag(st *actorState, hintedTag string, reaso
 	}
 	if ownerID != "" && failedTag != "" && st.quarantine != nil {
 		st.quarantine.Quarantine(nodeQuarantineKey(ownerID, failedTag), now)
+		st.lastDegradedNodeTag = failedTag
 	}
 
 	a.scheduleDegradedRecovery(st, now)
+	a.syncWatchdogTelemetry(st)
 }
 
 func (a *Actor) scheduleDegradedRecovery(st *actorState, now time.Time) {
@@ -1032,11 +1044,21 @@ func (a *Actor) pickStandbyCandidate(
 }
 
 func (a *Actor) switchToNode(st *actorState, nextNode string) {
-	if _, err := a.transition(st, EventSwitchNode, GuardContext{HasLiveCandidate: true}, st.reason, "switching node to "+nextNode); err != nil {
+	fromEntryID := a.sessionEntryID(st)
+	fromNodeTag := st.lastDegradedNodeTag
+	if fromNodeTag == "" {
+		fromNodeTag = st.pinnedNodeTag
+	}
+	if fromNodeTag == "" {
+		fromNodeTag = st.activeTag
+	}
+	switchReason := st.reason
+	if _, err := a.transition(st, EventSwitchNode, GuardContext{HasLiveCandidate: true}, st.reason, "switching node to "+formatTimelineNodeID(nextNode)); err != nil {
 		return
 	}
 	gen := a.bumpGeneration(st)
 	clearStandbyPool(st)
+	setPendingAutoSwitch(st, enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_NODE, fromEntryID, fromEntryID, fromNodeTag, nextNode, switchReason)
 	st.clearOverrideRPCDone = false
 
 	balancerTag := st.activeBalancerTag
@@ -1111,7 +1133,7 @@ func (a *Actor) switchToNode(st *actorState, nextNode string) {
 						}
 					}
 
-					if _, tErr := a.transition(cur, EventSwitchCompleted, GuardContext{}, cur.reason, "OverrideBalancerTarget pinned "+nextNode); tErr == nil {
+					if _, tErr := a.transition(cur, EventSwitchCompleted, GuardContext{}, cur.reason, "OverrideBalancerTarget pinned "+formatTimelineNodeID(nextNode)); tErr == nil {
 						a.armDriftTimer(cur)
 						a.beginPhase2(cur, gen, false, false)
 					}
@@ -1323,7 +1345,7 @@ func (a *Actor) restartCoreForNodeSwitch(st *actorState, gen uint64, nextNode st
 						return
 					}
 				}
-				if _, tErr := a.transition(stCur, EventSwitchCompleted, GuardContext{}, stCur.reason, "restarted core on node "+nextNode); tErr == nil {
+				if _, tErr := a.transition(stCur, EventSwitchCompleted, GuardContext{}, stCur.reason, "restarted core on node "+formatTimelineNodeID(nextNode)); tErr == nil {
 					a.armDriftTimer(stCur)
 					a.beginPhase2(stCur, gen, false, false)
 				}
@@ -1476,6 +1498,16 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 
 	sortCandidateServers(live)
 
+	fromEntryID := a.sessionEntryID(st)
+	fromNodeTag := st.lastDegradedNodeTag
+	if fromNodeTag == "" {
+		fromNodeTag = st.pinnedNodeTag
+	}
+	if fromNodeTag == "" {
+		fromNodeTag = st.activeTag
+	}
+	switchReason := st.reason
+
 	chosen := live[0]
 	gen := a.bumpGeneration(st)
 	clearStandbyPool(st)
@@ -1510,6 +1542,7 @@ func (a *Actor) executeEntryFailover(st *actorState, now time.Time) {
 	st.coreOwnerEntryID = chosen.EntryID
 	st.activeTag = targetTag
 	st.activeLatencyMs = chosen.LatencyMs
+	setPendingAutoSwitch(st, enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_ENTRY, fromEntryID, chosen.EntryID, fromNodeTag, targetTag, switchReason)
 
 	if _, err := a.transition(st, EventCandidateSelected, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "failover selected "+chosen.EntryID); err != nil {
 		return
@@ -1810,6 +1843,7 @@ func (a *Actor) finishDriftClearPersist(st *actorState, snapGen, snapLaunchID ui
 				st.pinnedBalancerTag = ""
 			}
 		}
+		a.syncWatchdogTelemetry(st)
 		return nil
 	}
 	if st.generation != snapGen &&
@@ -1876,6 +1910,7 @@ func (a *Actor) finishDriftClearPersist(st *actorState, snapGen, snapLaunchID ui
 		}
 	}
 	a.armDriftTimer(st)
+	a.syncWatchdogTelemetry(st)
 	return nil
 }
 
@@ -2079,6 +2114,7 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 					if st.generation == snap.gen {
 						a.armDriftTimer(st)
 					}
+					a.syncWatchdogTelemetry(st)
 					return struct{}{}
 				})
 				a.routingMu.Unlock()
@@ -2162,6 +2198,7 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 								if st.generation == snap.gen {
 									a.armDriftTimer(st)
 								}
+								a.syncWatchdogTelemetry(st)
 								return struct{}{}
 							})
 							a.routingMu.Unlock()
@@ -2188,6 +2225,7 @@ func (a *Actor) CheckBalancerDrift(ctx context.Context) error {
 		if st.generation == snap.gen {
 			a.armDriftTimer(st)
 		}
+		a.syncWatchdogTelemetry(st)
 		return struct{}{}
 	})
 	if callErr != nil {

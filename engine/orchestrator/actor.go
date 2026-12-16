@@ -256,6 +256,12 @@ type actorState struct {
 	driftedTargets           map[string]bool
 	driftCheckSeq            uint64
 	driftCheckToken          uint64
+	lastDegradedNodeTag      string
+	pendingAutoSwitch        *pendingAutoSwitchState
+	lastAutoSwitch           *enginev1.WatchdogAutoSwitch
+	lastPublishedWatchdog    *enginev1.WatchdogStatus
+	lastStandbyEmitAt        time.Time
+	lastTimelineStandbyTag   string
 
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
@@ -325,6 +331,8 @@ func (a *Actor) bumpGeneration(st *actorState) uint64 {
 	st.driftObservedSeq = 0
 	st.driftResolvedSeq = 0
 	st.driftedTargets = nil
+	st.lastDegradedNodeTag = ""
+	st.lastTimelineStandbyTag = ""
 	a.latestGen.Store(st.generation)
 	return st.generation
 }
@@ -682,6 +690,7 @@ func (a *Actor) transition(
 	}
 	storedTL := st.ring.push(tl)
 	statusSnap := a.buildStatus(st)
+	a.recordPublishedWatchdogLocked(st, statusSnap.GetWatchdog())
 
 	a.emitEvent(&enginev1.EngineEvent{
 		Payload: &enginev1.EngineEvent_StateChanged{
@@ -699,6 +708,7 @@ func (a *Actor) transition(
 			TimelineEvent: &enginev1.TimelineEvent{Entry: storedTL},
 		},
 	})
+	a.updateStandbyTimelineLocked(st, statusSnap.GetWatchdog())
 	return res, nil
 }
 
@@ -734,12 +744,16 @@ func (a *Actor) appendDiagnosticTimelineLocked(st *actorState, reason enginev1.R
 }
 
 func (a *Actor) buildStatus(st *actorState) *enginev1.EngineStatus {
+	return a.buildStatusWithNow(st, a.cfg.now())
+}
+
+func (a *Actor) buildStatusWithNow(st *actorState, now time.Time) *enginev1.EngineStatus {
 	return &enginev1.EngineStatus{
 		State:              st.state.ToProto(),
 		Mode:               st.mode,
 		ReasonCode:         st.reason,
 		ActiveEntryId:      st.activeEntryID,
-		ActiveOutboundTag:  st.activeTag,
+		ActiveOutboundTag:  formatWatchdogIPCNodeTag(st.activeTag),
 		ExitIp:             st.exitIP,
 		ExitCountryCode:    st.exitCountryCode,
 		PreviousExitIp:     st.previousExitIP,
@@ -749,6 +763,7 @@ func (a *Actor) buildStatus(st *actorState) *enginev1.EngineStatus {
 		ProbeCompleted:     st.probeCompleted,
 		ProbeTotal:         st.probeTotal,
 		Detail:             st.detail,
+		Watchdog:           a.buildWatchdogStatus(st, now),
 	}
 }
 
@@ -974,6 +989,8 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 		st.fromApplying = false
 		st.fromNetSwap = false
 		st.attemptedEntries = nil
+		st.pendingAutoSwitch = nil
+		st.lastAutoSwitch = nil
 		clearStandbyPool(st)
 		reply <- connectOutcome{status: a.buildStatus(st)}
 	}); err != nil {

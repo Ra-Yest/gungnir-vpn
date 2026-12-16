@@ -96,6 +96,9 @@ type Simulator struct {
 	stepOpID            string
 	stateCh             chan struct{}
 	closed              bool
+	pendingAutoSwitch   *enginev1.WatchdogAutoSwitch
+	lastAutoSwitch      *enginev1.WatchdogAutoSwitch
+	quarantinedNodesCnt uint32
 }
 
 // NewSimulator constructs a Simulator initialized from sc.
@@ -169,6 +172,7 @@ func (s *Simulator) initFromScenario(sc *Scenario) {
 	s.settings = orchestrator.DefaultSettings()
 	s.settings.DefaultMode = mode
 	s.zapret = buildProtoZapret(sc.Zapret)
+	s.syncWatchdogStatusLocked()
 }
 
 func buildProtoSubscription(sc ScenarioSubscription) *enginev1.SubscriptionInfo {
@@ -1069,6 +1073,9 @@ func (s *Simulator) handleSetSettings(_ context.Context, req *enginev1.EngineReq
 			s.prevWorkingSettings = nil
 		}
 	}
+	if !liveChanged && prev.GetWatchdogProfile() != normalized.GetWatchdogProfile() {
+		s.syncWatchdogStatusLocked()
+	}
 
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_SetSettings{
@@ -1517,6 +1524,8 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	}
 
 	prev := s.state
+	prevEntryID := s.status.GetActiveEntryId()
+	prevOutboundTag := s.status.GetActiveOutboundTag()
 	s.state = target
 	if target == orchestrator.StateApplying {
 		s.fromApplying = true
@@ -1568,7 +1577,47 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 		s.status.ConnectedSinceUnix = 0
 		s.status.ProbeCompleted = 0
 		s.status.ProbeTotal = 0
+		s.pendingAutoSwitch = nil
+		s.lastAutoSwitch = nil
+		s.quarantinedNodesCnt = 0
 	}
+	switch target {
+	case orchestrator.StateDegraded:
+		s.quarantinedNodesCnt = 1
+	case orchestrator.StateSwitching:
+		if orchestrator.Event(step.Event) == orchestrator.EventSwitchNode {
+			s.pendingAutoSwitch = &enginev1.WatchdogAutoSwitch{
+				Kind:        enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_NODE,
+				FromEntryId: prevEntryID,
+				ToEntryId:   s.status.GetActiveEntryId(),
+				FromNodeTag: prevOutboundTag,
+				ToNodeTag:   s.status.GetActiveOutboundTag(),
+				ReasonCode:  reason,
+			}
+		} else {
+			s.pendingAutoSwitch = nil
+		}
+	case orchestrator.StateFailover:
+		s.pendingAutoSwitch = &enginev1.WatchdogAutoSwitch{
+			Kind:        enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+			FromEntryId: prevEntryID,
+			ToEntryId:   s.status.GetActiveEntryId(),
+			FromNodeTag: prevOutboundTag,
+			ToNodeTag:   s.status.GetActiveOutboundTag(),
+			ReasonCode:  reason,
+		}
+	case orchestrator.StateApplying, orchestrator.StateRollback, orchestrator.StateAttention, orchestrator.StateFault:
+		s.pendingAutoSwitch = nil
+	case orchestrator.StateConnectedVerified:
+		if s.pendingAutoSwitch != nil {
+			s.pendingAutoSwitch.ToEntryId = s.status.GetActiveEntryId()
+			s.pendingAutoSwitch.ToNodeTag = s.status.GetActiveOutboundTag()
+			s.pendingAutoSwitch.SwitchedAtUnixMs = s.now().UnixMilli()
+			s.lastAutoSwitch = proto.Clone(s.pendingAutoSwitch).(*enginev1.WatchdogAutoSwitch)
+			s.pendingAutoSwitch = nil
+		}
+	}
+	s.syncWatchdogStatusLocked()
 
 	s.timelineSeq++
 	entry := &enginev1.TimelineEntry{
@@ -1620,6 +1669,74 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	close(s.stateCh)
 	s.stateCh = make(chan struct{})
 	return nil
+}
+
+func (s *Simulator) syncWatchdogStatusLocked() {
+	if s.status == nil {
+		return
+	}
+	if s.status.GetMode() == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		s.status.Watchdog = &enginev1.WatchdogStatus{
+			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+		}
+		return
+	}
+	active := s.state == orchestrator.StateConnectedUnverified ||
+		s.state == orchestrator.StateConnectedVerified ||
+		s.state == orchestrator.StateDegraded ||
+		s.state == orchestrator.StateApplying ||
+		s.state == orchestrator.StateRollback ||
+		s.state == orchestrator.StateVerifying ||
+		s.state == orchestrator.StateSwitching
+	if !active {
+		s.status.Watchdog = &enginev1.WatchdogStatus{
+			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+		}
+		return
+	}
+	effProfile := enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_NORMAL
+	if s.settings.GetWatchdogProfile() == enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO {
+		effProfile = enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO
+	}
+	wd := &enginev1.WatchdogStatus{
+		Active:                true,
+		CurrentNodeTag:        s.status.GetActiveOutboundTag(),
+		EffectiveProfile:      effProfile,
+		ThresholdsSource:      enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_BUILTIN,
+		QuarantinedNodesCount: s.quarantinedNodesCnt,
+	}
+	if s.lastAutoSwitch != nil {
+		wd.LastAutoSwitch = proto.Clone(s.lastAutoSwitch).(*enginev1.WatchdogAutoSwitch)
+	}
+	var activeSrv *enginev1.ServerSummary
+	for _, srv := range s.servers {
+		if srv.GetEntryId() == s.status.GetActiveEntryId() {
+			activeSrv = srv
+			break
+		}
+	}
+	if activeSrv == nil || activeSrv.GetServerClass() != enginev1.ServerClass_SERVER_CLASS_POOL || activeSrv.GetNodeCount() <= 1 {
+		wd.StandbyUnavailableReason = enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL
+	} else if s.state == orchestrator.StateConnectedVerified && s.quarantinedNodesCnt == 0 {
+		ttlMs := int64(30000)
+		if effProfile == enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO {
+			ttlMs = 45000
+		}
+		nowMs := s.now().UnixMilli()
+		standbyTag := "proxy-de-2"
+		if s.status.GetActiveOutboundTag() == standbyTag {
+			standbyTag = "proxy-de-3"
+		}
+		wd.StandbyNodeTag = standbyTag
+		wd.StandbyTtlMs = ttlMs
+		wd.StandbyUpdatedAtUnixMs = nowMs
+		wd.StandbyExpiresAtUnixMs = nowMs + ttlMs
+	} else if s.quarantinedNodesCnt > 0 && activeSrv.GetNodeCount() <= 2 {
+		wd.StandbyUnavailableReason = enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED
+	} else {
+		wd.StandbyUnavailableReason = enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY
+	}
+	s.status.Watchdog = wd
 }
 
 func (s *Simulator) copyTimelineLocked(limit uint32, beforeID uint64) []*enginev1.TimelineEntry {

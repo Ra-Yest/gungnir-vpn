@@ -53,6 +53,13 @@ func TestSimulatorReplaysAllNineScenariosOverNamedPipe(t *testing.T) {
 				if snap.GetStatus().GetPreviousExitIp() != "198.51.100.10" {
 					t.Fatalf("stall-16kb previous_exit_ip=%q, want 198.51.100.10", snap.GetStatus().GetPreviousExitIp())
 				}
+				wd := snap.GetStatus().GetWatchdog()
+				if !wd.GetActive() || wd.GetCurrentNodeTag() != "proxy-de-2" {
+					t.Fatalf("stall-16kb unexpected watchdog status: %+v", wd)
+				}
+				if sw := wd.GetLastAutoSwitch(); sw == nil || sw.GetFromNodeTag() != "proxy-de-1" || sw.GetToNodeTag() != "proxy-de-2" || sw.GetReasonCode() != enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB {
+					t.Fatalf("stall-16kb unexpected last_auto_switch: %+v", sw)
+				}
 			},
 		},
 		"stub-subscription": {

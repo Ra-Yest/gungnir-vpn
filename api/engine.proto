@@ -229,6 +229,33 @@ enum WatchdogPowerProfile {
   WATCHDOG_POWER_PROFILE_ECO = 3;
 }
 
+enum WatchdogThresholdsSource {
+  WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED = 0;
+  WATCHDOG_THRESHOLDS_SOURCE_BUILTIN = 1;
+  WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE = 2;
+  WATCHDOG_THRESHOLDS_SOURCE_ERROR = 3;
+}
+
+enum WatchdogStandbyUnavailableReason {
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED = 0;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE = 1;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE = 2;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL = 3;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSUPPORTED_STRATEGY = 4;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_ROUTING_UNAVAILABLE = 5;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY = 6;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_EXPIRED = 7;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_OVERRIDE_CLEARING = 8;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED = 9;
+  WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_ELIGIBLE_TARGET = 10;
+}
+
+enum WatchdogAutoSwitchKind {
+  WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED = 0;
+  WATCHDOG_AUTO_SWITCH_KIND_NODE = 1;
+  WATCHDOG_AUTO_SWITCH_KIND_ENTRY = 2;
+}
+
 enum AppRoutingPolicy {
   APP_ROUTING_POLICY_UNSPECIFIED = 0;
   APP_ROUTING_POLICY_ALL_VIA_VPN = 1;
@@ -299,6 +326,31 @@ message NetworkFingerprint {
   string asn = 6;
 }
 
+message WatchdogAutoSwitch {
+  int64 switched_at_unix_ms = 1;
+  WatchdogAutoSwitchKind kind = 2;
+  string from_entry_id = 3;
+  string to_entry_id = 4;
+  string from_node_tag = 5;
+  string to_node_tag = 6;
+  ReasonCode reason_code = 7;
+}
+
+message WatchdogStatus {
+  bool active = 1;
+  string current_node_tag = 2;
+  WatchdogPowerProfile effective_profile = 3;
+  WatchdogThresholdsSource thresholds_source = 4;
+  string thresholds_error = 5;
+  string standby_node_tag = 6;
+  int64 standby_ttl_ms = 7;
+  int64 standby_updated_at_unix_ms = 8;
+  int64 standby_expires_at_unix_ms = 9;
+  WatchdogStandbyUnavailableReason standby_unavailable_reason = 10;
+  uint32 quarantined_nodes_count = 11;
+  WatchdogAutoSwitch last_auto_switch = 12;
+}
+
 message EngineStatus {
   ConnectionState state = 1;
   ConnectionMode mode = 2;
@@ -314,6 +366,7 @@ message EngineStatus {
   uint32 probe_completed = 12;
   uint32 probe_total = 13;
   string detail = 14;
+  WatchdogStatus watchdog = 15;
 }
 
 message HwidInfo {

@@ -65,6 +65,8 @@ func (a *Actor) handleConnect(st *actorState, req *enginev1.ConnectRequest, repl
 	}
 	st.timing = SessionTiming{TUIFirstFrame: st.timing.TUIFirstFrame}
 	st.attemptedEntries = make(map[string]bool)
+	st.pendingAutoSwitch = nil
+	st.lastAutoSwitch = nil
 	clearStandbyPool(st)
 	st.explicitConnect = strings.TrimSpace(req.GetEntryId()) != ""
 	gen := a.bumpGeneration(st)
@@ -644,6 +646,9 @@ func (a *Actor) onCoreStarted(
 	st.connectEntryID = ""
 	st.connectTargetTag = ""
 	st.zapretStartPending = false
+	if st.pendingAutoSwitch != nil && st.pendingAutoSwitch.toEntryID == srv.EntryID {
+		st.pendingAutoSwitch.toNodeTag = st.activeTag
+	}
 
 	if isApply {
 		if _, err := a.transition(st, EventApplySubmitted, GuardContext{}, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, "settings applied, verifying connectivity"); err != nil {
@@ -669,6 +674,7 @@ func (a *Actor) onCoreStarted(
 			a.failToFaultFromActive(st, enginev1.ReasonCode_REASON_CODE_CORE_CRASH, dbErr.Error())
 			return
 		}
+		a.syncWatchdogTelemetry(st)
 	} else {
 		if wErr := a.startWatchdogSession(st, WatchdogStartParams{
 			EntryID:     srv.EntryID,
@@ -714,6 +720,7 @@ func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bo
 	}
 	now := a.cfg.now()
 	prevEntryID := st.activeEntryID
+	prevNodeTag := st.activeTag
 	if st.attemptedEntries == nil {
 		st.attemptedEntries = make(map[string]bool)
 	}
@@ -767,6 +774,7 @@ func (a *Actor) tryAutoFailoverOnConfigInvalid(st *actorState, lastErr error) bo
 	st.coreOwnerEntryID = chosen.EntryID
 	st.activeTag = targetTag
 	st.activeLatencyMs = chosen.LatencyMs
+	setPendingAutoSwitch(st, enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_ENTRY, prevEntryID, chosen.EntryID, prevNodeTag, targetTag, enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID)
 
 	log.Printf("orchestrator: server %s failed with CONFIG_INVALID (%v); quarantined and failing over to %s", prevEntryID, lastErr, chosen.EntryID)
 	a.appendDiagnosticTimelineLocked(st, enginev1.ReasonCode_REASON_CODE_CONFIG_INVALID, fmt.Sprintf("quarantined %s (%v); failing over to %s", prevEntryID, lastErr, chosen.EntryID))
@@ -840,6 +848,7 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 		return
 	}
 
+	wasWatchdogActive := st.watchdogActive
 	if wErr := a.ensureWatchdogMonitoring(st, isAfterNetSwap); wErr != nil {
 		log.Printf("orchestrator: watchdog start failed in beginPhase2: %v", wErr)
 		a.post(func(cur *actorState) {
@@ -850,6 +859,9 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 			})
 		})
 		return
+	}
+	if !wasWatchdogActive && st.watchdogActive {
+		a.syncWatchdogTelemetry(st)
 	}
 	a.resolvePendingConnect(st, nil)
 
@@ -963,7 +975,23 @@ func (a *Actor) handlePhase2Result(st *actorState, gen, attemptID uint64, outcom
 		if st.reason == enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED {
 			nextReason = enginev1.ReasonCode_REASON_CODE_ROLLBACK_APPLIED
 		}
-		if _, err := a.transition(st, EventPhase2Passed, GuardContext{}, nextReason, "phase 2 verified"); err != nil {
+		verifyDetail := "phase 2 verified"
+		st.lastDegradedNodeTag = ""
+		if st.pendingAutoSwitch != nil {
+			sw := &enginev1.WatchdogAutoSwitch{
+				SwitchedAtUnixMs: a.cfg.now().UnixMilli(),
+				Kind:             st.pendingAutoSwitch.kind,
+				FromEntryId:      st.pendingAutoSwitch.fromEntryID,
+				ToEntryId:        st.pendingAutoSwitch.toEntryID,
+				FromNodeTag:      st.pendingAutoSwitch.fromNodeTag,
+				ToNodeTag:        st.pendingAutoSwitch.toNodeTag,
+				ReasonCode:       st.pendingAutoSwitch.reasonCode,
+			}
+			st.lastAutoSwitch = sw
+			st.pendingAutoSwitch = nil
+			verifyDetail = formatAutoSwitchTimelineSummary(sw)
+		}
+		if _, err := a.transition(st, EventPhase2Passed, GuardContext{}, nextReason, verifyDetail); err != nil {
 			return
 		}
 		a.armDriftTimer(st)
@@ -1052,6 +1080,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 	}
 	a.bumpGeneration(st)
 	clearStandbyPool(st)
+	st.pendingAutoSwitch = nil
 	st.fromApplying = false
 	st.fromNetSwap = false
 	st.zapretStartPending = false
@@ -1284,6 +1313,7 @@ func (a *Actor) handleApplyTimeout(st *actorState) {
 			})
 			return
 		}
+		a.syncWatchdogTelemetry(st)
 	}
 	a.beginPhase2(st, st.generation, false, false)
 }
@@ -1339,6 +1369,8 @@ func (a *Actor) stopActiveCoreAndZapret(st *actorState) {
 	st.connectNeedsCandidateSelection = false
 	st.zapretStartPending = false
 	st.disconnectPending = false
+	st.pendingAutoSwitch = nil
+	st.lastDegradedNodeTag = ""
 	a.stopWatchdogSession(st)
 	_ = a.stopRunner(context.Background())
 	_ = a.stopZapretAll(context.Background())
@@ -1509,6 +1541,8 @@ func (a *Actor) handleDisconnect(st *actorState, reply chan<- connectOutcome) {
 		st.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 		st.lastCoreCrashDetail = ""
 		st.attemptedEntries = nil
+		st.pendingAutoSwitch = nil
+		st.lastAutoSwitch = nil
 		reply <- connectOutcome{status: a.buildStatus(st)}
 		return
 	}
@@ -1644,5 +1678,8 @@ func (a *Actor) finalizeDisconnectedState(cur *actorState, resetEntryID, resetTa
 	cur.lastCoreCrashReason = enginev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	cur.lastCoreCrashDetail = ""
 	cur.attemptedEntries = nil
+	cur.pendingAutoSwitch = nil
+	cur.lastAutoSwitch = nil
+	cur.lastDegradedNodeTag = ""
 	clearStandbyPool(cur)
 }

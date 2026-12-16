@@ -93,7 +93,7 @@ func (e ServerEntry) ToProto() *enginev1.ServerSummary {
 		EntryId: e.EntryID, SubscriptionId: e.SubscriptionID,
 		Remarks: e.Remarks, Description: e.Description, CountryCode: e.CountryCode,
 		ServerClass: e.Class.ToProto(),
-		LatencyMs:   -1, NodeCount: nodeCount, ActiveOutboundTag: activeTag,
+		LatencyMs:   -1, NodeCount: nodeCount, ActiveOutboundTag: FormatIPCNodeTag(activeTag),
 	}
 }
 

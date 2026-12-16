@@ -148,7 +148,7 @@ func (s StoredServer) ToProto() *enginev1.ServerSummary {
 		LatencyMs: s.LatencyMs, PingCachedAtUnix: s.PingCachedAtUnix,
 		ExitIp: s.ExitIP, GeoCountryCode: s.GeoCountryCode,
 		QuarantineUntilUnix: s.QuarantineUntilUnix, NodeCount: s.NodeCount,
-		ActiveOutboundTag: activeTag,
+		ActiveOutboundTag: subscription.FormatIPCNodeTag(activeTag),
 		IsManual:          s.IsManual,
 	}
 }

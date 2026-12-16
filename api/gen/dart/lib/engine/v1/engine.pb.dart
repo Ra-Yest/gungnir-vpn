@@ -2108,6 +2108,341 @@ class NetworkFingerprint extends $pb.GeneratedMessage {
   void clearAsn() => $_clearField(6);
 }
 
+class WatchdogAutoSwitch extends $pb.GeneratedMessage {
+  factory WatchdogAutoSwitch({
+    $fixnum.Int64? switchedAtUnixMs,
+    WatchdogAutoSwitchKind? kind,
+    $core.String? fromEntryId,
+    $core.String? toEntryId,
+    $core.String? fromNodeTag,
+    $core.String? toNodeTag,
+    ReasonCode? reasonCode,
+  }) {
+    final result = WatchdogAutoSwitch._();
+    if (switchedAtUnixMs != null) result.switchedAtUnixMs = switchedAtUnixMs;
+    if (kind != null) result.kind = kind;
+    if (fromEntryId != null) result.fromEntryId = fromEntryId;
+    if (toEntryId != null) result.toEntryId = toEntryId;
+    if (fromNodeTag != null) result.fromNodeTag = fromNodeTag;
+    if (toNodeTag != null) result.toNodeTag = toNodeTag;
+    if (reasonCode != null) result.reasonCode = reasonCode;
+    return result;
+  }
+
+  WatchdogAutoSwitch._();
+
+  factory WatchdogAutoSwitch.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      WatchdogAutoSwitch()..mergeFromBuffer(data, registry);
+  factory WatchdogAutoSwitch.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      WatchdogAutoSwitch()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WatchdogAutoSwitch',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: WatchdogAutoSwitch.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'switchedAtUnixMs')
+    ..aE<WatchdogAutoSwitchKind>(2, _omitFieldNames ? '' : 'kind',
+        enumValues: WatchdogAutoSwitchKind.values)
+    ..aOS(3, _omitFieldNames ? '' : 'fromEntryId')
+    ..aOS(4, _omitFieldNames ? '' : 'toEntryId')
+    ..aOS(5, _omitFieldNames ? '' : 'fromNodeTag')
+    ..aOS(6, _omitFieldNames ? '' : 'toNodeTag')
+    ..aE<ReasonCode>(7, _omitFieldNames ? '' : 'reasonCode',
+        enumValues: ReasonCode.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchdogAutoSwitch clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchdogAutoSwitch copyWith(void Function(WatchdogAutoSwitch) updates) =>
+      super.copyWith((message) => updates(message as WatchdogAutoSwitch))
+          as WatchdogAutoSwitch;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use WatchdogAutoSwitch() / WatchdogAutoSwitch.new instead')
+  static WatchdogAutoSwitch create() => WatchdogAutoSwitch._();
+  static $pb.GeneratedMessage $_createMessage() => WatchdogAutoSwitch._();
+  @$core.override
+  WatchdogAutoSwitch createEmptyInstance() => WatchdogAutoSwitch._();
+  @$core.pragma('dart2js:noInline')
+  static WatchdogAutoSwitch getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WatchdogAutoSwitch>(
+          WatchdogAutoSwitch.$_createMessage);
+  static WatchdogAutoSwitch? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get switchedAtUnixMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set switchedAtUnixMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSwitchedAtUnixMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSwitchedAtUnixMs() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  WatchdogAutoSwitchKind get kind => $_getN(1);
+  @$pb.TagNumber(2)
+  set kind(WatchdogAutoSwitchKind value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get fromEntryId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set fromEntryId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFromEntryId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFromEntryId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get toEntryId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set toEntryId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasToEntryId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearToEntryId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get fromNodeTag => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set fromNodeTag($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasFromNodeTag() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearFromNodeTag() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get toNodeTag => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set toNodeTag($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasToNodeTag() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearToNodeTag() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  ReasonCode get reasonCode => $_getN(6);
+  @$pb.TagNumber(7)
+  set reasonCode(ReasonCode value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasReasonCode() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearReasonCode() => $_clearField(7);
+}
+
+class WatchdogStatus extends $pb.GeneratedMessage {
+  factory WatchdogStatus({
+    $core.bool? active,
+    $core.String? currentNodeTag,
+    WatchdogPowerProfile? effectiveProfile,
+    WatchdogThresholdsSource? thresholdsSource,
+    $core.String? thresholdsError,
+    $core.String? standbyNodeTag,
+    $fixnum.Int64? standbyTtlMs,
+    $fixnum.Int64? standbyUpdatedAtUnixMs,
+    $fixnum.Int64? standbyExpiresAtUnixMs,
+    WatchdogStandbyUnavailableReason? standbyUnavailableReason,
+    $core.int? quarantinedNodesCount,
+    WatchdogAutoSwitch? lastAutoSwitch,
+  }) {
+    final result = WatchdogStatus._();
+    if (active != null) result.active = active;
+    if (currentNodeTag != null) result.currentNodeTag = currentNodeTag;
+    if (effectiveProfile != null) result.effectiveProfile = effectiveProfile;
+    if (thresholdsSource != null) result.thresholdsSource = thresholdsSource;
+    if (thresholdsError != null) result.thresholdsError = thresholdsError;
+    if (standbyNodeTag != null) result.standbyNodeTag = standbyNodeTag;
+    if (standbyTtlMs != null) result.standbyTtlMs = standbyTtlMs;
+    if (standbyUpdatedAtUnixMs != null)
+      result.standbyUpdatedAtUnixMs = standbyUpdatedAtUnixMs;
+    if (standbyExpiresAtUnixMs != null)
+      result.standbyExpiresAtUnixMs = standbyExpiresAtUnixMs;
+    if (standbyUnavailableReason != null)
+      result.standbyUnavailableReason = standbyUnavailableReason;
+    if (quarantinedNodesCount != null)
+      result.quarantinedNodesCount = quarantinedNodesCount;
+    if (lastAutoSwitch != null) result.lastAutoSwitch = lastAutoSwitch;
+    return result;
+  }
+
+  WatchdogStatus._();
+
+  factory WatchdogStatus.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      WatchdogStatus()..mergeFromBuffer(data, registry);
+  factory WatchdogStatus.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      WatchdogStatus()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WatchdogStatus',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: WatchdogStatus.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'active')
+    ..aOS(2, _omitFieldNames ? '' : 'currentNodeTag')
+    ..aE<WatchdogPowerProfile>(3, _omitFieldNames ? '' : 'effectiveProfile',
+        enumValues: WatchdogPowerProfile.values)
+    ..aE<WatchdogThresholdsSource>(4, _omitFieldNames ? '' : 'thresholdsSource',
+        enumValues: WatchdogThresholdsSource.values)
+    ..aOS(5, _omitFieldNames ? '' : 'thresholdsError')
+    ..aOS(6, _omitFieldNames ? '' : 'standbyNodeTag')
+    ..aInt64(7, _omitFieldNames ? '' : 'standbyTtlMs')
+    ..aInt64(8, _omitFieldNames ? '' : 'standbyUpdatedAtUnixMs')
+    ..aInt64(9, _omitFieldNames ? '' : 'standbyExpiresAtUnixMs')
+    ..aE<WatchdogStandbyUnavailableReason>(
+        10, _omitFieldNames ? '' : 'standbyUnavailableReason',
+        enumValues: WatchdogStandbyUnavailableReason.values)
+    ..aI(11, _omitFieldNames ? '' : 'quarantinedNodesCount',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<WatchdogAutoSwitch>(12, _omitFieldNames ? '' : 'lastAutoSwitch',
+        subBuilder: WatchdogAutoSwitch.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchdogStatus clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchdogStatus copyWith(void Function(WatchdogStatus) updates) =>
+      super.copyWith((message) => updates(message as WatchdogStatus))
+          as WatchdogStatus;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use WatchdogStatus() / WatchdogStatus.new instead')
+  static WatchdogStatus create() => WatchdogStatus._();
+  static $pb.GeneratedMessage $_createMessage() => WatchdogStatus._();
+  @$core.override
+  WatchdogStatus createEmptyInstance() => WatchdogStatus._();
+  @$core.pragma('dart2js:noInline')
+  static WatchdogStatus getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<WatchdogStatus>(
+          WatchdogStatus.$_createMessage);
+  static WatchdogStatus? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get active => $_getBF(0);
+  @$pb.TagNumber(1)
+  set active($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasActive() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearActive() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get currentNodeTag => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set currentNodeTag($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCurrentNodeTag() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCurrentNodeTag() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  WatchdogPowerProfile get effectiveProfile => $_getN(2);
+  @$pb.TagNumber(3)
+  set effectiveProfile(WatchdogPowerProfile value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasEffectiveProfile() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearEffectiveProfile() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  WatchdogThresholdsSource get thresholdsSource => $_getN(3);
+  @$pb.TagNumber(4)
+  set thresholdsSource(WatchdogThresholdsSource value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasThresholdsSource() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearThresholdsSource() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get thresholdsError => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set thresholdsError($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasThresholdsError() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearThresholdsError() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get standbyNodeTag => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set standbyNodeTag($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasStandbyNodeTag() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearStandbyNodeTag() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get standbyTtlMs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set standbyTtlMs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStandbyTtlMs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearStandbyTtlMs() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get standbyUpdatedAtUnixMs => $_getI64(7);
+  @$pb.TagNumber(8)
+  set standbyUpdatedAtUnixMs($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasStandbyUpdatedAtUnixMs() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearStandbyUpdatedAtUnixMs() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get standbyExpiresAtUnixMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set standbyExpiresAtUnixMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasStandbyExpiresAtUnixMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearStandbyExpiresAtUnixMs() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  WatchdogStandbyUnavailableReason get standbyUnavailableReason => $_getN(9);
+  @$pb.TagNumber(10)
+  set standbyUnavailableReason(WatchdogStandbyUnavailableReason value) =>
+      $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasStandbyUnavailableReason() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearStandbyUnavailableReason() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get quarantinedNodesCount => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set quarantinedNodesCount($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasQuarantinedNodesCount() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearQuarantinedNodesCount() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  WatchdogAutoSwitch get lastAutoSwitch => $_getN(11);
+  @$pb.TagNumber(12)
+  set lastAutoSwitch(WatchdogAutoSwitch value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasLastAutoSwitch() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearLastAutoSwitch() => $_clearField(12);
+  @$pb.TagNumber(12)
+  WatchdogAutoSwitch ensureLastAutoSwitch() => $_ensure(11);
+}
+
 class EngineStatus extends $pb.GeneratedMessage {
   factory EngineStatus({
     ConnectionState? state,
@@ -2124,6 +2459,7 @@ class EngineStatus extends $pb.GeneratedMessage {
     $core.int? probeCompleted,
     $core.int? probeTotal,
     $core.String? detail,
+    WatchdogStatus? watchdog,
   }) {
     final result = EngineStatus._();
     if (state != null) result.state = state;
@@ -2141,6 +2477,7 @@ class EngineStatus extends $pb.GeneratedMessage {
     if (probeCompleted != null) result.probeCompleted = probeCompleted;
     if (probeTotal != null) result.probeTotal = probeTotal;
     if (detail != null) result.detail = detail;
+    if (watchdog != null) result.watchdog = watchdog;
     return result;
   }
 
@@ -2178,6 +2515,8 @@ class EngineStatus extends $pb.GeneratedMessage {
     ..aI(13, _omitFieldNames ? '' : 'probeTotal',
         fieldType: $pb.PbFieldType.OU3)
     ..aOS(14, _omitFieldNames ? '' : 'detail')
+    ..aOM<WatchdogStatus>(15, _omitFieldNames ? '' : 'watchdog',
+        subBuilder: WatchdogStatus.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2329,6 +2668,17 @@ class EngineStatus extends $pb.GeneratedMessage {
   $core.bool hasDetail() => $_has(13);
   @$pb.TagNumber(14)
   void clearDetail() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  WatchdogStatus get watchdog => $_getN(14);
+  @$pb.TagNumber(15)
+  set watchdog(WatchdogStatus value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasWatchdog() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearWatchdog() => $_clearField(15);
+  @$pb.TagNumber(15)
+  WatchdogStatus ensureWatchdog() => $_ensure(14);
 }
 
 class HwidInfo extends $pb.GeneratedMessage {

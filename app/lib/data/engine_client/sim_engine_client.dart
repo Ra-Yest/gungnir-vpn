@@ -58,6 +58,9 @@ class SimEngineClient implements EngineClient {
   bool _disposed = false;
   bool _pingCancelled = false;
   String? _activePingOpId;
+  pb.WatchdogAutoSwitch? _pendingAutoSwitch;
+  pb.WatchdogAutoSwitch? _lastAutoSwitch;
+  int _quarantinedNodesCount = 0;
   bool _stepCancelled = false;
   String? _activeStepOpId;
   int _connectGen = 0;
@@ -257,6 +260,10 @@ class SimEngineClient implements EngineClient {
         : <pb.SubscriptionInfo>[_subscription];
     _subscriptionUrls.clear();
     _manualUris.clear();
+    _pendingAutoSwitch = null;
+    _lastAutoSwitch = null;
+    _quarantinedNodesCount = 0;
+    _syncWatchdogStatus();
   }
 
   /// Replaces the simulator subscription (useful for `<24h` / `total=0` tests).
@@ -392,6 +399,8 @@ class SimEngineClient implements EngineClient {
     String? outboundTag,
   }) {
     final pb.ConnectionState prev = _status.state;
+    final String prevEntryId = _status.activeEntryId;
+    final String prevOutboundTag = _status.activeOutboundTag;
     _status.state = target;
     _status.reasonCode = reason;
     if (detail.isNotEmpty) {
@@ -426,7 +435,51 @@ class SimEngineClient implements EngineClient {
       _status.connectedSinceUnix = Int64.ZERO;
       _status.probeCompleted = 0;
       _status.probeTotal = 0;
+      _pendingAutoSwitch = null;
+      _lastAutoSwitch = null;
+      _quarantinedNodesCount = 0;
     }
+
+    if (target == pb.ConnectionState.CONNECTION_STATE_DEGRADED) {
+      _quarantinedNodesCount = 1;
+    } else if (target == pb.ConnectionState.CONNECTION_STATE_SWITCHING) {
+      if (transitionId == 'TR-07') {
+        _pendingAutoSwitch = pb.WatchdogAutoSwitch(
+          kind: pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_NODE,
+          fromEntryId: prevEntryId,
+          toEntryId: _status.activeEntryId,
+          fromNodeTag: prevOutboundTag,
+          toNodeTag: _status.activeOutboundTag,
+          reasonCode: reason,
+        );
+      } else {
+        _pendingAutoSwitch = null;
+      }
+    } else if (target == pb.ConnectionState.CONNECTION_STATE_FAILOVER) {
+      _pendingAutoSwitch = pb.WatchdogAutoSwitch(
+        kind: pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+        fromEntryId: prevEntryId,
+        toEntryId: _status.activeEntryId,
+        fromNodeTag: prevOutboundTag,
+        toNodeTag: _status.activeOutboundTag,
+        reasonCode: reason,
+      );
+    } else if (target == pb.ConnectionState.CONNECTION_STATE_APPLYING ||
+        target == pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
+        target == pb.ConnectionState.CONNECTION_STATE_ATTENTION ||
+        target == pb.ConnectionState.CONNECTION_STATE_FAULT) {
+      _pendingAutoSwitch = null;
+    } else if (target ==
+            pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED &&
+        _pendingAutoSwitch != null) {
+      _pendingAutoSwitch!
+        ..toEntryId = _status.activeEntryId
+        ..toNodeTag = _status.activeOutboundTag
+        ..switchedAtUnixMs = Int64(DateTime.now().millisecondsSinceEpoch);
+      _lastAutoSwitch = _pendingAutoSwitch!.deepCopy();
+      _pendingAutoSwitch = null;
+    }
+    _syncWatchdogStatus();
 
     _timelineSeq++;
     final pb.TimelineEntry tl = pb.TimelineEntry(
@@ -459,6 +512,81 @@ class SimEngineClient implements EngineClient {
         timelineEvent: pb.TimelineEvent(entry: tl.deepCopy()),
       ),
     );
+  }
+
+  void _syncWatchdogStatus() {
+    if (_status.mode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET) {
+      _status.watchdog = pb.WatchdogStatus(
+        standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+            .WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+      );
+      return;
+    }
+    final pb.ConnectionState s = _status.state;
+    final bool active =
+        s == pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
+            s == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+            s == pb.ConnectionState.CONNECTION_STATE_DEGRADED ||
+            s == pb.ConnectionState.CONNECTION_STATE_APPLYING ||
+            s == pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
+            s == pb.ConnectionState.CONNECTION_STATE_VERIFYING ||
+            s == pb.ConnectionState.CONNECTION_STATE_SWITCHING;
+    if (!active) {
+      _status.watchdog = pb.WatchdogStatus(
+        standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+            .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+      );
+      return;
+    }
+    final pb.WatchdogPowerProfile effProfile = _settings.watchdogProfile ==
+            pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO
+        ? pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO
+        : pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_NORMAL;
+    final pb.WatchdogStatus wd = pb.WatchdogStatus(
+      active: true,
+      currentNodeTag: _status.activeOutboundTag,
+      effectiveProfile: effProfile,
+      thresholdsSource:
+          pb.WatchdogThresholdsSource.WATCHDOG_THRESHOLDS_SOURCE_BUILTIN,
+      quarantinedNodesCount: _quarantinedNodesCount,
+    );
+    if (_lastAutoSwitch != null) {
+      wd.lastAutoSwitch = _lastAutoSwitch!.deepCopy();
+    }
+    pb.ServerSummary? activeSrv;
+    for (final pb.ServerSummary srv in _servers) {
+      if (srv.entryId == _status.activeEntryId) {
+        activeSrv = srv;
+        break;
+      }
+    }
+    if (activeSrv == null ||
+        activeSrv.serverClass != pb.ServerClass.SERVER_CLASS_POOL ||
+        activeSrv.nodeCount <= 1) {
+      wd.standbyUnavailableReason = pb.WatchdogStandbyUnavailableReason
+          .WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL;
+    } else if (s == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED &&
+        _quarantinedNodesCount == 0) {
+      final int ttlMs =
+          effProfile == pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO
+              ? 45000
+              : 30000;
+      final int nowMs = DateTime.now().millisecondsSinceEpoch;
+      final String standbyTag =
+          _status.activeOutboundTag == 'proxy-de-2' ? 'proxy-de-3' : 'proxy-de-2';
+      wd
+        ..standbyNodeTag = standbyTag
+        ..standbyTtlMs = Int64(ttlMs)
+        ..standbyUpdatedAtUnixMs = Int64(nowMs)
+        ..standbyExpiresAtUnixMs = Int64(nowMs + ttlMs);
+    } else if (_quarantinedNodesCount > 0 && activeSrv.nodeCount <= 2) {
+      wd.standbyUnavailableReason = pb.WatchdogStandbyUnavailableReason
+          .WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED;
+    } else {
+      wd.standbyUnavailableReason = pb.WatchdogStandbyUnavailableReason
+          .WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY;
+    }
+    _status.watchdog = wd;
   }
 
   Future<void> _pause() async {
@@ -1338,6 +1466,10 @@ class SimEngineClient implements EngineClient {
           detail: 'Settings verified',
         );
       }
+    }
+
+    if (!liveChanged && prev.watchdogProfile != next.watchdogProfile) {
+      _syncWatchdogStatus();
     }
 
     return pb.SetSettingsResponse(

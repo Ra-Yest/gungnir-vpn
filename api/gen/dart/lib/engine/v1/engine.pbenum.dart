@@ -314,6 +314,155 @@ class WatchdogPowerProfile extends $pb.ProtobufEnum {
   const WatchdogPowerProfile._(super.value, super.name);
 }
 
+class WatchdogThresholdsSource extends $pb.ProtobufEnum {
+  static const WatchdogThresholdsSource WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED =
+      WatchdogThresholdsSource._(
+          0, _omitEnumNames ? '' : 'WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED');
+  static const WatchdogThresholdsSource WATCHDOG_THRESHOLDS_SOURCE_BUILTIN =
+      WatchdogThresholdsSource._(
+          1, _omitEnumNames ? '' : 'WATCHDOG_THRESHOLDS_SOURCE_BUILTIN');
+  static const WatchdogThresholdsSource
+      WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE = WatchdogThresholdsSource._(2,
+          _omitEnumNames ? '' : 'WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE');
+  static const WatchdogThresholdsSource WATCHDOG_THRESHOLDS_SOURCE_ERROR =
+      WatchdogThresholdsSource._(
+          3, _omitEnumNames ? '' : 'WATCHDOG_THRESHOLDS_SOURCE_ERROR');
+
+  static const $core.List<WatchdogThresholdsSource> values =
+      <WatchdogThresholdsSource>[
+    WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED,
+    WATCHDOG_THRESHOLDS_SOURCE_BUILTIN,
+    WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
+    WATCHDOG_THRESHOLDS_SOURCE_ERROR,
+  ];
+
+  static final $core.List<WatchdogThresholdsSource?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static WatchdogThresholdsSource? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const WatchdogThresholdsSource._(super.value, super.name);
+}
+
+class WatchdogStandbyUnavailableReason extends $pb.ProtobufEnum {
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED =
+      WatchdogStandbyUnavailableReason._(
+          0,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE =
+      WatchdogStandbyUnavailableReason._(1,
+          _omitEnumNames ? '' : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE =
+      WatchdogStandbyUnavailableReason._(
+          2,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL =
+      WatchdogStandbyUnavailableReason._(3,
+          _omitEnumNames ? '' : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSUPPORTED_STRATEGY =
+      WatchdogStandbyUnavailableReason._(
+          4,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSUPPORTED_STRATEGY');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_ROUTING_UNAVAILABLE =
+      WatchdogStandbyUnavailableReason._(
+          5,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_ROUTING_UNAVAILABLE');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY =
+      WatchdogStandbyUnavailableReason._(
+          6,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_EXPIRED =
+      WatchdogStandbyUnavailableReason._(7,
+          _omitEnumNames ? '' : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_EXPIRED');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_OVERRIDE_CLEARING =
+      WatchdogStandbyUnavailableReason._(
+          8,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_OVERRIDE_CLEARING');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED =
+      WatchdogStandbyUnavailableReason._(
+          9,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED');
+  static const WatchdogStandbyUnavailableReason
+      WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_ELIGIBLE_TARGET =
+      WatchdogStandbyUnavailableReason._(
+          10,
+          _omitEnumNames
+              ? ''
+              : 'WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_ELIGIBLE_TARGET');
+
+  static const $core.List<WatchdogStandbyUnavailableReason> values =
+      <WatchdogStandbyUnavailableReason>[
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_POOL,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSUPPORTED_STRATEGY,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_ROUTING_UNAVAILABLE,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_NOT_READY,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_EXPIRED,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_OVERRIDE_CLEARING,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_QUARANTINED,
+    WATCHDOG_STANDBY_UNAVAILABLE_REASON_NO_ELIGIBLE_TARGET,
+  ];
+
+  static final $core.List<WatchdogStandbyUnavailableReason?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 10);
+  static WatchdogStandbyUnavailableReason? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const WatchdogStandbyUnavailableReason._(super.value, super.name);
+}
+
+class WatchdogAutoSwitchKind extends $pb.ProtobufEnum {
+  static const WatchdogAutoSwitchKind WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED =
+      WatchdogAutoSwitchKind._(
+          0, _omitEnumNames ? '' : 'WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED');
+  static const WatchdogAutoSwitchKind WATCHDOG_AUTO_SWITCH_KIND_NODE =
+      WatchdogAutoSwitchKind._(
+          1, _omitEnumNames ? '' : 'WATCHDOG_AUTO_SWITCH_KIND_NODE');
+  static const WatchdogAutoSwitchKind WATCHDOG_AUTO_SWITCH_KIND_ENTRY =
+      WatchdogAutoSwitchKind._(
+          2, _omitEnumNames ? '' : 'WATCHDOG_AUTO_SWITCH_KIND_ENTRY');
+
+  static const $core.List<WatchdogAutoSwitchKind> values =
+      <WatchdogAutoSwitchKind>[
+    WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED,
+    WATCHDOG_AUTO_SWITCH_KIND_NODE,
+    WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+  ];
+
+  static final $core.List<WatchdogAutoSwitchKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static WatchdogAutoSwitchKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const WatchdogAutoSwitchKind._(super.value, super.name);
+}
+
 class AppRoutingPolicy extends $pb.ProtobufEnum {
   static const AppRoutingPolicy APP_ROUTING_POLICY_UNSPECIFIED =
       AppRoutingPolicy._(

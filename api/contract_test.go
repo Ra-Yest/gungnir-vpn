@@ -258,3 +258,47 @@ func TestUnknownFutureEnumValuesDoNotPanic(t *testing.T) {
 		t.Fatalf("protojson marshal with unknown enum failed: %v", err)
 	}
 }
+
+func TestWatchdogStatusAdditiveProtoRoundTrip(t *testing.T) {
+	status := &enginev1.EngineStatus{
+		State:             enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+		Mode:              enginev1.ConnectionMode_CONNECTION_MODE_VPN,
+		ActiveEntryId:     "entry-1",
+		ActiveOutboundTag: "node-2",
+		Watchdog: &enginev1.WatchdogStatus{
+			Active:                   true,
+			CurrentNodeTag:           "node-2",
+			EffectiveProfile:         enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_NORMAL,
+			ThresholdsSource:         enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
+			StandbyNodeTag:           "node-3",
+			StandbyTtlMs:             30000,
+			StandbyUpdatedAtUnixMs:   1700000000000,
+			StandbyExpiresAtUnixMs:   1700000030000,
+			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+			QuarantinedNodesCount:    1,
+			LastAutoSwitch: &enginev1.WatchdogAutoSwitch{
+				SwitchedAtUnixMs: 1699999995000,
+				Kind:             enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_NODE,
+				FromEntryId:      "entry-1",
+				ToEntryId:        "entry-1",
+				FromNodeTag:      "node-1",
+				ToNodeTag:        "node-2",
+				ReasonCode:       enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB,
+			},
+		},
+	}
+	wire, err := proto.Marshal(status)
+	if err != nil {
+		t.Fatalf("marshal EngineStatus: %v", err)
+	}
+	var decoded enginev1.EngineStatus
+	if err := proto.Unmarshal(wire, &decoded); err != nil {
+		t.Fatalf("unmarshal EngineStatus: %v", err)
+	}
+	if !proto.Equal(status, &decoded) {
+		t.Fatalf("WatchdogStatus roundtrip mismatch:\ngot:  %+v\nwant: %+v", decoded.GetWatchdog(), status.GetWatchdog())
+	}
+	if _, err := protojson.Marshal(&decoded); err != nil {
+		t.Fatalf("protojson marshal EngineStatus: %v", err)
+	}
+}

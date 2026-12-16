@@ -292,6 +292,7 @@ func (a *Actor) startNetChangedLocked(st *actorState, ev netwatch.NetChangedEven
 		return netSwapAction{err: err}
 	}
 	gen := a.bumpGeneration(st)
+	st.pendingAutoSwitch = nil
 	st.watchdogEpochInvalidated = true
 	if st.activeWatchdogNetEpoch != 0 {
 		st.activeWatchdogNetEpoch++
@@ -1777,6 +1778,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		if !liveChanged || (st.state != StateConnectedVerified && st.state != StateConnectedUnverified && st.state != StateDegraded) {
 			if !liveChanged && prev.GetWatchdogProfile() != normalized.GetWatchdogProfile() && st.state == StateConnectedVerified {
 				a.armDriftTimer(st)
+				a.syncWatchdogTelemetry(st)
 			}
 			return settingsRes{saved: cloneSettings(st.settings), hotApplied: false}
 		}
@@ -1815,6 +1817,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 
 		gen := a.bumpGeneration(st)
 		clearStandbyPool(st)
+		st.pendingAutoSwitch = nil
 		st.consecutiveStartFailures = 0
 		st.fromNetSwap = false
 		stopTimer(&st.phase2Timer, &st.phase2C)
@@ -1857,6 +1860,7 @@ func (a *Actor) SetSettings(ctx context.Context, next *enginev1.Settings) (*engi
 		}
 
 		if targetMode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+			st.lastAutoSwitch = nil
 			st.mode = enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET
 			st.activeEntryID = ""
 			st.activeTag = ""

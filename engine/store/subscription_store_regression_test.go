@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
@@ -204,5 +205,72 @@ func TestSaveSubscription_Non2xxAttentionPreservesExistingData(t *testing.T) {
 	}
 	if !gotStub.IsStub || gotStub.Title != "StubSub" {
 		t.Errorf("200 OK stub subscription not saved properly: %+v", gotStub)
+	}
+}
+
+func TestStoredServerToProto_RedactsSensitiveTagsAndPreservesSafeNames(t *testing.T) {
+	tests := []struct {
+		name              string
+		activeOutboundTag string
+		balancerTags      []string
+		nodes             []subscription.NodeInfo
+		wantTag           string
+		forbidden         []string
+	}{
+		{
+			name:              "safe_active_outbound_tag_preserved",
+			activeOutboundTag: "node-DE.01",
+			nodes:             []subscription.NodeInfo{{Tag: "node-DE.01"}},
+			wantTag:           "node-DE.01",
+		},
+		{
+			name:              "sensitive_active_outbound_tag_redacted",
+			activeOutboundTag: "node-vless://secret-token@proxy.example.invalid:443",
+			balancerTags:      []string{"obs-pool"},
+			nodes:             []subscription.NodeInfo{{Tag: "node-1"}, {Tag: "node-vless://secret-token@proxy.example.invalid:443"}},
+			wantTag:           subscription.FormatIPCNodeTag("node-vless://secret-token@proxy.example.invalid:443"),
+			forbidden:         []string{"vless://", "secret-token", "proxy.example.invalid", ":443"},
+		},
+		{
+			name:              "fallback_to_sensitive_node_tag_redacted",
+			activeOutboundTag: "",
+			nodes:             []subscription.NodeInfo{{Tag: "node-198.51.100.10:443"}},
+			wantTag:           subscription.FormatIPCNodeTag("node-198.51.100.10:443"),
+			forbidden:         []string{"198.51.100.10", ":443"},
+		},
+		{
+			name:              "fallback_to_safe_balancer_tag_preserved",
+			activeOutboundTag: "",
+			balancerTags:      []string{"auto-pool"},
+			nodes:             []subscription.NodeInfo{{Tag: "node-vless://secret-token@proxy.example.invalid:443"}},
+			wantTag:           "auto-pool",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := store.StoredServer{
+				EntryID:           "entry-1",
+				SubscriptionID:    "sub-1",
+				Remarks:           "Server 1",
+				Class:             subscription.ClassPool,
+				ActiveOutboundTag: tc.activeOutboundTag,
+				BalancerTags:      tc.balancerTags,
+				Nodes:             tc.nodes,
+			}
+			got := srv.ToProto().GetActiveOutboundTag()
+			if got != tc.wantTag {
+				t.Fatalf("ToProto().ActiveOutboundTag=%q, want %q", got, tc.wantTag)
+			}
+			// Real internal tag on StoredServer must remain untouched.
+			if srv.ActiveOutboundTag != tc.activeOutboundTag {
+				t.Fatalf("StoredServer.ActiveOutboundTag mutated to %q, want %q", srv.ActiveOutboundTag, tc.activeOutboundTag)
+			}
+			for _, bad := range tc.forbidden {
+				if strings.Contains(got, bad) {
+					t.Fatalf("ToProto().ActiveOutboundTag=%q leaked %q", got, bad)
+				}
+			}
+		})
 	}
 }
