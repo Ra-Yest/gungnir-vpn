@@ -17,3 +17,4 @@ export 'step_list.dart';
 export 'timeline.dart';
 export 'ui_actions.dart';
 export 'usage_bar.dart';
+export 'watchdog_widgets.dart';

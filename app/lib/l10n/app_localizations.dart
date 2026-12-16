@@ -2961,6 +2961,373 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Не удалось импортировать резервную копию: {message}'**
   String settingsBackupErrorImportFailed(String message);
+
+  /// Diagnostics Watchdog telemetry card title
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog и горячий резерв'**
+  String get watchdogCardTitle;
+
+  /// Compact standby label on Home screen
+  ///
+  /// In ru, this message translates to:
+  /// **'Горячий резерв'**
+  String get watchdogStandbyLabel;
+
+  /// Watchdog activity state when monitoring is active
+  ///
+  /// In ru, this message translates to:
+  /// **'Активен'**
+  String get watchdogStatusActive;
+
+  /// Watchdog activity state when monitoring is inactive
+  ///
+  /// In ru, this message translates to:
+  /// **'Неактивен'**
+  String get watchdogStatusInactive;
+
+  /// Watchdog status when IPC connection to daemon is lost
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет связи со службой'**
+  String get watchdogStatusIpcLost;
+
+  /// Watchdog status when connected daemon does not expose EngineStatus.watchdog
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет данных от службы'**
+  String get watchdogStatusOldDaemon;
+
+  /// Hint in Diagnostics Watchdog card when daemon does not send EngineStatus.watchdog
+  ///
+  /// In ru, this message translates to:
+  /// **'Служба не передаёт телеметрию Watchdog (возможно, используется устаревшая версия).'**
+  String get watchdogStatusOldDaemonHint;
+
+  /// Standby unavailable reason: inactive
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog неактивен'**
+  String get watchdogStandbyReasonInactive;
+
+  /// Standby unavailable reason: Zapret mode
+  ///
+  /// In ru, this message translates to:
+  /// **'Не используется в режиме Zapret'**
+  String get watchdogStandbyReasonZapretMode;
+
+  /// Standby unavailable reason: no pool
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет пула серверов'**
+  String get watchdogStandbyReasonNoPool;
+
+  /// Standby unavailable reason: unsupported strategy (random)
+  ///
+  /// In ru, this message translates to:
+  /// **'Стратегия не поддерживается'**
+  String get watchdogStandbyReasonUnsupportedStrategy;
+
+  /// Standby unavailable reason: routing unavailable
+  ///
+  /// In ru, this message translates to:
+  /// **'Маршрутизация недоступна'**
+  String get watchdogStandbyReasonRoutingUnavailable;
+
+  /// Standby unavailable reason: not ready yet
+  ///
+  /// In ru, this message translates to:
+  /// **'Подготавливается'**
+  String get watchdogStandbyReasonNotReady;
+
+  /// Standby unavailable reason: TTL expired
+  ///
+  /// In ru, this message translates to:
+  /// **'Резерв устарел'**
+  String get watchdogStandbyReasonExpired;
+
+  /// Standby unavailable reason: override clearing
+  ///
+  /// In ru, this message translates to:
+  /// **'Сброс ручного выбора'**
+  String get watchdogStandbyReasonOverrideClearing;
+
+  /// Standby unavailable reason: candidate nodes quarantined
+  ///
+  /// In ru, this message translates to:
+  /// **'Кандидаты в карантине'**
+  String get watchdogStandbyReasonQuarantined;
+
+  /// Standby unavailable reason: no eligible target
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет подходящего узла'**
+  String get watchdogStandbyReasonNoEligibleTarget;
+
+  /// Display label for a redacted node tag without revealing details
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытый узел'**
+  String get watchdogHiddenNode;
+
+  /// Display label for an opaque node:<12hex> identifier
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытый узел ({id})'**
+  String watchdogHiddenNodeWithId(String id);
+
+  /// Fallback target label when node or server id is unknown
+  ///
+  /// In ru, this message translates to:
+  /// **'неизвестно'**
+  String get watchdogUnknownTarget;
+
+  /// Diagnostics Watchdog card row label for activity
+  ///
+  /// In ru, this message translates to:
+  /// **'Активность'**
+  String get watchdogFieldActivity;
+
+  /// Diagnostics Watchdog card row label for effective profile
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль'**
+  String get watchdogFieldProfile;
+
+  /// Diagnostics Watchdog card row label for thresholds source
+  ///
+  /// In ru, this message translates to:
+  /// **'Источник настроек'**
+  String get watchdogFieldThresholdsSource;
+
+  /// Diagnostics Watchdog card row label for thresholds error
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка настроек'**
+  String get watchdogFieldThresholdsError;
+
+  /// Diagnostics Watchdog card row label for current node
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущий узел'**
+  String get watchdogFieldCurrentNode;
+
+  /// Diagnostics Watchdog card row label for hot standby
+  ///
+  /// In ru, this message translates to:
+  /// **'Резерв'**
+  String get watchdogFieldStandby;
+
+  /// Diagnostics Watchdog card row label for standby observation age
+  ///
+  /// In ru, this message translates to:
+  /// **'Давность'**
+  String get watchdogFieldStaleness;
+
+  /// Diagnostics Watchdog card row label for quarantined nodes count
+  ///
+  /// In ru, this message translates to:
+  /// **'Карантин'**
+  String get watchdogFieldQuarantine;
+
+  /// Diagnostics Watchdog card row label for last auto-switch
+  ///
+  /// In ru, this message translates to:
+  /// **'Последнее автопереключение'**
+  String get watchdogFieldLastAutoSwitch;
+
+  /// Thresholds source: builtin defaults
+  ///
+  /// In ru, this message translates to:
+  /// **'Встроенные пороги'**
+  String get watchdogThresholdsBuiltin;
+
+  /// Thresholds source: external thresholds.json file
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл thresholds.json'**
+  String get watchdogThresholdsFile;
+
+  /// Thresholds source: error loading thresholds.json
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка файла порогов'**
+  String get watchdogThresholdsError;
+
+  /// Staleness label when standby observation is under 1 second old
+  ///
+  /// In ru, this message translates to:
+  /// **'только что'**
+  String get watchdogStalenessJustNow;
+
+  /// Staleness label in seconds ago
+  ///
+  /// In ru, this message translates to:
+  /// **'{seconds} с назад'**
+  String watchdogStalenessSecondsAgo(int seconds);
+
+  /// Staleness label in minutes ago
+  ///
+  /// In ru, this message translates to:
+  /// **'{minutes} мин назад'**
+  String watchdogStalenessMinutesAgo(int minutes);
+
+  /// Staleness label in minutes and seconds ago
+  ///
+  /// In ru, this message translates to:
+  /// **'{minutes} мин {seconds} с назад'**
+  String watchdogStalenessMinutesSecondsAgo(int minutes, int seconds);
+
+  /// Staleness label in hours ago
+  ///
+  /// In ru, this message translates to:
+  /// **'{hours} ч назад'**
+  String watchdogStalenessHoursAgo(int hours);
+
+  /// Staleness with TTL duration
+  ///
+  /// In ru, this message translates to:
+  /// **'{age} (TTL {ttl})'**
+  String watchdogStalenessWithTtl(String age, String ttl);
+
+  /// Staleness label when standby TTL has expired
+  ///
+  /// In ru, this message translates to:
+  /// **'{age} (истёк TTL)'**
+  String watchdogStalenessExpired(String age);
+
+  /// TTL duration in seconds
+  ///
+  /// In ru, this message translates to:
+  /// **'{seconds} с'**
+  String watchdogTtlSeconds(int seconds);
+
+  /// Russian pluralized quarantined nodes count in Watchdog card
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, =0{Нет (0)} one{{count} узел} few{{count} узла} many{{count} узлов} other{{count} узлов}}'**
+  String watchdogQuarantineCount(int count);
+
+  /// Value when no Watchdog auto-switch has occurred
+  ///
+  /// In ru, this message translates to:
+  /// **'Не было'**
+  String get watchdogAutoSwitchNone;
+
+  /// Auto-switch summary for intra-pool node switch
+  ///
+  /// In ru, this message translates to:
+  /// **'Узел: {from} → {to}'**
+  String watchdogAutoSwitchNode(String from, String to);
+
+  /// Auto-switch summary for server entry failover
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер: {from} → {to}'**
+  String watchdogAutoSwitchEntry(String from, String to);
+
+  /// Generic auto-switch transition arrow
+  ///
+  /// In ru, this message translates to:
+  /// **'{from} → {to}'**
+  String watchdogAutoSwitchTarget(String from, String to);
+
+  /// Auto-switch description combined with timestamp or age
+  ///
+  /// In ru, this message translates to:
+  /// **'{switchText} · {time}'**
+  String watchdogAutoSwitchWithTime(String switchText, String time);
+
+  /// Timeline item title when Watchdog standby becomes ready
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: резерв готов'**
+  String get watchdogTimelineStandbyReadyTitle;
+
+  /// Timeline summary when Watchdog standby becomes ready
+  ///
+  /// In ru, this message translates to:
+  /// **'Подготовлен резервный узел: {node}'**
+  String watchdogTimelineStandbyReadySummary(String node);
+
+  /// Timeline item title when Watchdog standby changes
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: резерв обновлён'**
+  String get watchdogTimelineStandbyChangedTitle;
+
+  /// Timeline summary when Watchdog standby changes
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервный узел изменён: {from} → {to}'**
+  String watchdogTimelineStandbyChangedSummary(String from, String to);
+
+  /// Timeline item title when Watchdog standby is lost
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: резерв недоступен'**
+  String get watchdogTimelineStandbyLostTitle;
+
+  /// Timeline summary when Watchdog standby is lost without reason
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервный узел снят: {node}'**
+  String watchdogTimelineStandbyLostSummary(String node);
+
+  /// Timeline summary when Watchdog standby is lost with reason
+  ///
+  /// In ru, this message translates to:
+  /// **'Резервный узел снят: {node} ({reason})'**
+  String watchdogTimelineStandbyLostWithReasonSummary(
+      String node, String reason);
+
+  /// Timeline item title when Watchdog auto-switches node
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: автопереключение узла'**
+  String get watchdogTimelineAutoSwitchNodeTitle;
+
+  /// Timeline summary when Watchdog auto-switches node
+  ///
+  /// In ru, this message translates to:
+  /// **'Автопереключение узла: {from} → {to}'**
+  String watchdogTimelineAutoSwitchNodeSummary(String from, String to);
+
+  /// Timeline item title when Watchdog auto-switches server
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: автопереключение сервера'**
+  String get watchdogTimelineAutoSwitchServerTitle;
+
+  /// Timeline summary when Watchdog auto-switches server
+  ///
+  /// In ru, this message translates to:
+  /// **'Автопереключение сервера: {from} → {to}'**
+  String watchdogTimelineAutoSwitchServerSummary(String from, String to);
+
+  /// Timeline item title when Watchdog confirms network down
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: потеря сети'**
+  String get watchdogTimelineNetworkDownTitle;
+
+  /// Timeline summary when Watchdog confirms network down
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog подтвердил потерю сетевого подключения'**
+  String get watchdogTimelineNetworkDownSummary;
+
+  /// Timeline item title when Watchdog start fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Watchdog: ошибка запуска'**
+  String get watchdogTimelineStartFailedTitle;
+
+  /// Timeline summary when Watchdog start fails
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось запустить Watchdog: {detail}'**
+  String watchdogTimelineStartFailedSummary(String detail);
 }
 
 class _AppLocalizationsDelegate

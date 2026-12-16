@@ -12,7 +12,9 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
 import '../../../data/engine_client/windows_service_restarter.dart';
+import '../../../data/reasons/reasons_repository.dart';
 import '../../../domain/reason_entry.dart';
+import '../../../domain/watchdog_helpers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/providers.dart';
 import '../../components/components.dart';
@@ -34,6 +36,7 @@ class CheckScreen extends ConsumerStatefulWidget {
   static const Key timelineTabKey = ValueKey<String>('check-tab-timeline');
   static const Key errorNoticeKey = ValueKey<String>('check-error-notice');
   static const Key leakCardKey = ValueKey<String>('check-leak-card');
+  static const Key watchdogCardKey = ValueKey<String>('check-watchdog-card');
   static const Key startDiagnosticsButtonKey =
       ValueKey<String>('check-start-diagnostics-btn');
   static const Key diagnosticsStepListKey =
@@ -458,14 +461,27 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
         '${detailText.isNotEmpty ? ' ($detailText)' : ''}',
       );
     }
+    final ReasonsRepository reasonsRepo = ref.read(reasonsRepositoryProvider);
     for (final pb.TimelineEntry entry in entries.take(5)) {
-      final String transition = entry.transitionId.isNotEmpty
+      final String defaultTransition = entry.transitionId.isNotEmpty
           ? entry.transitionId
           : '${_formatConnectionState(l10n, entry.fromState)}->${_formatConnectionState(l10n, entry.toState)}';
-      buf.writeln(
-        '[timeline#${entry.id}] $transition'
-        '${entry.summary.isNotEmpty ? ': ${entry.summary}' : ''}',
+      final WatchdogTimelinePresentation localized =
+          localizeWatchdogTimelineEntry(
+        entry: entry,
+        defaultTitle: defaultTransition,
+        l10n: l10n,
+        reasonsRepo: reasonsRepo,
+        // Keep raw server remarks out of the masked diagnostic log and
+        // copied summary; format safe entry identifiers from the event only.
+        servers: const <pb.ServerSummary>[],
+        streamerMode: streamerMode,
       );
+      final String summarySuffix =
+          localized.summary != null && localized.summary!.isNotEmpty
+              ? ': ${localized.summary}'
+              : '';
+      buf.writeln('[timeline#${entry.id}] ${localized.title}$summarySuffix');
     }
     return buf.toString().trimRight();
   }
@@ -813,6 +829,8 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
           onToggleStreamerMode: _toggleStreamerMode,
         ),
         const SizedBox(height: AppTokens.space16),
+        const WatchdogStatusCard(key: CheckScreen.watchdogCardKey),
+        const SizedBox(height: AppTokens.space16),
         SectionCard(
           title: l10n.checkSomethingWrongTitle,
           subtitle: l10n.checkSomethingWrongSubtitle,
@@ -1025,28 +1043,39 @@ class _CheckScreenState extends ConsumerState<CheckScreen>
     required AppPalette palette,
     required TimelineState timelineState,
   }) {
+    ref.watch(reasonsCatalogProvider);
+    final ReasonsRepository reasonsRepo = ref.watch(reasonsRepositoryProvider);
+    final List<pb.ServerSummary> servers = ref.watch(
+      serversProvider.select((ServersState s) => s.servers),
+    );
+    final bool streamerMode = ref.watch(streamerModeProvider);
+
     final List<TimelineItem> items = timelineState.entries.map(
       (pb.TimelineEntry entry) {
-        final pb.ReasonCode reasonCode = safeReasonCode(entry.reasonCode);
-        final String? reasonLabel =
-            reasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
-                ? ref.watch(reasonEntryProvider(reasonCode)).title
-                : null;
-        final String title = entry.transitionId.isNotEmpty
+        final String defaultTitle = entry.transitionId.isNotEmpty
             ? '${entry.transitionId}: ${_formatConnectionState(l10n, entry.toState)}'
             : l10n.checkTimelineTransitionLabel(
                 _formatConnectionState(l10n, entry.fromState),
                 _formatConnectionState(l10n, entry.toState),
               );
+        final WatchdogTimelinePresentation localized =
+            localizeWatchdogTimelineEntry(
+          entry: entry,
+          defaultTitle: defaultTitle,
+          l10n: l10n,
+          reasonsRepo: reasonsRepo,
+          servers: servers,
+          streamerMode: streamerMode,
+        );
         return TimelineItem(
           id: entry.id.toInt(),
           timestamp: DateTime.fromMillisecondsSinceEpoch(
             entry.timestampUnixMs.toInt(),
           ),
           state: safeConnectionState(entry.toState),
-          title: title,
-          summary: entry.summary.isEmpty ? null : entry.summary,
-          reasonLabel: reasonLabel,
+          title: localized.title,
+          summary: localized.summary,
+          reasonLabel: localized.reasonLabel,
         );
       },
     ).toList(growable: false);

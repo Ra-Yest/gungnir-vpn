@@ -13,6 +13,7 @@ import 'package:gungnir_vpn/state/providers.dart';
 import 'package:gungnir_vpn/ui/screens/home/home.dart';
 
 import '../../components/test_harness.dart';
+import '../../helpers/watchdog_test_fixtures.dart';
 
 File _resolveRepoFile(String relativePath) {
   final File direct = File(relativePath);
@@ -66,14 +67,14 @@ void main() {
     reasonsRepo = _loadSyncReasonsRepo();
   });
 
-  group('HomeScreen Goldens over SimEngineClient', () {
+  group('HomeScreen Goldens over LegacyDaemonSimClient (no watchdog field)', () {
     testWidgets('Idle golden', (WidgetTester tester) async {
       const Size size = Size(420, 760);
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.happyPath,
       );
       addTearDown(sim.dispose);
@@ -95,7 +96,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.coreCrash,
         stepDelay: const Duration(milliseconds: 80),
       );
@@ -132,7 +133,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.happyPath,
       );
       addTearDown(sim.dispose);
@@ -165,7 +166,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.stall16kb,
         stepDelay: const Duration(milliseconds: 50),
       );
@@ -218,7 +219,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.hwidLimit,
       );
       addTearDown(sim.dispose);
@@ -251,7 +252,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.coreCrash,
       );
       addTearDown(sim.dispose);
@@ -286,7 +287,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final SimEngineClient sim = SimEngineClient(
+      final SimEngineClient sim = LegacyDaemonSimClient(
         scenario: SimScenario.happyPath,
       );
       addTearDown(sim.dispose);

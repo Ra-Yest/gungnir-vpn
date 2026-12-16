@@ -7,6 +7,7 @@ import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../core/app_version.dart';
 import '../data/engine_client/engine_client.dart';
+import '../data/engine_client/pipe_engine_client.dart';
 import '../data/reasons/reasons_repository.dart';
 import 'providers.dart';
 
@@ -24,6 +25,8 @@ class ConnectionViewState {
     this.errorMessage,
     this.helloInfo,
     this.updateInfo,
+    this.hasStatusSnapshot = false,
+    this.isIpcLost = false,
     Int64? currentSeq,
   })  : status = status ??
             pb.EngineStatus(
@@ -43,6 +46,8 @@ class ConnectionViewState {
   final String? errorMessage;
   final pb.HelloResponse? helloInfo;
   final pb.CheckUpdateResponse? updateInfo;
+  final bool hasStatusSnapshot;
+  final bool isIpcLost;
   final Int64 currentSeq;
 
   /// Active provider announcement if not yet dismissed by its SHA-256 hash.
@@ -72,6 +77,8 @@ class ConnectionViewState {
     bool clearErrorMessage = false,
     pb.HelloResponse? helloInfo,
     pb.CheckUpdateResponse? updateInfo,
+    bool? hasStatusSnapshot,
+    bool? isIpcLost,
     Int64? currentSeq,
   }) {
     return ConnectionViewState(
@@ -89,6 +96,8 @@ class ConnectionViewState {
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       helloInfo: helloInfo ?? this.helloInfo,
       updateInfo: updateInfo ?? this.updateInfo,
+      hasStatusSnapshot: hasStatusSnapshot ?? this.hasStatusSnapshot,
+      isIpcLost: isIpcLost ?? this.isIpcLost,
       currentSeq: currentSeq ?? this.currentSeq,
     );
   }
@@ -107,6 +116,8 @@ class ConnectionViewState {
             other.errorMessage == errorMessage &&
             other.helloInfo == helloInfo &&
             other.updateInfo == updateInfo &&
+            other.hasStatusSnapshot == hasStatusSnapshot &&
+            other.isIpcLost == isIpcLost &&
             other.currentSeq == currentSeq);
   }
 
@@ -122,6 +133,8 @@ class ConnectionViewState {
         errorMessage,
         helloInfo,
         updateInfo,
+        hasStatusSnapshot,
+        isIpcLost,
         currentSeq,
       );
 }
@@ -131,15 +144,32 @@ class ConnectionViewState {
 class ConnectionNotifier extends Notifier<ConnectionViewState> {
   StreamSubscription<pb.EngineEvent>? _eventsSub;
   StreamSubscription<pb.GetSnapshotResponse>? _resyncSub;
+  StreamSubscription<bool>? _pipeConnSub;
+  StreamSubscription<EngineRpcException>? _pipeErrSub;
 
   @override
   ConnectionViewState build() {
     final EngineClient client = ref.watch(engineClientProvider);
     _eventsSub?.cancel();
     _resyncSub?.cancel();
+    _pipeConnSub?.cancel();
+    _pipeErrSub?.cancel();
 
     _eventsSub = client.events.listen(_handleEvent);
     _resyncSub = client.resyncSnapshots.listen(applySnapshot);
+    if (client is PipeEngineClient) {
+      _pipeConnSub = client.connectionStates.listen((bool connected) {
+        if (!connected && !state.isIpcLost) {
+          state = state.copyWith(isIpcLost: true);
+        }
+      });
+      _pipeErrSub = client.protocolErrors.listen((EngineRpcException err) {
+        if (err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE &&
+            !state.isIpcLost) {
+          state = state.copyWith(isIpcLost: true);
+        }
+      });
+    }
 
     ref.listen<AsyncValue<ReasonsRepository>>(
       reasonsCatalogProvider,
@@ -152,6 +182,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     ref.onDispose(() {
       _eventsSub?.cancel();
       _resyncSub?.cancel();
+      _pipeConnSub?.cancel();
+      _pipeErrSub?.cancel();
     });
 
     return ConnectionViewState();
@@ -174,9 +206,7 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         final pb.StateChangedEvent sc = event.stateChanged;
         final pb.EngineStatus nextStatus = sc.hasStatus()
             ? _sanitizeStatus(sc.status)
-            : (state.status.deepCopy()
-              ..state = safeConnectionState(sc.currentState)
-              ..reasonCode = safeReasonCode(sc.reasonCode));
+            : _buildFallbackStatusFromStateEvent(sc);
         final pb.ReasonCode safeReason =
             nextStatus.reasonCode != pb.ReasonCode.REASON_CODE_UNSPECIFIED
                 ? nextStatus.reasonCode
@@ -190,6 +220,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
           clearInlineNoticeReason: !isInlineNotice,
           currentSeq: event.seq > Int64.ZERO ? event.seq : state.currentSeq,
           clearErrorMessage: true,
+          hasStatusSnapshot: true,
+          isIpcLost: false,
         );
         break;
 
@@ -252,6 +284,37 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
         connectionState == pb.ConnectionState.CONNECTION_STATE_OFFLINE;
   }
 
+  static bool _isWatchdogTelemetryFsmState(pb.ConnectionState connectionState) {
+    return connectionState ==
+            pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
+        connectionState ==
+            pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_DEGRADED ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_APPLYING ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_VERIFYING ||
+        connectionState == pb.ConnectionState.CONNECTION_STATE_SWITCHING;
+  }
+
+  pb.EngineStatus _buildFallbackStatusFromStateEvent(
+    pb.StateChangedEvent sc,
+  ) {
+    final pb.EngineStatus copy = state.status.deepCopy()
+      ..state = safeConnectionState(sc.currentState)
+      ..reasonCode = safeReasonCode(sc.reasonCode);
+    if (copy.hasWatchdog() && !_isWatchdogTelemetryFsmState(copy.state)) {
+      copy.watchdog = pb.WatchdogStatus(
+        standbyUnavailableReason:
+            copy.mode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET
+                ? pb.WatchdogStandbyUnavailableReason
+                    .WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE
+                : pb.WatchdogStandbyUnavailableReason
+                    .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+      );
+    }
+    return copy;
+  }
+
   ConnectionViewState _withStatusTransition(
     ConnectionViewState current, {
     required pb.EngineStatus nextStatus,
@@ -261,6 +324,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     bool clearInlineNoticeReason = false,
     bool? isLoading,
     bool clearErrorMessage = false,
+    bool? hasStatusSnapshot,
+    bool? isIpcLost,
     Int64? currentSeq,
   }) {
     final bool resetSpeed =
@@ -274,6 +339,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
       clearInlineNoticeReason: clearInlineNoticeReason,
       isLoading: isLoading,
       clearErrorMessage: clearErrorMessage,
+      hasStatusSnapshot: hasStatusSnapshot,
+      isIpcLost: isIpcLost,
       currentSeq: currentSeq,
     );
   }
@@ -283,6 +350,26 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     copy.state = safeConnectionState(copy.state);
     copy.mode = safeConnectionMode(copy.mode);
     copy.reasonCode = safeReasonCode(copy.reasonCode);
+    if (copy.hasWatchdog()) {
+      final pb.WatchdogStatus wd = copy.watchdog;
+      wd.effectiveProfile =
+          pb.WatchdogPowerProfile.valueOf(wd.effectiveProfile.value) ??
+              pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_UNSPECIFIED;
+      wd.thresholdsSource =
+          pb.WatchdogThresholdsSource.valueOf(wd.thresholdsSource.value) ??
+              pb.WatchdogThresholdsSource.WATCHDOG_THRESHOLDS_SOURCE_UNSPECIFIED;
+      wd.standbyUnavailableReason = pb.WatchdogStandbyUnavailableReason.valueOf(
+            wd.standbyUnavailableReason.value,
+          ) ??
+          pb.WatchdogStandbyUnavailableReason
+              .WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED;
+      if (wd.hasLastAutoSwitch()) {
+        final pb.WatchdogAutoSwitch sw = wd.lastAutoSwitch;
+        sw.kind = pb.WatchdogAutoSwitchKind.valueOf(sw.kind.value) ??
+            pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_UNSPECIFIED;
+        sw.reasonCode = safeReasonCode(sw.reasonCode);
+      }
+    }
     return copy;
   }
 
@@ -312,6 +399,8 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
       currentSeq: snap.currentSeq,
       isLoading: false,
       clearErrorMessage: true,
+      hasStatusSnapshot: snap.hasStatus() ? true : state.hasStatusSnapshot,
+      isIpcLost: snap.hasStatus() ? false : state.isIpcLost,
     );
   }
 
@@ -341,6 +430,7 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
     } catch (err) {
       state = state.copyWith(
         isLoading: false,
+        isIpcLost: true,
         errorMessage: err.toString(),
       );
       rethrow;
@@ -382,13 +472,18 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
           state,
           nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
+          hasStatusSnapshot: true,
+          isIpcLost: false,
         );
       } else {
         state = state.copyWith(isLoading: false);
       }
     } catch (err) {
+      final bool ipcUnavailable = err is EngineRpcException &&
+          err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE;
       state = state.copyWith(
         isLoading: false,
+        isIpcLost: ipcUnavailable ? true : state.isIpcLost,
         errorMessage: err.toString(),
       );
       rethrow;
@@ -405,13 +500,18 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
           state,
           nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
+          hasStatusSnapshot: true,
+          isIpcLost: false,
         );
       } else {
         state = state.copyWith(isLoading: false);
       }
     } catch (err) {
+      final bool ipcUnavailable = err is EngineRpcException &&
+          err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE;
       state = state.copyWith(
         isLoading: false,
+        isIpcLost: ipcUnavailable ? true : state.isIpcLost,
         errorMessage: err.toString(),
       );
       rethrow;
@@ -429,13 +529,18 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
           nextStatus: _sanitizeStatus(resp.status),
           isLoading: false,
           clearInlineNoticeReason: true,
+          hasStatusSnapshot: true,
+          isIpcLost: false,
         );
       } else {
         state = state.copyWith(isLoading: false);
       }
     } catch (err) {
+      final bool ipcUnavailable = err is EngineRpcException &&
+          err.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE;
       state = state.copyWith(
         isLoading: false,
+        isIpcLost: ipcUnavailable ? true : state.isIpcLost,
         errorMessage: err.toString(),
       );
       rethrow;
@@ -444,6 +549,19 @@ class ConnectionNotifier extends Notifier<ConnectionViewState> {
 
   Future<void> setMode(pb.ConnectionMode mode) async {
     final pb.EngineStatus updated = state.status.deepCopy()..mode = mode;
+    if (updated.hasWatchdog()) {
+      if (mode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET) {
+        updated.watchdog = pb.WatchdogStatus(
+          standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+              .WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+        );
+      } else if (!_isWatchdogTelemetryFsmState(updated.state)) {
+        updated.watchdog = pb.WatchdogStatus(
+          standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+              .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+        );
+      }
+    }
     state = state.copyWith(status: updated);
     await ref.read(settingsProvider.notifier).updateMode(mode);
   }

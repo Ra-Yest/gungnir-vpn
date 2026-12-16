@@ -49,6 +49,8 @@ class HomeScreen extends ConsumerStatefulWidget {
   static const Key addSubscriptionButtonKey =
       ValueKey<String>('home-add-subscription-btn');
   static const Key compactSpeedKey = ValueKey<String>('home-compact-speed');
+  static const Key watchdogStandbyKey =
+      ValueKey<String>('home-watchdog-standby');
   static const Key modeSwitcherKey = ValueKey<String>('home-mode-switcher');
   static const Key rulesShortcutKey = ValueKey<String>('home-shortcut-rules');
   static const Key checkShortcutKey = ValueKey<String>('home-shortcut-check');
@@ -819,6 +821,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   upBytesPerSec: connState.speed.vpnUpBps.toInt(),
                   isActive: isTunnelActive,
                 ),
+                if (connState.status.hasWatchdog()) ...<Widget>[
+                  const SizedBox(height: AppTokens.space8),
+
+                  // Compact Watchdog hot standby strip (node name or reason)
+                  HomeWatchdogStrip(
+                    key: HomeScreen.watchdogStandbyKey,
+                    onTap: () => _navigateTo(
+                      context,
+                      AppRoutes.diagnostics,
+                      widget.onOpenDiagnostics,
+                    ),
+                  ),
+                ],
 
                 if (!hasActiveSubscription) ...<Widget>[
                   const SizedBox(height: AppTokens.space16),

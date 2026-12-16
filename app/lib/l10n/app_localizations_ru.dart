@@ -1725,4 +1725,244 @@ class AppLocalizationsRu extends AppLocalizations {
   String settingsBackupErrorImportFailed(String message) {
     return 'Не удалось импортировать резервную копию: $message';
   }
+
+  @override
+  String get watchdogCardTitle => 'Watchdog и горячий резерв';
+
+  @override
+  String get watchdogStandbyLabel => 'Горячий резерв';
+
+  @override
+  String get watchdogStatusActive => 'Активен';
+
+  @override
+  String get watchdogStatusInactive => 'Неактивен';
+
+  @override
+  String get watchdogStatusIpcLost => 'Нет связи со службой';
+
+  @override
+  String get watchdogStatusOldDaemon => 'Нет данных от службы';
+
+  @override
+  String get watchdogStatusOldDaemonHint =>
+      'Служба не передаёт телеметрию Watchdog (возможно, используется устаревшая версия).';
+
+  @override
+  String get watchdogStandbyReasonInactive => 'Watchdog неактивен';
+
+  @override
+  String get watchdogStandbyReasonZapretMode =>
+      'Не используется в режиме Zapret';
+
+  @override
+  String get watchdogStandbyReasonNoPool => 'Нет пула серверов';
+
+  @override
+  String get watchdogStandbyReasonUnsupportedStrategy =>
+      'Стратегия не поддерживается';
+
+  @override
+  String get watchdogStandbyReasonRoutingUnavailable =>
+      'Маршрутизация недоступна';
+
+  @override
+  String get watchdogStandbyReasonNotReady => 'Подготавливается';
+
+  @override
+  String get watchdogStandbyReasonExpired => 'Резерв устарел';
+
+  @override
+  String get watchdogStandbyReasonOverrideClearing => 'Сброс ручного выбора';
+
+  @override
+  String get watchdogStandbyReasonQuarantined => 'Кандидаты в карантине';
+
+  @override
+  String get watchdogStandbyReasonNoEligibleTarget => 'Нет подходящего узла';
+
+  @override
+  String get watchdogHiddenNode => 'Скрытый узел';
+
+  @override
+  String watchdogHiddenNodeWithId(String id) {
+    return 'Скрытый узел ($id)';
+  }
+
+  @override
+  String get watchdogUnknownTarget => 'неизвестно';
+
+  @override
+  String get watchdogFieldActivity => 'Активность';
+
+  @override
+  String get watchdogFieldProfile => 'Профиль';
+
+  @override
+  String get watchdogFieldThresholdsSource => 'Источник настроек';
+
+  @override
+  String get watchdogFieldThresholdsError => 'Ошибка настроек';
+
+  @override
+  String get watchdogFieldCurrentNode => 'Текущий узел';
+
+  @override
+  String get watchdogFieldStandby => 'Резерв';
+
+  @override
+  String get watchdogFieldStaleness => 'Давность';
+
+  @override
+  String get watchdogFieldQuarantine => 'Карантин';
+
+  @override
+  String get watchdogFieldLastAutoSwitch => 'Последнее автопереключение';
+
+  @override
+  String get watchdogThresholdsBuiltin => 'Встроенные пороги';
+
+  @override
+  String get watchdogThresholdsFile => 'Файл thresholds.json';
+
+  @override
+  String get watchdogThresholdsError => 'Ошибка файла порогов';
+
+  @override
+  String get watchdogStalenessJustNow => 'только что';
+
+  @override
+  String watchdogStalenessSecondsAgo(int seconds) {
+    return '$seconds с назад';
+  }
+
+  @override
+  String watchdogStalenessMinutesAgo(int minutes) {
+    return '$minutes мин назад';
+  }
+
+  @override
+  String watchdogStalenessMinutesSecondsAgo(int minutes, int seconds) {
+    return '$minutes мин $seconds с назад';
+  }
+
+  @override
+  String watchdogStalenessHoursAgo(int hours) {
+    return '$hours ч назад';
+  }
+
+  @override
+  String watchdogStalenessWithTtl(String age, String ttl) {
+    return '$age (TTL $ttl)';
+  }
+
+  @override
+  String watchdogStalenessExpired(String age) {
+    return '$age (истёк TTL)';
+  }
+
+  @override
+  String watchdogTtlSeconds(int seconds) {
+    return '$seconds с';
+  }
+
+  @override
+  String watchdogQuarantineCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count узлов',
+      many: '$count узлов',
+      few: '$count узла',
+      one: '$count узел',
+      zero: 'Нет (0)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get watchdogAutoSwitchNone => 'Не было';
+
+  @override
+  String watchdogAutoSwitchNode(String from, String to) {
+    return 'Узел: $from → $to';
+  }
+
+  @override
+  String watchdogAutoSwitchEntry(String from, String to) {
+    return 'Сервер: $from → $to';
+  }
+
+  @override
+  String watchdogAutoSwitchTarget(String from, String to) {
+    return '$from → $to';
+  }
+
+  @override
+  String watchdogAutoSwitchWithTime(String switchText, String time) {
+    return '$switchText · $time';
+  }
+
+  @override
+  String get watchdogTimelineStandbyReadyTitle => 'Watchdog: резерв готов';
+
+  @override
+  String watchdogTimelineStandbyReadySummary(String node) {
+    return 'Подготовлен резервный узел: $node';
+  }
+
+  @override
+  String get watchdogTimelineStandbyChangedTitle => 'Watchdog: резерв обновлён';
+
+  @override
+  String watchdogTimelineStandbyChangedSummary(String from, String to) {
+    return 'Резервный узел изменён: $from → $to';
+  }
+
+  @override
+  String get watchdogTimelineStandbyLostTitle => 'Watchdog: резерв недоступен';
+
+  @override
+  String watchdogTimelineStandbyLostSummary(String node) {
+    return 'Резервный узел снят: $node';
+  }
+
+  @override
+  String watchdogTimelineStandbyLostWithReasonSummary(
+      String node, String reason) {
+    return 'Резервный узел снят: $node ($reason)';
+  }
+
+  @override
+  String get watchdogTimelineAutoSwitchNodeTitle =>
+      'Watchdog: автопереключение узла';
+
+  @override
+  String watchdogTimelineAutoSwitchNodeSummary(String from, String to) {
+    return 'Автопереключение узла: $from → $to';
+  }
+
+  @override
+  String get watchdogTimelineAutoSwitchServerTitle =>
+      'Watchdog: автопереключение сервера';
+
+  @override
+  String watchdogTimelineAutoSwitchServerSummary(String from, String to) {
+    return 'Автопереключение сервера: $from → $to';
+  }
+
+  @override
+  String get watchdogTimelineNetworkDownTitle => 'Watchdog: потеря сети';
+
+  @override
+  String get watchdogTimelineNetworkDownSummary =>
+      'Watchdog подтвердил потерю сетевого подключения';
+
+  @override
+  String get watchdogTimelineStartFailedTitle => 'Watchdog: ошибка запуска';
+
+  @override
+  String watchdogTimelineStartFailedSummary(String detail) {
+    return 'Не удалось запустить Watchdog: $detail';
+  }
 }

@@ -43,6 +43,8 @@ class PipeEngineClient implements EngineClient {
       StreamController<pb.GetSnapshotResponse>.broadcast();
   final StreamController<EngineRpcException> _protocolErrorController =
       StreamController<EngineRpcException>.broadcast();
+  final StreamController<bool> _connectionStateController =
+      StreamController<bool>.broadcast();
 
   final Map<String, Completer<pb.EngineResponse>> _pending =
       <String, Completer<pb.EngineResponse>>{};
@@ -61,6 +63,7 @@ class PipeEngineClient implements EngineClient {
   Future<pb.HelloResponse>? _connectInFlight;
   Future<void>? _restartInFlight;
   int _gapResyncCount = 0;
+  bool _lastEmittedConnected = false;
 
   @override
   Stream<pb.EngineEvent> get events => _eventsController.stream;
@@ -72,6 +75,18 @@ class PipeEngineClient implements EngineClient {
   /// Broadcast stream of uncorrelated/framing protocol errors observed on the wire.
   Stream<EngineRpcException> get protocolErrors =>
       _protocolErrorController.stream;
+
+  /// Broadcast stream of IPC pipe transport connectivity transitions.
+  Stream<bool> get connectionStates => _connectionStateController.stream;
+
+  void _emitConnectionState(bool connected) {
+    if (_lastEmittedConnected == connected ||
+        _connectionStateController.isClosed) {
+      return;
+    }
+    _lastEmittedConnected = connected;
+    _connectionStateController.add(connected);
+  }
 
   bool get isConnected => _transport != null && !_transport!.isClosed;
 
@@ -169,6 +184,7 @@ class PipeEngineClient implements EngineClient {
         await _triggerGapResync();
       }
     }
+    _emitConnectionState(true);
     return helloResp;
   }
 
@@ -183,6 +199,7 @@ class PipeEngineClient implements EngineClient {
     if (transport != null) {
       await transport.close();
     }
+    _emitConnectionState(false);
     _failPendingRequests(
       const EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
@@ -362,11 +379,15 @@ class PipeEngineClient implements EngineClient {
     if (!_protocolErrorController.isClosed) {
       _protocolErrorController.add(rpcErr);
     }
+    if (rpcErr.code == pb.ErrorCode.ERROR_CODE_UNAVAILABLE || !isConnected) {
+      _emitConnectionState(false);
+    }
     _failPendingRequests(rpcErr);
   }
 
   void _handleTransportDone() {
     _transport = null;
+    _emitConnectionState(false);
     _failPendingRequests(
       const EngineRpcException(
         code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
@@ -1008,5 +1029,6 @@ class PipeEngineClient implements EngineClient {
     await _eventsController.close();
     await _resyncController.close();
     await _protocolErrorController.close();
+    await _connectionStateController.close();
   }
 }

@@ -2277,5 +2277,379 @@
         "type": "String"
       }
     }
+  },
+  "watchdogCardTitle": "Watchdog и горячий резерв",
+  "@watchdogCardTitle": {
+    "description": "Diagnostics Watchdog telemetry card title"
+  },
+  "watchdogStandbyLabel": "Горячий резерв",
+  "@watchdogStandbyLabel": {
+    "description": "Compact standby label on Home screen"
+  },
+  "watchdogStatusActive": "Активен",
+  "@watchdogStatusActive": {
+    "description": "Watchdog activity state when monitoring is active"
+  },
+  "watchdogStatusInactive": "Неактивен",
+  "@watchdogStatusInactive": {
+    "description": "Watchdog activity state when monitoring is inactive"
+  },
+  "watchdogStatusIpcLost": "Нет связи со службой",
+  "@watchdogStatusIpcLost": {
+    "description": "Watchdog status when IPC connection to daemon is lost"
+  },
+  "watchdogStatusOldDaemon": "Нет данных от службы",
+  "@watchdogStatusOldDaemon": {
+    "description": "Watchdog status when connected daemon does not expose EngineStatus.watchdog"
+  },
+  "watchdogStatusOldDaemonHint": "Служба не передаёт телеметрию Watchdog (возможно, используется устаревшая версия).",
+  "@watchdogStatusOldDaemonHint": {
+    "description": "Hint in Diagnostics Watchdog card when daemon does not send EngineStatus.watchdog"
+  },
+  "watchdogStandbyReasonInactive": "Watchdog неактивен",
+  "@watchdogStandbyReasonInactive": {
+    "description": "Standby unavailable reason: inactive"
+  },
+  "watchdogStandbyReasonZapretMode": "Не используется в режиме Zapret",
+  "@watchdogStandbyReasonZapretMode": {
+    "description": "Standby unavailable reason: Zapret mode"
+  },
+  "watchdogStandbyReasonNoPool": "Нет пула серверов",
+  "@watchdogStandbyReasonNoPool": {
+    "description": "Standby unavailable reason: no pool"
+  },
+  "watchdogStandbyReasonUnsupportedStrategy": "Стратегия не поддерживается",
+  "@watchdogStandbyReasonUnsupportedStrategy": {
+    "description": "Standby unavailable reason: unsupported strategy (random)"
+  },
+  "watchdogStandbyReasonRoutingUnavailable": "Маршрутизация недоступна",
+  "@watchdogStandbyReasonRoutingUnavailable": {
+    "description": "Standby unavailable reason: routing unavailable"
+  },
+  "watchdogStandbyReasonNotReady": "Подготавливается",
+  "@watchdogStandbyReasonNotReady": {
+    "description": "Standby unavailable reason: not ready yet"
+  },
+  "watchdogStandbyReasonExpired": "Резерв устарел",
+  "@watchdogStandbyReasonExpired": {
+    "description": "Standby unavailable reason: TTL expired"
+  },
+  "watchdogStandbyReasonOverrideClearing": "Сброс ручного выбора",
+  "@watchdogStandbyReasonOverrideClearing": {
+    "description": "Standby unavailable reason: override clearing"
+  },
+  "watchdogStandbyReasonQuarantined": "Кандидаты в карантине",
+  "@watchdogStandbyReasonQuarantined": {
+    "description": "Standby unavailable reason: candidate nodes quarantined"
+  },
+  "watchdogStandbyReasonNoEligibleTarget": "Нет подходящего узла",
+  "@watchdogStandbyReasonNoEligibleTarget": {
+    "description": "Standby unavailable reason: no eligible target"
+  },
+  "watchdogHiddenNode": "Скрытый узел",
+  "@watchdogHiddenNode": {
+    "description": "Display label for a redacted node tag without revealing details"
+  },
+  "watchdogHiddenNodeWithId": "Скрытый узел ({id})",
+  "@watchdogHiddenNodeWithId": {
+    "description": "Display label for an opaque node:<12hex> identifier",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogUnknownTarget": "неизвестно",
+  "@watchdogUnknownTarget": {
+    "description": "Fallback target label when node or server id is unknown"
+  },
+  "watchdogFieldActivity": "Активность",
+  "@watchdogFieldActivity": {
+    "description": "Diagnostics Watchdog card row label for activity"
+  },
+  "watchdogFieldProfile": "Профиль",
+  "@watchdogFieldProfile": {
+    "description": "Diagnostics Watchdog card row label for effective profile"
+  },
+  "watchdogFieldThresholdsSource": "Источник настроек",
+  "@watchdogFieldThresholdsSource": {
+    "description": "Diagnostics Watchdog card row label for thresholds source"
+  },
+  "watchdogFieldThresholdsError": "Ошибка настроек",
+  "@watchdogFieldThresholdsError": {
+    "description": "Diagnostics Watchdog card row label for thresholds error"
+  },
+  "watchdogFieldCurrentNode": "Текущий узел",
+  "@watchdogFieldCurrentNode": {
+    "description": "Diagnostics Watchdog card row label for current node"
+  },
+  "watchdogFieldStandby": "Резерв",
+  "@watchdogFieldStandby": {
+    "description": "Diagnostics Watchdog card row label for hot standby"
+  },
+  "watchdogFieldStaleness": "Давность",
+  "@watchdogFieldStaleness": {
+    "description": "Diagnostics Watchdog card row label for standby observation age"
+  },
+  "watchdogFieldQuarantine": "Карантин",
+  "@watchdogFieldQuarantine": {
+    "description": "Diagnostics Watchdog card row label for quarantined nodes count"
+  },
+  "watchdogFieldLastAutoSwitch": "Последнее автопереключение",
+  "@watchdogFieldLastAutoSwitch": {
+    "description": "Diagnostics Watchdog card row label for last auto-switch"
+  },
+  "watchdogThresholdsBuiltin": "Встроенные пороги",
+  "@watchdogThresholdsBuiltin": {
+    "description": "Thresholds source: builtin defaults"
+  },
+  "watchdogThresholdsFile": "Файл thresholds.json",
+  "@watchdogThresholdsFile": {
+    "description": "Thresholds source: external thresholds.json file"
+  },
+  "watchdogThresholdsError": "Ошибка файла порогов",
+  "@watchdogThresholdsError": {
+    "description": "Thresholds source: error loading thresholds.json"
+  },
+  "watchdogStalenessJustNow": "только что",
+  "@watchdogStalenessJustNow": {
+    "description": "Staleness label when standby observation is under 1 second old"
+  },
+  "watchdogStalenessSecondsAgo": "{seconds} с назад",
+  "@watchdogStalenessSecondsAgo": {
+    "description": "Staleness label in seconds ago",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogStalenessMinutesAgo": "{minutes} мин назад",
+  "@watchdogStalenessMinutesAgo": {
+    "description": "Staleness label in minutes ago",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogStalenessMinutesSecondsAgo": "{minutes} мин {seconds} с назад",
+  "@watchdogStalenessMinutesSecondsAgo": {
+    "description": "Staleness label in minutes and seconds ago",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogStalenessHoursAgo": "{hours} ч назад",
+  "@watchdogStalenessHoursAgo": {
+    "description": "Staleness label in hours ago",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogStalenessWithTtl": "{age} (TTL {ttl})",
+  "@watchdogStalenessWithTtl": {
+    "description": "Staleness with TTL duration",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      },
+      "ttl": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogStalenessExpired": "{age} (истёк TTL)",
+  "@watchdogStalenessExpired": {
+    "description": "Staleness label when standby TTL has expired",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTtlSeconds": "{seconds} с",
+  "@watchdogTtlSeconds": {
+    "description": "TTL duration in seconds",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogQuarantineCount": "{count, plural, =0{Нет (0)} one{{count} узел} few{{count} узла} many{{count} узлов} other{{count} узлов}}",
+  "@watchdogQuarantineCount": {
+    "description": "Russian pluralized quarantined nodes count in Watchdog card",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "watchdogAutoSwitchNone": "Не было",
+  "@watchdogAutoSwitchNone": {
+    "description": "Value when no Watchdog auto-switch has occurred"
+  },
+  "watchdogAutoSwitchNode": "Узел: {from} → {to}",
+  "@watchdogAutoSwitchNode": {
+    "description": "Auto-switch summary for intra-pool node switch",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogAutoSwitchEntry": "Сервер: {from} → {to}",
+  "@watchdogAutoSwitchEntry": {
+    "description": "Auto-switch summary for server entry failover",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogAutoSwitchTarget": "{from} → {to}",
+  "@watchdogAutoSwitchTarget": {
+    "description": "Generic auto-switch transition arrow",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogAutoSwitchWithTime": "{switchText} · {time}",
+  "@watchdogAutoSwitchWithTime": {
+    "description": "Auto-switch description combined with timestamp or age",
+    "placeholders": {
+      "switchText": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineStandbyReadyTitle": "Watchdog: резерв готов",
+  "@watchdogTimelineStandbyReadyTitle": {
+    "description": "Timeline item title when Watchdog standby becomes ready"
+  },
+  "watchdogTimelineStandbyReadySummary": "Подготовлен резервный узел: {node}",
+  "@watchdogTimelineStandbyReadySummary": {
+    "description": "Timeline summary when Watchdog standby becomes ready",
+    "placeholders": {
+      "node": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineStandbyChangedTitle": "Watchdog: резерв обновлён",
+  "@watchdogTimelineStandbyChangedTitle": {
+    "description": "Timeline item title when Watchdog standby changes"
+  },
+  "watchdogTimelineStandbyChangedSummary": "Резервный узел изменён: {from} → {to}",
+  "@watchdogTimelineStandbyChangedSummary": {
+    "description": "Timeline summary when Watchdog standby changes",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineStandbyLostTitle": "Watchdog: резерв недоступен",
+  "@watchdogTimelineStandbyLostTitle": {
+    "description": "Timeline item title when Watchdog standby is lost"
+  },
+  "watchdogTimelineStandbyLostSummary": "Резервный узел снят: {node}",
+  "@watchdogTimelineStandbyLostSummary": {
+    "description": "Timeline summary when Watchdog standby is lost without reason",
+    "placeholders": {
+      "node": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineStandbyLostWithReasonSummary": "Резервный узел снят: {node} ({reason})",
+  "@watchdogTimelineStandbyLostWithReasonSummary": {
+    "description": "Timeline summary when Watchdog standby is lost with reason",
+    "placeholders": {
+      "node": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineAutoSwitchNodeTitle": "Watchdog: автопереключение узла",
+  "@watchdogTimelineAutoSwitchNodeTitle": {
+    "description": "Timeline item title when Watchdog auto-switches node"
+  },
+  "watchdogTimelineAutoSwitchNodeSummary": "Автопереключение узла: {from} → {to}",
+  "@watchdogTimelineAutoSwitchNodeSummary": {
+    "description": "Timeline summary when Watchdog auto-switches node",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineAutoSwitchServerTitle": "Watchdog: автопереключение сервера",
+  "@watchdogTimelineAutoSwitchServerTitle": {
+    "description": "Timeline item title when Watchdog auto-switches server"
+  },
+  "watchdogTimelineAutoSwitchServerSummary": "Автопереключение сервера: {from} → {to}",
+  "@watchdogTimelineAutoSwitchServerSummary": {
+    "description": "Timeline summary when Watchdog auto-switches server",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "watchdogTimelineNetworkDownTitle": "Watchdog: потеря сети",
+  "@watchdogTimelineNetworkDownTitle": {
+    "description": "Timeline item title when Watchdog confirms network down"
+  },
+  "watchdogTimelineNetworkDownSummary": "Watchdog подтвердил потерю сетевого подключения",
+  "@watchdogTimelineNetworkDownSummary": {
+    "description": "Timeline summary when Watchdog confirms network down"
+  },
+  "watchdogTimelineStartFailedTitle": "Watchdog: ошибка запуска",
+  "@watchdogTimelineStartFailedTitle": {
+    "description": "Timeline item title when Watchdog start fails"
+  },
+  "watchdogTimelineStartFailedSummary": "Не удалось запустить Watchdog: {detail}",
+  "@watchdogTimelineStartFailedSummary": {
+    "description": "Timeline summary when Watchdog start fails",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
   }
 }

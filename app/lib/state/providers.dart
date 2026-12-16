@@ -26,6 +26,11 @@ export 'subscription_notifier.dart';
 export 'theme_mode_notifier.dart';
 export 'zapret_notifier.dart';
 
+/// Wall-clock source used for time-sensitive UI telemetry (e.g. Watchdog TTL
+/// and observation staleness). Overridable in tests for deterministic checks.
+final Provider<DateTime Function()> clockProvider =
+    Provider<DateTime Function()>((Ref ref) => DateTime.now);
+
 /// Active [EngineClient] backing the entire Flutter UI.
 ///
 /// Defaults to an in-memory [SimEngineClient] for widget/unit tests and is
