@@ -596,6 +596,27 @@ class TrayController with TrayListener {
     return buf.toString();
   }
 
+  Future<void> restoreAfterExplorerRestart() async {
+    if (!_initialized) {
+      return;
+    }
+    // Reset tray_manager so setIcon uses NIM_ADD instead of NIM_MODIFY.
+    await _adapter.destroy();
+    final TrayIconColor? color = _lastColor;
+    if (!_initialized || color == null) {
+      return;
+    }
+    await _adapter.setIcon(color.assetPath);
+    final String? tooltip = _lastTooltip;
+    if (_initialized && tooltip != null) {
+      await _adapter.setToolTip(tooltip);
+    }
+    final Menu? menu = lastBuiltMenu;
+    if (_initialized && menu != null) {
+      await _adapter.setContextMenu(menu);
+    }
+  }
+
   @override
   void onTrayIconMouseDown() {
     if (_toggleInFlight) {

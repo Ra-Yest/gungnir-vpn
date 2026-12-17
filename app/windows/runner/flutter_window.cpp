@@ -159,6 +159,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+  if (taskbar_created != 0 && message == taskbar_created && dart_ready_ &&
+      !shutdown_requested_ && lifecycle_channel_) {
+    lifecycle_channel_->InvokeMethod("taskbarCreated", nullptr);
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

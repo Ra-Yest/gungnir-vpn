@@ -72,13 +72,16 @@ class MethodChannelAppLifecycleAdapter implements AppLifecycleAdapter {
 class AppLifecycleBridge {
   AppLifecycleBridge({
     AppLifecycleAdapter? adapter,
+    Future<void> Function()? onTaskbarCreated,
     required Future<void> Function() onActivateMainWindow,
     required Future<void> Function() onRequestShutdown,
   })  : _adapter = adapter ?? MethodChannelAppLifecycleAdapter(),
+        _onTaskbarCreated = onTaskbarCreated,
         _onActivateMainWindow = onActivateMainWindow,
         _onRequestShutdown = onRequestShutdown;
 
   final AppLifecycleAdapter _adapter;
+  final Future<void> Function()? _onTaskbarCreated;
   final Future<void> Function() _onActivateMainWindow;
   final Future<void> Function() _onRequestShutdown;
 
@@ -111,6 +114,12 @@ class AppLifecycleBridge {
       return false;
     }
     switch (call.method) {
+      case 'taskbarCreated':
+        if (_shutdownStarted) {
+          return false;
+        }
+        await _onTaskbarCreated?.call();
+        return true;
       case 'activateMainWindow':
         if (_shutdownStarted) {
           return false;

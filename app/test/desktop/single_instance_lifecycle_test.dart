@@ -201,13 +201,15 @@ class _StubTrayAdapter implements TrayPlatformAdapter {
   void removeListener(TrayListener listener) {}
 
   @override
-  Future<void> setIcon(String iconPath) async {}
+  Future<void> setIcon(String iconPath) async => calls.add(iconPath);
 
   @override
-  Future<void> setToolTip(String toolTip) async {}
+  Future<void> setToolTip(String toolTip) async => calls.add(toolTip);
 
   @override
-  Future<void> setContextMenu(Menu menu) async {}
+  Future<void> setContextMenu(Menu menu) async => calls.add(menu);
+
+  final List<Object> calls = <Object>[];
 
   @override
   Future<void> popUpContextMenu() async {}
@@ -215,6 +217,7 @@ class _StubTrayAdapter implements TrayPlatformAdapter {
   @override
   Future<void> destroy() async {
     destroyCalls++;
+    calls.add('destroy');
   }
 }
 
@@ -370,6 +373,13 @@ void main() {
       expect(windowAdapter.visible, isFalse);
       expect(windowAdapter.preventClose, isTrue);
 
+      final List<Object> originalTray = trayAdapter.calls.toList();
+      expect(originalTray, hasLength(3));
+      trayAdapter.calls.clear();
+      await lifecycleAdapter.invokeFromRunner('taskbarCreated');
+      expect(trayAdapter.calls, <Object>['destroy', ...originalTray]);
+      expect(windowAdapter.visible, isFalse);
+
       // 1. Relaunch while hidden in tray (started minimized) restores & focuses.
       expect(
         await lifecycleAdapter.invokeFromRunner('activateMainWindow'),
@@ -425,7 +435,7 @@ void main() {
       expect(windowAdapter.preventClose, isFalse);
       expect(exitUiCalls, 1);
       expect(lifecycleAdapter.beginShutdownCalls, 1);
-      expect(trayAdapter.destroyCalls, 1);
+      expect(trayAdapter.destroyCalls, 2);
     });
 
     test(

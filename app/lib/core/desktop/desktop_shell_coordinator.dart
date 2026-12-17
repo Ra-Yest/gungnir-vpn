@@ -79,6 +79,7 @@ class DesktopShellCoordinator {
     _lifecycle = AppLifecycleBridge(
       adapter: lifecycleAdapter,
       onActivateMainWindow: _window.showMainWindow,
+      onTaskbarCreated: _tray.restoreAfterExplorerRestart,
       onRequestShutdown: _window.exitUiOnly,
     );
   }
