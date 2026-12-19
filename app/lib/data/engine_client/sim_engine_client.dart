@@ -61,6 +61,21 @@ class SimEngineClient implements EngineClient {
   pb.WatchdogAutoSwitch? _pendingAutoSwitch;
   pb.WatchdogAutoSwitch? _lastAutoSwitch;
   int _quarantinedNodesCount = 0;
+  bool _zapretManualMode = false;
+  List<pb.ZapretReserveStrategy> _zapretReserves = <pb.ZapretReserveStrategy>[];
+  static const int _zapretReserveTtlMs = 2 * 60 * 60 * 1000;
+  int _zapretReserveUpdatedMs = 0;
+  pb.ZapretReserveUnavailableReason _zapretReserveReason =
+      pb.ZapretReserveUnavailableReason
+          .ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY;
+  int _zapretLastAutoProbeMs = 0;
+  int _zapretLastHealthMs = 0;
+  bool _zapretLastHealthPassed = false;
+  List<pb.ZapretQuarantinedStrategy> _zapretQuarantined =
+      <pb.ZapretQuarantinedStrategy>[];
+  pb.ZapretSwitchRecord? _zapretLastSwitch;
+  final List<pb.ZapretSwitchRecord> _zapretHistory = <pb.ZapretSwitchRecord>[];
+  String _zapretLastReason = '';
   bool _stepCancelled = false;
   String? _activeStepOpId;
   int _connectGen = 0;
@@ -91,6 +106,18 @@ class SimEngineClient implements EngineClient {
     _timeline.clear();
     _timelineSeq = 0;
     _zapretUserList = <String>['youtube.com', 'discord.com'];
+    _zapretManualMode = false;
+    _zapretReserves = <pb.ZapretReserveStrategy>[];
+    _zapretReserveUpdatedMs = 0;
+    _zapretReserveReason = pb.ZapretReserveUnavailableReason
+        .ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY;
+    _zapretLastAutoProbeMs = 0;
+    _zapretLastHealthMs = 0;
+    _zapretLastHealthPassed = false;
+    _zapretQuarantined = <pb.ZapretQuarantinedStrategy>[];
+    _zapretLastSwitch = null;
+    _zapretHistory.clear();
+    _zapretLastReason = '';
     _settings = _defaultSettings();
 
     _zapret = pb.ZapretStatus(
@@ -514,14 +541,172 @@ class SimEngineClient implements EngineClient {
     );
   }
 
-  void _syncWatchdogStatus() {
-    if (_status.mode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET) {
-      _status.watchdog = pb.WatchdogStatus(
-        standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
-            .WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
-      );
+  pb.ZapretWatchdogStatus? _buildZapretWatchdogStatus(bool active) {
+    if (_status.mode != pb.ConnectionMode.CONNECTION_MODE_ZAPRET &&
+        _status.mode != pb.ConnectionMode.CONNECTION_MODE_HYBRID) {
+      return null;
+    }
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final List<pb.ZapretReserveStrategy> reserves = <pb.ZapretReserveStrategy>[];
+    bool hadExpired = false;
+    for (final pb.ZapretReserveStrategy r in _zapretReserves) {
+      if (r.expiresAtUnixMs > Int64.ZERO && nowMs >= r.expiresAtUnixMs.toInt()) {
+        hadExpired = true;
+        continue;
+      }
+      reserves.add(r.deepCopy());
+    }
+    final int expiresAtMs = reserves.isNotEmpty
+        ? reserves.first.expiresAtUnixMs.toInt()
+        : (_zapretReserveUpdatedMs > 0
+            ? _zapretReserveUpdatedMs + _zapretReserveTtlMs
+            : 0);
+
+    pb.ZapretReserveUnavailableReason unavailReason =
+        pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED;
+    if (reserves.isEmpty) {
+      if (!active) {
+        unavailReason = pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE;
+      } else if (_zapretManualMode) {
+        unavailReason = pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE;
+      } else if (hadExpired) {
+        unavailReason = pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED;
+      } else if (_zapretReserveReason !=
+          pb.ZapretReserveUnavailableReason
+              .ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED) {
+        unavailReason = _zapretReserveReason;
+      } else {
+        unavailReason = pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY;
+      }
+    }
+
+    final List<pb.ZapretQuarantinedStrategy> quars =
+        <pb.ZapretQuarantinedStrategy>[];
+    for (final pb.ZapretQuarantinedStrategy q in _zapretQuarantined) {
+      if (q.untilUnixMs.toInt() > nowMs) {
+        quars.add(q.deepCopy());
+      }
+    }
+
+    final int intervalMs = _settings.watchdogProfile ==
+            pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO
+        ? 120000
+        : 45000;
+
+    return pb.ZapretWatchdogStatus(
+      active: active,
+      activeStrategyId: _zapret.activeStrategyId,
+      manualMode: _zapretManualMode,
+      reserves: reserves,
+      reserveTtlMs: Int64(_zapretReserveTtlMs),
+      reserveUpdatedAtUnixMs: Int64(_zapretReserveUpdatedMs),
+      reserveExpiresAtUnixMs: Int64(expiresAtMs),
+      reserveUnavailableReason: unavailReason,
+      lastHealthCheckUnixMs: Int64(_zapretLastHealthMs),
+      lastHealthCheckPassed: _zapretLastHealthPassed,
+      lastAutoProbeAtUnixMs: Int64(_zapretLastAutoProbeMs),
+      nextHealthCheckUnixMs: active ? Int64(nowMs + intervalMs) : Int64.ZERO,
+      quarantinedCount: quars.length,
+      quarantined: quars,
+      lastSwitch: _zapretLastSwitch?.deepCopy(),
+      history: _zapretHistory.map((pb.ZapretSwitchRecord e) => e.deepCopy()),
+      lastReason: _zapretLastReason,
+    );
+  }
+
+  void _appendZapretHistory(
+    pb.ZapretWatchdogEventKind kind,
+    String fromId,
+    String toId,
+    String reason, {
+    int latencyMs = 0,
+  }) {
+    final pb.ZapretSwitchRecord rec = pb.ZapretSwitchRecord(
+      timestampUnixMs: Int64(DateTime.now().millisecondsSinceEpoch),
+      kind: kind,
+      fromStrategyId: fromId,
+      toStrategyId: toId,
+      reason: reason,
+      latencyMs: Int64(latencyMs),
+    );
+    _zapretHistory.add(rec);
+    if (_zapretHistory.length > 16) {
+      _zapretHistory.removeRange(0, _zapretHistory.length - 16);
+    }
+    if (reason.isNotEmpty) {
+      _zapretLastReason = reason;
+    }
+    if (kind ==
+            pb.ZapretWatchdogEventKind
+                .ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED ||
+        kind ==
+            pb.ZapretWatchdogEventKind
+                .ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED ||
+        kind ==
+            pb.ZapretWatchdogEventKind
+                .ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED) {
+      _zapretLastSwitch = rec.deepCopy();
+    }
+  }
+
+  void _commitSimZapretAutoProbe(List<(String, String)> steps) {
+    if (steps.isEmpty) {
       return;
     }
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final int expiresMs = nowMs + _zapretReserveTtlMs;
+    final String prevStrat = _zapret.activeStrategyId;
+    final String bestId = steps.first.$1;
+    _zapret.activeStrategyId = bestId;
+    _zapretManualMode = false;
+    _zapretQuarantined = <pb.ZapretQuarantinedStrategy>[];
+    _zapretLastAutoProbeMs = nowMs;
+    _zapretLastHealthMs = nowMs;
+    _zapretLastHealthPassed = true;
+    _zapretReserveUpdatedMs = nowMs;
+
+    final List<pb.ZapretReserveStrategy> reserves = <pb.ZapretReserveStrategy>[];
+    for (int i = 1; i < steps.length; i++) {
+      final String id = steps[i].$1;
+      if (id == bestId) {
+        continue;
+      }
+      reserves.add(
+        pb.ZapretReserveStrategy(
+          strategyId: id,
+          score: 90 - (i - 1) * 5,
+          latencyMs: Int64(20 + (i - 1) * 5),
+          verifiedAtUnixMs: Int64(nowMs),
+          expiresAtUnixMs: Int64(expiresMs),
+        ),
+      );
+      if (reserves.length >= 3) {
+        break;
+      }
+    }
+    _zapretReserves = reserves;
+    _zapretReserveReason = reserves.isNotEmpty
+        ? pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED
+        : pb.ZapretReserveUnavailableReason
+            .ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY;
+    _appendZapretHistory(
+      pb.ZapretWatchdogEventKind
+          .ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED,
+      prevStrat,
+      bestId,
+      'auto_probe_selected',
+      latencyMs: 15,
+    );
+    _syncWatchdogStatus();
+  }
+
+  void _syncWatchdogStatus() {
     final pb.ConnectionState s = _status.state;
     final bool active =
         s == pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED ||
@@ -531,10 +716,22 @@ class SimEngineClient implements EngineClient {
             s == pb.ConnectionState.CONNECTION_STATE_ROLLBACK ||
             s == pb.ConnectionState.CONNECTION_STATE_VERIFYING ||
             s == pb.ConnectionState.CONNECTION_STATE_SWITCHING;
+    final pb.ZapretWatchdogStatus? zapretWd =
+        _buildZapretWatchdogStatus(active);
+
+    if (_status.mode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET) {
+      _status.watchdog = pb.WatchdogStatus(
+        standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+            .WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+        zapret: zapretWd,
+      );
+      return;
+    }
     if (!active) {
       _status.watchdog = pb.WatchdogStatus(
         standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
             .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+        zapret: zapretWd,
       );
       return;
     }
@@ -549,6 +746,7 @@ class SimEngineClient implements EngineClient {
       thresholdsSource:
           pb.WatchdogThresholdsSource.WATCHDOG_THRESHOLDS_SOURCE_BUILTIN,
       quarantinedNodesCount: _quarantinedNodesCount,
+      zapret: zapretWd,
     );
     if (_lastAutoSwitch != null) {
       wd.lastAutoSwitch = _lastAutoSwitch!.deepCopy();
@@ -1588,6 +1786,9 @@ class SimEngineClient implements EngineClient {
         message: 'unknown zapret strategy_id "$stratId"',
       );
     }
+    final String prevStrat = _zapret.activeStrategyId;
+    final pb.ZapretGameFilterMode prevGf = _zapret.gameFilterMode;
+    final pb.ZapretIpsetMode prevIm = _zapret.ipsetMode;
     _zapret.activeStrategyId = stratId;
     if (request.gameFilterMode !=
         pb.ZapretGameFilterMode.ZAPRET_GAME_FILTER_MODE_UNSPECIFIED) {
@@ -1596,6 +1797,34 @@ class SimEngineClient implements EngineClient {
     if (request.ipsetMode != pb.ZapretIpsetMode.ZAPRET_IPSET_MODE_UNSPECIFIED) {
       _zapret.ipsetMode = request.ipsetMode;
     }
+    switch (request.selectionMode) {
+      case pb.ZapretSelectionMode.ZAPRET_SELECTION_MODE_MANUAL:
+        _zapretManualMode = true;
+      case pb.ZapretSelectionMode.ZAPRET_SELECTION_MODE_AUTO:
+        _zapretManualMode = false;
+      default:
+        if (stratId != prevStrat ||
+            (_zapret.gameFilterMode == prevGf && _zapret.ipsetMode == prevIm)) {
+          _zapretManualMode = true;
+        }
+    }
+    if (_zapret.gameFilterMode != prevGf || _zapret.ipsetMode != prevIm) {
+      _zapretReserves = <pb.ZapretReserveStrategy>[];
+      _zapretReserveUpdatedMs = 0;
+      _zapretReserveReason = pb.ZapretReserveUnavailableReason
+          .ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY;
+    } else if (stratId != prevStrat) {
+      _zapretReserves = _zapretReserves
+          .where((pb.ZapretReserveStrategy r) => r.strategyId != stratId)
+          .toList();
+    }
+    _appendZapretHistory(
+      pb.ZapretWatchdogEventKind.ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED,
+      prevStrat,
+      stratId,
+      'manual_set_config',
+    );
+    _syncWatchdogStatus();
     return pb.SetZapretConfigResponse(status: _zapret.deepCopy());
   }
 
@@ -1657,15 +1886,29 @@ class SimEngineClient implements EngineClient {
       cleaned.add(trimmed);
     }
     _zapretUserList = cleaned;
+    _zapretReserves = <pb.ZapretReserveStrategy>[];
+    _zapretReserveUpdatedMs = 0;
+    _zapretReserveReason = pb.ZapretReserveUnavailableReason
+        .ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY;
+    _syncWatchdogStatus();
     return pb.WriteZapretUserListResponse(lineCount: cleaned.length);
   }
 
   @override
   Future<pb.StartZapretAutoProbeResponse> startZapretAutoProbe() async {
-    final List<(String, String)> steps = <(String, String)>[
-      ('general_alt', 'General ALT'),
-      ('general_mgts', 'General MGTS'),
-    ];
+    final List<(String, String)> steps = _zapret.strategies.isNotEmpty
+        ? _zapret.strategies
+            .map(
+              (pb.ZapretStrategy s) => (
+                s.id,
+                s.displayName.isNotEmpty ? s.displayName : s.id,
+              ),
+            )
+            .toList()
+        : const <(String, String)>[
+            ('general_alt', 'General ALT'),
+            ('general_mgts', 'General MGTS'),
+          ];
     final String opId = _startStepOp(
       pb.StepTaskKind.STEP_TASK_KIND_ZAPRET_AUTO_PROBE,
       steps,
@@ -1754,6 +1997,11 @@ class SimEngineClient implements EngineClient {
           );
           return;
         }
+        final bool isLast = i + 1 == steps.length;
+        if (isLast &&
+            kind == pb.StepTaskKind.STEP_TASK_KIND_ZAPRET_AUTO_PROBE) {
+          _commitSimZapretAutoProbe(steps);
+        }
         _emitEvent(
           pb.EngineEvent(
             stepProgress: pb.StepProgressEvent(
@@ -1765,7 +2013,7 @@ class SimEngineClient implements EngineClient {
               title: title,
               status: pb.StepStatus.STEP_STATUS_PASSED,
               elapsedMs: Int64(15),
-              finished: i + 1 == steps.length,
+              finished: isLast,
             ),
           ),
         );

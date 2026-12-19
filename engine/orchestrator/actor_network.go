@@ -58,6 +58,7 @@ func (a *Actor) ReportChannelDegraded(ctx context.Context, reason enginev1.Reaso
 
 func stopTransientTimersAndWorkers(st *actorState) {
 	stopTimer(&st.zapretTimer, &st.zapretC)
+	st.nextZapretCheckAt = time.Time{}
 	stopTimer(&st.phase2Timer, &st.phase2C)
 	stopTimer(&st.rollbackTimer, &st.rollbackC)
 	stopTimer(&st.offlineTimer, &st.offlineC)
@@ -71,12 +72,31 @@ func stopTransientTimersAndWorkers(st *actorState) {
 	st.fromNetSwap = false
 }
 
+func (a *Actor) pauseZapretWatchdog() {
+	if a.cfg.zapret == nil {
+		return
+	}
+	if p, ok := a.cfg.zapret.(interface{ PauseWatchdog() }); ok {
+		p.PauseWatchdog()
+	}
+}
+
+func (a *Actor) resumeZapretWatchdog() {
+	if a.cfg.zapret == nil {
+		return
+	}
+	if r, ok := a.cfg.zapret.(interface{ ResumeWatchdog() }); ok {
+		r.ResumeWatchdog()
+	}
+}
+
 func (a *Actor) haltActiveSession(st *actorState) {
 	stopTransientTimersAndWorkers(st)
 	clearStandbyPool(st)
 	a.bumpGeneration(st)
 	st.clearOverrideRPCDone = false
 	a.stopWatchdogSession(st)
+	a.pauseZapretWatchdog()
 }
 
 // ReportNetworkLost immediately applies TR-16 (e.g. from netwatch 3s-debounced EventOffline).
@@ -256,6 +276,11 @@ func (a *Actor) startNetChangedLocked(st *actorState, ev netwatch.NetChangedEven
 	}
 	st.attemptedEntries = nil
 	clearStandbyPool(st)
+	if a.cfg.zapret != nil {
+		if nz, ok := a.cfg.zapret.(interface{ NotifyNetChanged() }); ok {
+			nz.NotifyNetChanged()
+		}
+	}
 
 	if st.state == StateIdle || st.state == StateAttention || st.state == StateFault {
 		return netSwapAction{}
@@ -1668,6 +1693,9 @@ func (a *Actor) finishNetChanged(st *actorState, gen uint64, startErr error, nee
 			Detail:     "watchdog start failed: " + wdErr.Error(),
 		})
 		return nil
+	}
+	if startErr == nil && wdErr == nil && (st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET || st.mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID) {
+		a.resumeZapretWatchdog()
 	}
 	a.beginPhase2(st, gen, false, true)
 	return nil

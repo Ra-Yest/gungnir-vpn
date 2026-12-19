@@ -260,45 +260,141 @@ func TestUnknownFutureEnumValuesDoNotPanic(t *testing.T) {
 }
 
 func TestWatchdogStatusAdditiveProtoRoundTrip(t *testing.T) {
-	status := &enginev1.EngineStatus{
-		State:             enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
-		Mode:              enginev1.ConnectionMode_CONNECTION_MODE_VPN,
-		ActiveEntryId:     "entry-1",
-		ActiveOutboundTag: "node-2",
-		Watchdog: &enginev1.WatchdogStatus{
-			Active:                   true,
-			CurrentNodeTag:           "node-2",
-			EffectiveProfile:         enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_NORMAL,
-			ThresholdsSource:         enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
-			StandbyNodeTag:           "node-3",
-			StandbyTtlMs:             30000,
-			StandbyUpdatedAtUnixMs:   1700000000000,
-			StandbyExpiresAtUnixMs:   1700000030000,
-			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
-			QuarantinedNodesCount:    1,
-			LastAutoSwitch: &enginev1.WatchdogAutoSwitch{
-				SwitchedAtUnixMs: 1699999995000,
-				Kind:             enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_NODE,
-				FromEntryId:      "entry-1",
-				ToEntryId:        "entry-1",
-				FromNodeTag:      "node-1",
-				ToNodeTag:        "node-2",
-				ReasonCode:       enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB,
+	zapretStatus := &enginev1.ZapretWatchdogStatus{
+		Active:                 true,
+		ActiveStrategyId:       "general-alt",
+		ManualMode:             false,
+		ReserveTtlMs:           7200000,
+		ReserveUpdatedAtUnixMs: 1700000000000,
+		ReserveExpiresAtUnixMs: 1700007200000,
+		LastHealthCheckUnixMs:  1700000010000,
+		LastHealthCheckPassed:  true,
+		LastAutoProbeAtUnixMs:  1700000000000,
+		NextHealthCheckUnixMs:  1700000055000,
+		QuarantinedCount:       1,
+		LastReason:             "reserve_reprobe_passed",
+		Reserves: []*enginev1.ZapretReserveStrategy{
+			{
+				StrategyId:       "general-alt2",
+				Score:            100,
+				LatencyMs:        24,
+				VerifiedAtUnixMs: 1700000000000,
+				ExpiresAtUnixMs:  1700007200000,
+			},
+			{
+				StrategyId:       "general-alt13",
+				Score:            90,
+				LatencyMs:        31,
+				VerifiedAtUnixMs: 1700000000000,
+				ExpiresAtUnixMs:  1700007200000,
+			},
+		},
+		Quarantined: []*enginev1.ZapretQuarantinedStrategy{
+			{
+				StrategyId:  "general",
+				UntilUnixMs: 1700000120000,
+				Strikes:     1,
+				Reason:      "health_check_failed",
+			},
+		},
+		LastSwitch: &enginev1.ZapretSwitchRecord{
+			TimestampUnixMs: 1699999999000,
+			Kind:            enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED,
+			FromStrategyId:  "general",
+			ToStrategyId:    "general-alt",
+			Reason:          "reserve_reprobe_passed",
+			LatencyMs:       18,
+		},
+		History: []*enginev1.ZapretSwitchRecord{
+			{
+				TimestampUnixMs: 1699999999000,
+				Kind:            enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED,
+				FromStrategyId:  "general",
+				ToStrategyId:    "general-alt",
+				Reason:          "reserve_reprobe_passed",
+				LatencyMs:       18,
 			},
 		},
 	}
-	wire, err := proto.Marshal(status)
-	if err != nil {
-		t.Fatalf("marshal EngineStatus: %v", err)
+
+	vpnWatchdog := &enginev1.WatchdogStatus{
+		Active:                   true,
+		CurrentNodeTag:           "node-2",
+		EffectiveProfile:         enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_NORMAL,
+		ThresholdsSource:         enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
+		StandbyNodeTag:           "node-3",
+		StandbyTtlMs:             30000,
+		StandbyUpdatedAtUnixMs:   1700000000000,
+		StandbyExpiresAtUnixMs:   1700000030000,
+		StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+		QuarantinedNodesCount:    1,
+		LastAutoSwitch: &enginev1.WatchdogAutoSwitch{
+			SwitchedAtUnixMs: 1699999995000,
+			Kind:             enginev1.WatchdogAutoSwitchKind_WATCHDOG_AUTO_SWITCH_KIND_NODE,
+			FromEntryId:      "entry-1",
+			ToEntryId:        "entry-1",
+			FromNodeTag:      "node-1",
+			ToNodeTag:        "node-2",
+			ReasonCode:       enginev1.ReasonCode_REASON_CODE_NODE_STALL_16KB,
+		},
 	}
-	var decoded enginev1.EngineStatus
-	if err := proto.Unmarshal(wire, &decoded); err != nil {
-		t.Fatalf("unmarshal EngineStatus: %v", err)
+
+	hybridWatchdog := proto.Clone(vpnWatchdog).(*enginev1.WatchdogStatus)
+	hybridWatchdog.Zapret = proto.Clone(zapretStatus).(*enginev1.ZapretWatchdogStatus)
+
+	cases := []struct {
+		name   string
+		status *enginev1.EngineStatus
+	}{
+		{
+			name: "vpn",
+			status: &enginev1.EngineStatus{
+				State:             enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+				Mode:              enginev1.ConnectionMode_CONNECTION_MODE_VPN,
+				ActiveEntryId:     "entry-1",
+				ActiveOutboundTag: "node-2",
+				Watchdog:          vpnWatchdog,
+			},
+		},
+		{
+			name: "zapret",
+			status: &enginev1.EngineStatus{
+				State: enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+				Mode:  enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET,
+				Watchdog: &enginev1.WatchdogStatus{
+					StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+					Zapret:                   zapretStatus,
+				},
+			},
+		},
+		{
+			name: "hybrid",
+			status: &enginev1.EngineStatus{
+				State:             enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED,
+				Mode:              enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+				ActiveEntryId:     "entry-1",
+				ActiveOutboundTag: "node-2",
+				Watchdog:          hybridWatchdog,
+			},
+		},
 	}
-	if !proto.Equal(status, &decoded) {
-		t.Fatalf("WatchdogStatus roundtrip mismatch:\ngot:  %+v\nwant: %+v", decoded.GetWatchdog(), status.GetWatchdog())
-	}
-	if _, err := protojson.Marshal(&decoded); err != nil {
-		t.Fatalf("protojson marshal EngineStatus: %v", err)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wire, err := proto.Marshal(tc.status)
+			if err != nil {
+				t.Fatalf("marshal EngineStatus: %v", err)
+			}
+			var decoded enginev1.EngineStatus
+			if err := proto.Unmarshal(wire, &decoded); err != nil {
+				t.Fatalf("unmarshal EngineStatus: %v", err)
+			}
+			if !proto.Equal(tc.status, &decoded) {
+				t.Fatalf("WatchdogStatus roundtrip mismatch:\ngot:  %+v\nwant: %+v", decoded.GetWatchdog(), tc.status.GetWatchdog())
+			}
+			if _, err := protojson.Marshal(&decoded); err != nil {
+				t.Fatalf("protojson marshal EngineStatus: %v", err)
+			}
+		})
 	}
 }

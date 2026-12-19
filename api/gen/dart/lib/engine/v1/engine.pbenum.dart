@@ -620,6 +620,167 @@ class ZapretIpsetMode extends $pb.ProtobufEnum {
   const ZapretIpsetMode._(super.value, super.name);
 }
 
+class ZapretSelectionMode extends $pb.ProtobufEnum {
+  static const ZapretSelectionMode ZAPRET_SELECTION_MODE_UNSPECIFIED =
+      ZapretSelectionMode._(
+          0, _omitEnumNames ? '' : 'ZAPRET_SELECTION_MODE_UNSPECIFIED');
+  static const ZapretSelectionMode ZAPRET_SELECTION_MODE_AUTO =
+      ZapretSelectionMode._(
+          1, _omitEnumNames ? '' : 'ZAPRET_SELECTION_MODE_AUTO');
+  static const ZapretSelectionMode ZAPRET_SELECTION_MODE_MANUAL =
+      ZapretSelectionMode._(
+          2, _omitEnumNames ? '' : 'ZAPRET_SELECTION_MODE_MANUAL');
+
+  static const $core.List<ZapretSelectionMode> values = <ZapretSelectionMode>[
+    ZAPRET_SELECTION_MODE_UNSPECIFIED,
+    ZAPRET_SELECTION_MODE_AUTO,
+    ZAPRET_SELECTION_MODE_MANUAL,
+  ];
+
+  static final $core.List<ZapretSelectionMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static ZapretSelectionMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ZapretSelectionMode._(super.value, super.name);
+}
+
+class ZapretReserveUnavailableReason extends $pb.ProtobufEnum {
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED =
+      ZapretReserveUnavailableReason._(
+          0,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE =
+      ZapretReserveUnavailableReason._(1,
+          _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE =
+      ZapretReserveUnavailableReason._(2,
+          _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY =
+      ZapretReserveUnavailableReason._(3,
+          _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED =
+      ZapretReserveUnavailableReason._(
+          4, _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY =
+      ZapretReserveUnavailableReason._(
+          5, _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED =
+      ZapretReserveUnavailableReason._(
+          6,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE =
+      ZapretReserveUnavailableReason._(
+          7,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE');
+  static const ZapretReserveUnavailableReason
+      ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING =
+      ZapretReserveUnavailableReason._(
+          8, _omitEnumNames ? '' : 'ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING');
+
+  static const $core.List<ZapretReserveUnavailableReason> values =
+      <ZapretReserveUnavailableReason>[
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE,
+    ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING,
+  ];
+
+  static final $core.List<ZapretReserveUnavailableReason?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 8);
+  static ZapretReserveUnavailableReason? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ZapretReserveUnavailableReason._(super.value, super.name);
+}
+
+class ZapretWatchdogEventKind extends $pb.ProtobufEnum {
+  static const ZapretWatchdogEventKind ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED =
+      ZapretWatchdogEventKind._(
+          0, _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED =
+      ZapretWatchdogEventKind._(
+          1,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED =
+      ZapretWatchdogEventKind._(
+          2,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED = ZapretWatchdogEventKind._(
+          3,
+          _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED = ZapretWatchdogEventKind._(4,
+          _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK =
+      ZapretWatchdogEventKind._(
+          5,
+          _omitEnumNames
+              ? ''
+              : 'ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK');
+  static const ZapretWatchdogEventKind ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED =
+      ZapretWatchdogEventKind._(
+          6, _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED = ZapretWatchdogEventKind._(7,
+          _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET = ZapretWatchdogEventKind._(
+          8,
+          _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET');
+  static const ZapretWatchdogEventKind
+      ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED = ZapretWatchdogEventKind._(9,
+          _omitEnumNames ? '' : 'ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED');
+
+  static const $core.List<ZapretWatchdogEventKind> values =
+      <ZapretWatchdogEventKind>[
+    ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED,
+    ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED,
+    ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED,
+    ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED,
+    ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED,
+    ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK,
+    ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED,
+    ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED,
+    ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET,
+    ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED,
+  ];
+
+  static final $core.List<ZapretWatchdogEventKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
+  static ZapretWatchdogEventKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ZapretWatchdogEventKind._(super.value, super.name);
+}
+
 class StepTaskKind extends $pb.ProtobufEnum {
   static const StepTaskKind STEP_TASK_KIND_UNSPECIFIED =
       StepTaskKind._(0, _omitEnumNames ? '' : 'STEP_TASK_KIND_UNSPECIFIED');

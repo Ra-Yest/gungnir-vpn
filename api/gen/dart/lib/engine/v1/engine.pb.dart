@@ -2240,6 +2240,581 @@ class WatchdogAutoSwitch extends $pb.GeneratedMessage {
   void clearReasonCode() => $_clearField(7);
 }
 
+class ZapretReserveStrategy extends $pb.GeneratedMessage {
+  factory ZapretReserveStrategy({
+    $core.String? strategyId,
+    $core.int? score,
+    $fixnum.Int64? latencyMs,
+    $fixnum.Int64? verifiedAtUnixMs,
+    $fixnum.Int64? expiresAtUnixMs,
+  }) {
+    final result = ZapretReserveStrategy._();
+    if (strategyId != null) result.strategyId = strategyId;
+    if (score != null) result.score = score;
+    if (latencyMs != null) result.latencyMs = latencyMs;
+    if (verifiedAtUnixMs != null) result.verifiedAtUnixMs = verifiedAtUnixMs;
+    if (expiresAtUnixMs != null) result.expiresAtUnixMs = expiresAtUnixMs;
+    return result;
+  }
+
+  ZapretReserveStrategy._();
+
+  factory ZapretReserveStrategy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretReserveStrategy()..mergeFromBuffer(data, registry);
+  factory ZapretReserveStrategy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretReserveStrategy()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ZapretReserveStrategy',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ZapretReserveStrategy.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'strategyId')
+    ..aI(2, _omitFieldNames ? '' : 'score')
+    ..aInt64(3, _omitFieldNames ? '' : 'latencyMs')
+    ..aInt64(4, _omitFieldNames ? '' : 'verifiedAtUnixMs')
+    ..aInt64(5, _omitFieldNames ? '' : 'expiresAtUnixMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretReserveStrategy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretReserveStrategy copyWith(
+          void Function(ZapretReserveStrategy) updates) =>
+      super.copyWith((message) => updates(message as ZapretReserveStrategy))
+          as ZapretReserveStrategy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ZapretReserveStrategy() / ZapretReserveStrategy.new instead')
+  static ZapretReserveStrategy create() => ZapretReserveStrategy._();
+  static $pb.GeneratedMessage $_createMessage() => ZapretReserveStrategy._();
+  @$core.override
+  ZapretReserveStrategy createEmptyInstance() => ZapretReserveStrategy._();
+  @$core.pragma('dart2js:noInline')
+  static ZapretReserveStrategy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ZapretReserveStrategy>(
+          ZapretReserveStrategy.$_createMessage);
+  static ZapretReserveStrategy? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get strategyId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set strategyId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStrategyId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStrategyId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get score => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set score($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasScore() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearScore() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get latencyMs => $_getI64(2);
+  @$pb.TagNumber(3)
+  set latencyMs($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLatencyMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLatencyMs() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get verifiedAtUnixMs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set verifiedAtUnixMs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasVerifiedAtUnixMs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearVerifiedAtUnixMs() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get expiresAtUnixMs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set expiresAtUnixMs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasExpiresAtUnixMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearExpiresAtUnixMs() => $_clearField(5);
+}
+
+class ZapretQuarantinedStrategy extends $pb.GeneratedMessage {
+  factory ZapretQuarantinedStrategy({
+    $core.String? strategyId,
+    $fixnum.Int64? untilUnixMs,
+    $core.int? strikes,
+    $core.String? reason,
+  }) {
+    final result = ZapretQuarantinedStrategy._();
+    if (strategyId != null) result.strategyId = strategyId;
+    if (untilUnixMs != null) result.untilUnixMs = untilUnixMs;
+    if (strikes != null) result.strikes = strikes;
+    if (reason != null) result.reason = reason;
+    return result;
+  }
+
+  ZapretQuarantinedStrategy._();
+
+  factory ZapretQuarantinedStrategy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretQuarantinedStrategy()..mergeFromBuffer(data, registry);
+  factory ZapretQuarantinedStrategy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretQuarantinedStrategy()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ZapretQuarantinedStrategy',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ZapretQuarantinedStrategy.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'strategyId')
+    ..aInt64(2, _omitFieldNames ? '' : 'untilUnixMs')
+    ..aI(3, _omitFieldNames ? '' : 'strikes', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'reason')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretQuarantinedStrategy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretQuarantinedStrategy copyWith(
+          void Function(ZapretQuarantinedStrategy) updates) =>
+      super.copyWith((message) => updates(message as ZapretQuarantinedStrategy))
+          as ZapretQuarantinedStrategy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ZapretQuarantinedStrategy() / ZapretQuarantinedStrategy.new instead')
+  static ZapretQuarantinedStrategy create() => ZapretQuarantinedStrategy._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ZapretQuarantinedStrategy._();
+  @$core.override
+  ZapretQuarantinedStrategy createEmptyInstance() =>
+      ZapretQuarantinedStrategy._();
+  @$core.pragma('dart2js:noInline')
+  static ZapretQuarantinedStrategy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ZapretQuarantinedStrategy>(
+          ZapretQuarantinedStrategy.$_createMessage);
+  static ZapretQuarantinedStrategy? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get strategyId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set strategyId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStrategyId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStrategyId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get untilUnixMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set untilUnixMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUntilUnixMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUntilUnixMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get strikes => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set strikes($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStrikes() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStrikes() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get reason => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set reason($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasReason() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearReason() => $_clearField(4);
+}
+
+class ZapretSwitchRecord extends $pb.GeneratedMessage {
+  factory ZapretSwitchRecord({
+    $fixnum.Int64? timestampUnixMs,
+    ZapretWatchdogEventKind? kind,
+    $core.String? fromStrategyId,
+    $core.String? toStrategyId,
+    $core.String? reason,
+    $fixnum.Int64? latencyMs,
+  }) {
+    final result = ZapretSwitchRecord._();
+    if (timestampUnixMs != null) result.timestampUnixMs = timestampUnixMs;
+    if (kind != null) result.kind = kind;
+    if (fromStrategyId != null) result.fromStrategyId = fromStrategyId;
+    if (toStrategyId != null) result.toStrategyId = toStrategyId;
+    if (reason != null) result.reason = reason;
+    if (latencyMs != null) result.latencyMs = latencyMs;
+    return result;
+  }
+
+  ZapretSwitchRecord._();
+
+  factory ZapretSwitchRecord.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretSwitchRecord()..mergeFromBuffer(data, registry);
+  factory ZapretSwitchRecord.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretSwitchRecord()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ZapretSwitchRecord',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ZapretSwitchRecord.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'timestampUnixMs')
+    ..aE<ZapretWatchdogEventKind>(2, _omitFieldNames ? '' : 'kind',
+        enumValues: ZapretWatchdogEventKind.values)
+    ..aOS(3, _omitFieldNames ? '' : 'fromStrategyId')
+    ..aOS(4, _omitFieldNames ? '' : 'toStrategyId')
+    ..aOS(5, _omitFieldNames ? '' : 'reason')
+    ..aInt64(6, _omitFieldNames ? '' : 'latencyMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretSwitchRecord clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretSwitchRecord copyWith(void Function(ZapretSwitchRecord) updates) =>
+      super.copyWith((message) => updates(message as ZapretSwitchRecord))
+          as ZapretSwitchRecord;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ZapretSwitchRecord() / ZapretSwitchRecord.new instead')
+  static ZapretSwitchRecord create() => ZapretSwitchRecord._();
+  static $pb.GeneratedMessage $_createMessage() => ZapretSwitchRecord._();
+  @$core.override
+  ZapretSwitchRecord createEmptyInstance() => ZapretSwitchRecord._();
+  @$core.pragma('dart2js:noInline')
+  static ZapretSwitchRecord getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ZapretSwitchRecord>(
+          ZapretSwitchRecord.$_createMessage);
+  static ZapretSwitchRecord? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get timestampUnixMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set timestampUnixMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTimestampUnixMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTimestampUnixMs() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  ZapretWatchdogEventKind get kind => $_getN(1);
+  @$pb.TagNumber(2)
+  set kind(ZapretWatchdogEventKind value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get fromStrategyId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set fromStrategyId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFromStrategyId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFromStrategyId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get toStrategyId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set toStrategyId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasToStrategyId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearToStrategyId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get reason => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set reason($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasReason() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearReason() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get latencyMs => $_getI64(5);
+  @$pb.TagNumber(6)
+  set latencyMs($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasLatencyMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearLatencyMs() => $_clearField(6);
+}
+
+class ZapretWatchdogStatus extends $pb.GeneratedMessage {
+  factory ZapretWatchdogStatus({
+    $core.bool? active,
+    $core.String? activeStrategyId,
+    $core.bool? manualMode,
+    $core.Iterable<ZapretReserveStrategy>? reserves,
+    $fixnum.Int64? reserveTtlMs,
+    $fixnum.Int64? reserveUpdatedAtUnixMs,
+    $fixnum.Int64? reserveExpiresAtUnixMs,
+    ZapretReserveUnavailableReason? reserveUnavailableReason,
+    $fixnum.Int64? lastHealthCheckUnixMs,
+    $core.bool? lastHealthCheckPassed,
+    $fixnum.Int64? lastAutoProbeAtUnixMs,
+    $fixnum.Int64? nextHealthCheckUnixMs,
+    $core.int? quarantinedCount,
+    $core.Iterable<ZapretQuarantinedStrategy>? quarantined,
+    ZapretSwitchRecord? lastSwitch,
+    $core.Iterable<ZapretSwitchRecord>? history,
+    $core.String? lastReason,
+  }) {
+    final result = ZapretWatchdogStatus._();
+    if (active != null) result.active = active;
+    if (activeStrategyId != null) result.activeStrategyId = activeStrategyId;
+    if (manualMode != null) result.manualMode = manualMode;
+    if (reserves != null) result.reserves.addAll(reserves);
+    if (reserveTtlMs != null) result.reserveTtlMs = reserveTtlMs;
+    if (reserveUpdatedAtUnixMs != null)
+      result.reserveUpdatedAtUnixMs = reserveUpdatedAtUnixMs;
+    if (reserveExpiresAtUnixMs != null)
+      result.reserveExpiresAtUnixMs = reserveExpiresAtUnixMs;
+    if (reserveUnavailableReason != null)
+      result.reserveUnavailableReason = reserveUnavailableReason;
+    if (lastHealthCheckUnixMs != null)
+      result.lastHealthCheckUnixMs = lastHealthCheckUnixMs;
+    if (lastHealthCheckPassed != null)
+      result.lastHealthCheckPassed = lastHealthCheckPassed;
+    if (lastAutoProbeAtUnixMs != null)
+      result.lastAutoProbeAtUnixMs = lastAutoProbeAtUnixMs;
+    if (nextHealthCheckUnixMs != null)
+      result.nextHealthCheckUnixMs = nextHealthCheckUnixMs;
+    if (quarantinedCount != null) result.quarantinedCount = quarantinedCount;
+    if (quarantined != null) result.quarantined.addAll(quarantined);
+    if (lastSwitch != null) result.lastSwitch = lastSwitch;
+    if (history != null) result.history.addAll(history);
+    if (lastReason != null) result.lastReason = lastReason;
+    return result;
+  }
+
+  ZapretWatchdogStatus._();
+
+  factory ZapretWatchdogStatus.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretWatchdogStatus()..mergeFromBuffer(data, registry);
+  factory ZapretWatchdogStatus.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ZapretWatchdogStatus()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ZapretWatchdogStatus',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'gungnir.engine.v1'),
+      createEmptyInstance: ZapretWatchdogStatus.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'active')
+    ..aOS(2, _omitFieldNames ? '' : 'activeStrategyId')
+    ..aOB(3, _omitFieldNames ? '' : 'manualMode')
+    ..pPM<ZapretReserveStrategy>(4, _omitFieldNames ? '' : 'reserves',
+        subBuilder: ZapretReserveStrategy.$_createMessage)
+    ..aInt64(5, _omitFieldNames ? '' : 'reserveTtlMs')
+    ..aInt64(6, _omitFieldNames ? '' : 'reserveUpdatedAtUnixMs')
+    ..aInt64(7, _omitFieldNames ? '' : 'reserveExpiresAtUnixMs')
+    ..aE<ZapretReserveUnavailableReason>(
+        8, _omitFieldNames ? '' : 'reserveUnavailableReason',
+        enumValues: ZapretReserveUnavailableReason.values)
+    ..aInt64(9, _omitFieldNames ? '' : 'lastHealthCheckUnixMs')
+    ..aOB(10, _omitFieldNames ? '' : 'lastHealthCheckPassed')
+    ..aInt64(11, _omitFieldNames ? '' : 'lastAutoProbeAtUnixMs')
+    ..aInt64(12, _omitFieldNames ? '' : 'nextHealthCheckUnixMs')
+    ..aI(13, _omitFieldNames ? '' : 'quarantinedCount',
+        fieldType: $pb.PbFieldType.OU3)
+    ..pPM<ZapretQuarantinedStrategy>(14, _omitFieldNames ? '' : 'quarantined',
+        subBuilder: ZapretQuarantinedStrategy.$_createMessage)
+    ..aOM<ZapretSwitchRecord>(15, _omitFieldNames ? '' : 'lastSwitch',
+        subBuilder: ZapretSwitchRecord.$_createMessage)
+    ..pPM<ZapretSwitchRecord>(16, _omitFieldNames ? '' : 'history',
+        subBuilder: ZapretSwitchRecord.$_createMessage)
+    ..aOS(17, _omitFieldNames ? '' : 'lastReason')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretWatchdogStatus clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ZapretWatchdogStatus copyWith(void Function(ZapretWatchdogStatus) updates) =>
+      super.copyWith((message) => updates(message as ZapretWatchdogStatus))
+          as ZapretWatchdogStatus;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ZapretWatchdogStatus() / ZapretWatchdogStatus.new instead')
+  static ZapretWatchdogStatus create() => ZapretWatchdogStatus._();
+  static $pb.GeneratedMessage $_createMessage() => ZapretWatchdogStatus._();
+  @$core.override
+  ZapretWatchdogStatus createEmptyInstance() => ZapretWatchdogStatus._();
+  @$core.pragma('dart2js:noInline')
+  static ZapretWatchdogStatus getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ZapretWatchdogStatus>(
+          ZapretWatchdogStatus.$_createMessage);
+  static ZapretWatchdogStatus? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get active => $_getBF(0);
+  @$pb.TagNumber(1)
+  set active($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasActive() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearActive() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get activeStrategyId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set activeStrategyId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasActiveStrategyId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearActiveStrategyId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get manualMode => $_getBF(2);
+  @$pb.TagNumber(3)
+  set manualMode($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasManualMode() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearManualMode() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<ZapretReserveStrategy> get reserves => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get reserveTtlMs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set reserveTtlMs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasReserveTtlMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearReserveTtlMs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get reserveUpdatedAtUnixMs => $_getI64(5);
+  @$pb.TagNumber(6)
+  set reserveUpdatedAtUnixMs($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasReserveUpdatedAtUnixMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearReserveUpdatedAtUnixMs() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get reserveExpiresAtUnixMs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set reserveExpiresAtUnixMs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasReserveExpiresAtUnixMs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearReserveExpiresAtUnixMs() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  ZapretReserveUnavailableReason get reserveUnavailableReason => $_getN(7);
+  @$pb.TagNumber(8)
+  set reserveUnavailableReason(ZapretReserveUnavailableReason value) =>
+      $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasReserveUnavailableReason() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearReserveUnavailableReason() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get lastHealthCheckUnixMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set lastHealthCheckUnixMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasLastHealthCheckUnixMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearLastHealthCheckUnixMs() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.bool get lastHealthCheckPassed => $_getBF(9);
+  @$pb.TagNumber(10)
+  set lastHealthCheckPassed($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasLastHealthCheckPassed() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearLastHealthCheckPassed() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $fixnum.Int64 get lastAutoProbeAtUnixMs => $_getI64(10);
+  @$pb.TagNumber(11)
+  set lastAutoProbeAtUnixMs($fixnum.Int64 value) => $_setInt64(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasLastAutoProbeAtUnixMs() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearLastAutoProbeAtUnixMs() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $fixnum.Int64 get nextHealthCheckUnixMs => $_getI64(11);
+  @$pb.TagNumber(12)
+  set nextHealthCheckUnixMs($fixnum.Int64 value) => $_setInt64(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasNextHealthCheckUnixMs() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearNextHealthCheckUnixMs() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.int get quarantinedCount => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set quarantinedCount($core.int value) => $_setUnsignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasQuarantinedCount() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearQuarantinedCount() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $pb.PbList<ZapretQuarantinedStrategy> get quarantined => $_getList(13);
+
+  @$pb.TagNumber(15)
+  ZapretSwitchRecord get lastSwitch => $_getN(14);
+  @$pb.TagNumber(15)
+  set lastSwitch(ZapretSwitchRecord value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasLastSwitch() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearLastSwitch() => $_clearField(15);
+  @$pb.TagNumber(15)
+  ZapretSwitchRecord ensureLastSwitch() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  $pb.PbList<ZapretSwitchRecord> get history => $_getList(15);
+
+  @$pb.TagNumber(17)
+  $core.String get lastReason => $_getSZ(16);
+  @$pb.TagNumber(17)
+  set lastReason($core.String value) => $_setString(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasLastReason() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearLastReason() => $_clearField(17);
+}
+
 class WatchdogStatus extends $pb.GeneratedMessage {
   factory WatchdogStatus({
     $core.bool? active,
@@ -2254,6 +2829,7 @@ class WatchdogStatus extends $pb.GeneratedMessage {
     WatchdogStandbyUnavailableReason? standbyUnavailableReason,
     $core.int? quarantinedNodesCount,
     WatchdogAutoSwitch? lastAutoSwitch,
+    ZapretWatchdogStatus? zapret,
   }) {
     final result = WatchdogStatus._();
     if (active != null) result.active = active;
@@ -2272,6 +2848,7 @@ class WatchdogStatus extends $pb.GeneratedMessage {
     if (quarantinedNodesCount != null)
       result.quarantinedNodesCount = quarantinedNodesCount;
     if (lastAutoSwitch != null) result.lastAutoSwitch = lastAutoSwitch;
+    if (zapret != null) result.zapret = zapret;
     return result;
   }
 
@@ -2307,6 +2884,8 @@ class WatchdogStatus extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aOM<WatchdogAutoSwitch>(12, _omitFieldNames ? '' : 'lastAutoSwitch',
         subBuilder: WatchdogAutoSwitch.$_createMessage)
+    ..aOM<ZapretWatchdogStatus>(13, _omitFieldNames ? '' : 'zapret',
+        subBuilder: ZapretWatchdogStatus.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2441,6 +3020,17 @@ class WatchdogStatus extends $pb.GeneratedMessage {
   void clearLastAutoSwitch() => $_clearField(12);
   @$pb.TagNumber(12)
   WatchdogAutoSwitch ensureLastAutoSwitch() => $_ensure(11);
+
+  @$pb.TagNumber(13)
+  ZapretWatchdogStatus get zapret => $_getN(12);
+  @$pb.TagNumber(13)
+  set zapret(ZapretWatchdogStatus value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasZapret() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearZapret() => $_clearField(13);
+  @$pb.TagNumber(13)
+  ZapretWatchdogStatus ensureZapret() => $_ensure(12);
 }
 
 class EngineStatus extends $pb.GeneratedMessage {
@@ -8909,11 +9499,13 @@ class SetZapretConfigRequest extends $pb.GeneratedMessage {
     $core.String? strategyId,
     ZapretGameFilterMode? gameFilterMode,
     ZapretIpsetMode? ipsetMode,
+    ZapretSelectionMode? selectionMode,
   }) {
     final result = SetZapretConfigRequest._();
     if (strategyId != null) result.strategyId = strategyId;
     if (gameFilterMode != null) result.gameFilterMode = gameFilterMode;
     if (ipsetMode != null) result.ipsetMode = ipsetMode;
+    if (selectionMode != null) result.selectionMode = selectionMode;
     return result;
   }
 
@@ -8936,6 +9528,8 @@ class SetZapretConfigRequest extends $pb.GeneratedMessage {
         enumValues: ZapretGameFilterMode.values)
     ..aE<ZapretIpsetMode>(3, _omitFieldNames ? '' : 'ipsetMode',
         enumValues: ZapretIpsetMode.values)
+    ..aE<ZapretSelectionMode>(4, _omitFieldNames ? '' : 'selectionMode',
+        enumValues: ZapretSelectionMode.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8988,6 +9582,15 @@ class SetZapretConfigRequest extends $pb.GeneratedMessage {
   $core.bool hasIpsetMode() => $_has(2);
   @$pb.TagNumber(3)
   void clearIpsetMode() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  ZapretSelectionMode get selectionMode => $_getN(3);
+  @$pb.TagNumber(4)
+  set selectionMode(ZapretSelectionMode value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSelectionMode() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSelectionMode() => $_clearField(4);
 }
 
 class SetZapretConfigResponse extends $pb.GeneratedMessage {

@@ -15,10 +15,13 @@ import (
 
 	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/libxray"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/netwatch"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/store"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/watchdog"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 func newTestWatchdogStatusActor(
@@ -1416,4 +1419,453 @@ func TestWatchdogStatus_AutoPoolStandbyDistinguishesActiveFromAlternative(t *tes
 			}
 		})
 	}
+}
+
+type fakeZapretWatchdogHooks struct {
+	mu               sync.Mutex
+	running          bool
+	checkCount       int
+	netChanged       int
+	pauseCount       int
+	resumeCount      int
+	onUpdate         func()
+	onNetChangedHook func(cb func())
+	wdStatus         *enginev1.ZapretWatchdogStatus
+}
+
+func (f *fakeZapretWatchdogHooks) StartForMode(_ context.Context, mode enginev1.ConnectionMode, _ *patcher.PatchResult) error {
+	f.mu.Lock()
+	f.running = mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET || mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *fakeZapretWatchdogHooks) Stop(context.Context) error {
+	f.mu.Lock()
+	f.running = false
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *fakeZapretWatchdogHooks) Status(context.Context) *enginev1.ZapretStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return &enginev1.ZapretStatus{
+		Installed:        true,
+		Running:          f.running,
+		ActiveStrategyId: f.wdStatus.GetActiveStrategyId(),
+	}
+}
+
+func (f *fakeZapretWatchdogHooks) CheckStrategy() {
+	f.mu.Lock()
+	f.checkCount++
+	f.mu.Unlock()
+}
+
+func (f *fakeZapretWatchdogHooks) NotifyNetChanged() {
+	f.mu.Lock()
+	f.netChanged++
+	if f.wdStatus != nil {
+		f.wdStatus.Reserves = nil
+		f.wdStatus.Quarantined = nil
+		f.wdStatus.QuarantinedCount = 0
+		f.wdStatus.LastReason = "network_changed"
+	}
+	hook := f.onNetChangedHook
+	cb := f.onUpdate
+	f.mu.Unlock()
+	if hook != nil {
+		hook(cb)
+	}
+}
+
+func (f *fakeZapretWatchdogHooks) PauseWatchdog() {
+	f.mu.Lock()
+	f.pauseCount++
+	f.mu.Unlock()
+}
+
+func (f *fakeZapretWatchdogHooks) ResumeWatchdog() {
+	f.mu.Lock()
+	f.resumeCount++
+	f.mu.Unlock()
+}
+
+func (f *fakeZapretWatchdogHooks) WatchdogStatus(_ time.Time) *enginev1.ZapretWatchdogStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cp, _ := proto.Clone(f.wdStatus).(*enginev1.ZapretWatchdogStatus)
+	if cp != nil {
+		cp.Active = f.running
+	}
+	return cp
+}
+
+func (f *fakeZapretWatchdogHooks) SetOnWatchdogUpdate(fn func()) {
+	f.mu.Lock()
+	f.onUpdate = fn
+	f.mu.Unlock()
+}
+
+func TestWatchdogStatus_ZapretAndHybridPreserveVPN(t *testing.T) {
+	base := time.Unix(1700005000, 0)
+	clockFn := func() time.Time { return base }
+
+	tests := []struct {
+		name              string
+		mode              enginev1.ConnectionMode
+		wantZapretPresent bool
+		wantVPNActive     bool
+		wantStandbyReason enginev1.WatchdogStandbyUnavailableReason
+	}{
+		{
+			name:              "vpn_mode_keeps_zapret_nil",
+			mode:              enginev1.ConnectionMode_CONNECTION_MODE_VPN,
+			wantZapretPresent: false,
+			wantVPNActive:     true,
+			wantStandbyReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+		},
+		{
+			name:              "zapret_mode_populates_zapret_and_keeps_vpn_reason",
+			mode:              enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET,
+			wantZapretPresent: true,
+			wantVPNActive:     false,
+			wantStandbyReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+		},
+		{
+			name:              "hybrid_mode_populates_both_vpn_and_zapret",
+			mode:              enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+			wantZapretPresent: true,
+			wantVPNActive:     true,
+			wantStandbyReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st, ss, vault := openTestActorStore(t)
+			fake := libxray.NewFakeAdapter()
+			ids := seedSubscriptionBodies(t, ss, fake, testObservatoryLeastPingPoolConfig)
+			routing := &fakeRoutingClient{}
+			routing.setDrift("node-1", "node-1", "node-2")
+
+			timers := orchestrator.DefaultTimers()
+			timers.BalancerDriftCheckInterval = 10 * time.Second
+			timers.StandbyTTL = 30 * time.Second
+
+			wd := watchdog.New(watchdog.Config{
+				Clock:        watchdog.NewSyntheticClock(time.Time{}),
+				PollInterval: time.Hour,
+			})
+			defer func() { _ = wd.Close() }()
+
+			zh := &fakeZapretWatchdogHooks{
+				wdStatus: &enginev1.ZapretWatchdogStatus{
+					ActiveStrategyId:       "general-alt",
+					ReserveTtlMs:           7200000,
+					ReserveUpdatedAtUnixMs: base.UnixMilli(),
+					ReserveExpiresAtUnixMs: base.Add(2 * time.Hour).UnixMilli(),
+					LastHealthCheckUnixMs:  base.UnixMilli(),
+					LastHealthCheckPassed:  true,
+					LastAutoProbeAtUnixMs:  base.UnixMilli(),
+					QuarantinedCount:       1,
+					LastReason:             "reserve_reprobe_passed",
+					Reserves: []*enginev1.ZapretReserveStrategy{
+						{StrategyId: "general-alt2", Score: 90, LatencyMs: 18},
+					},
+					Quarantined: []*enginev1.ZapretQuarantinedStrategy{
+						{StrategyId: "general", UntilUnixMs: base.Add(2 * time.Minute).UnixMilli(), Strikes: 1, Reason: "health_check_failed"},
+					},
+					LastSwitch: &enginev1.ZapretSwitchRecord{
+						TimestampUnixMs: base.UnixMilli(),
+						Kind:            enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED,
+						FromStrategyId:  "general",
+						ToStrategyId:    "general-alt",
+						Reason:          "reserve_reprobe_passed",
+					},
+				},
+			}
+
+			actor, err := orchestrator.NewActor(
+				orchestrator.WithStore(st),
+				orchestrator.WithSubscriptionStore(ss),
+				orchestrator.WithVault(vault),
+				orchestrator.WithLibXray(fake),
+				orchestrator.WithTimers(timers),
+				orchestrator.WithWatchdog(wd),
+				orchestrator.WithRoutingClient(routing),
+				orchestrator.WithClock(clockFn),
+				orchestrator.WithZapretHooks(zh),
+				orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+					return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+				})),
+			)
+			if err != nil {
+				t.Fatalf("NewActor: %v", err)
+			}
+			defer func() { _ = actor.Close() }()
+
+			if _, err := actor.Connect(context.Background(), &enginev1.ConnectRequest{
+				Mode:      tc.mode,
+				EntryId:   ids[0],
+				TargetTag: "node-1",
+			}); err != nil {
+				t.Fatalf("Connect: %v", err)
+			}
+			waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+			if tc.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+				if err := actor.CheckBalancerDrift(context.Background()); err != nil {
+					t.Fatalf("CheckBalancerDrift: %v", err)
+				}
+			}
+
+			snap, err := actor.Status(context.Background())
+			if err != nil {
+				t.Fatalf("Status: %v", err)
+			}
+			wdSt := snap.GetWatchdog()
+			if wdSt.GetActive() != tc.wantVPNActive {
+				t.Fatalf("Watchdog.Active=%v, want %v", wdSt.GetActive(), tc.wantVPNActive)
+			}
+			if wdSt.GetStandbyUnavailableReason() != tc.wantStandbyReason {
+				t.Fatalf("StandbyUnavailableReason=%v, want %v", wdSt.GetStandbyUnavailableReason(), tc.wantStandbyReason)
+			}
+			if tc.wantVPNActive && wdSt.GetStandbyNodeTag() != "node-2" {
+				t.Fatalf("expected VPN StandbyNodeTag=node-2, got %q", wdSt.GetStandbyNodeTag())
+			}
+
+			zw := wdSt.GetZapret()
+			if !tc.wantZapretPresent {
+				if zw != nil {
+					t.Fatalf("expected nil Watchdog.Zapret in VPN mode, got %+v", zw)
+				}
+				return
+			}
+			if zw == nil || !zw.GetActive() || zw.GetActiveStrategyId() != "general-alt" || len(zw.GetReserves()) != 1 || zw.GetQuarantinedCount() != 1 {
+				t.Fatalf("unexpected Watchdog.Zapret: %+v", zw)
+			}
+			if zw.GetNextHealthCheckUnixMs() <= base.UnixMilli() {
+				t.Fatalf("expected NextHealthCheckUnixMs > now, got %d", zw.GetNextHealthCheckUnixMs())
+			}
+
+			// Verify live OnWatchdogUpdate triggers StateChangedEvent without FSM transition, and NetChanged calls NotifyNetChanged.
+			var evMu sync.Mutex
+			var gotLiveUpdate bool
+			unsub := actor.AddListener(func(ev *enginev1.EngineEvent) {
+				if sc := ev.GetStateChanged(); sc != nil && sc.GetStatus().GetWatchdog().GetZapret().GetActiveStrategyId() == "general-alt2" {
+					evMu.Lock()
+					gotLiveUpdate = true
+					evMu.Unlock()
+				}
+			})
+			defer unsub()
+
+			zh.mu.Lock()
+			zh.wdStatus.ActiveStrategyId = "general-alt2"
+			cb := zh.onUpdate
+			zh.mu.Unlock()
+			if cb != nil {
+				cb()
+			}
+
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) {
+				evMu.Lock()
+				ok := gotLiveUpdate
+				evMu.Unlock()
+				if ok {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			evMu.Lock()
+			ok := gotLiveUpdate
+			evMu.Unlock()
+			if !ok {
+				t.Fatal("expected live WatchdogStatus.Zapret telemetry update from OnWatchdogUpdate")
+			}
+
+			if err := actor.ReportNetChanged(context.Background(), netwatch.NetChangedEvent{
+				Fingerprint: netwatch.Fingerprint{FingerprintID: "fp-next"},
+			}); err != nil {
+				t.Fatalf("ReportNetChanged: %v", err)
+			}
+			zh.mu.Lock()
+			netCalls := zh.netChanged
+			zh.mu.Unlock()
+			if netCalls < 1 {
+				t.Fatalf("expected NotifyNetChanged called on Zapret hooks, got %d", netCalls)
+			}
+		})
+	}
+}
+
+func TestActorOfflineAndSuspendPauseZapretWatchdogAndNetChangedResumes(t *testing.T) {
+	tests := []struct {
+		name      string
+		mode      enginev1.ConnectionMode
+		trigger   func(context.Context, *orchestrator.Actor) error
+		wantState enginev1.ConnectionState
+	}{
+		{
+			name: "zapret_offline_pauses_and_net_changed_resumes",
+			mode: enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET,
+			trigger: func(ctx context.Context, a *orchestrator.Actor) error {
+				return a.ReportNetworkLost(ctx)
+			},
+			wantState: enginev1.ConnectionState_CONNECTION_STATE_OFFLINE,
+		},
+		{
+			name: "hybrid_suspend_pauses_and_net_changed_resumes",
+			mode: enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+			trigger: func(ctx context.Context, a *orchestrator.Actor) error {
+				return a.ReportOsSuspend(ctx)
+			},
+			wantState: enginev1.ConnectionState_CONNECTION_STATE_SUSPENDED,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st, ss, vault := openTestActorStore(t)
+			fake := libxray.NewFakeAdapter()
+			ids := seedSubscriptionBodies(t, ss, fake, testObservatoryLeastPingPoolConfig)
+			zh := &fakeZapretWatchdogHooks{
+				wdStatus: &enginev1.ZapretWatchdogStatus{ActiveStrategyId: "general"},
+			}
+			actor, err := orchestrator.NewActor(
+				orchestrator.WithStore(st),
+				orchestrator.WithSubscriptionStore(ss),
+				orchestrator.WithVault(vault),
+				orchestrator.WithLibXray(fake),
+				orchestrator.WithZapretHooks(zh),
+				orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+					return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+				})),
+			)
+			if err != nil {
+				t.Fatalf("NewActor: %v", err)
+			}
+			defer func() { _ = actor.Close() }()
+
+			ctx := context.Background()
+			if _, err := actor.Connect(ctx, &enginev1.ConnectRequest{Mode: tc.mode, EntryId: ids[0]}); err != nil {
+				t.Fatalf("Connect: %v", err)
+			}
+			waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+			if err := tc.trigger(ctx, actor); err != nil {
+				t.Fatalf("trigger: %v", err)
+			}
+			waitForState(t, actor, tc.wantState, 2*time.Second)
+
+			zh.mu.Lock()
+			paused := zh.pauseCount
+			zh.mu.Unlock()
+			if paused < 1 {
+				t.Fatalf("expected PauseWatchdog called on %v, got %d", tc.wantState, paused)
+			}
+
+			if err := actor.ReportNetChanged(ctx, netwatch.NetChangedEvent{
+				Fingerprint: netwatch.Fingerprint{FingerprintID: "fp-recovered"},
+			}); err != nil {
+				t.Fatalf("ReportNetChanged: %v", err)
+			}
+			waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+			zh.mu.Lock()
+			resumed := zh.resumeCount
+			netChanged := zh.netChanged
+			zh.mu.Unlock()
+			if resumed < 1 || netChanged < 1 {
+				t.Fatalf("expected ResumeWatchdog and NotifyNetChanged after recovery, got resumed=%d netChanged=%d", resumed, netChanged)
+			}
+		})
+	}
+}
+
+func TestActorWatchdogUpdateCallbackDoesNotDeadlockWhenCmdChFull(t *testing.T) {
+	st, ss, vault := openTestActorStore(t)
+	fake := libxray.NewFakeAdapter()
+	ids := seedSubscriptionBodies(t, ss, fake, testObservatoryLeastPingPoolConfig)
+
+	inNetChanged := make(chan struct{})
+	releaseNetChanged := make(chan struct{})
+	var once sync.Once
+	zh := &fakeZapretWatchdogHooks{
+		wdStatus: &enginev1.ZapretWatchdogStatus{ActiveStrategyId: "general"},
+		onNetChangedHook: func(cb func()) {
+			once.Do(func() {
+				close(inNetChanged)
+				<-releaseNetChanged
+			})
+			if cb != nil {
+				// Invoke callback multiple times synchronously while cmdCh is saturated.
+				cb()
+				cb()
+				cb()
+			}
+		},
+	}
+
+	actor, err := orchestrator.NewActor(
+		orchestrator.WithStore(st),
+		orchestrator.WithSubscriptionStore(ss),
+		orchestrator.WithVault(vault),
+		orchestrator.WithLibXray(fake),
+		orchestrator.WithZapretHooks(zh),
+		orchestrator.WithPhase2Verifier(orchestrator.Phase2VerifierFunc(func(_ context.Context, _ orchestrator.Phase2Params) orchestrator.Phase2Outcome {
+			return orchestrator.Phase2Outcome{Passed: true, LatencyMs: 10}
+		})),
+	)
+	if err != nil {
+		t.Fatalf("NewActor: %v", err)
+	}
+	defer func() { _ = actor.Close() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := actor.Connect(ctx, &enginev1.ConnectRequest{Mode: enginev1.ConnectionMode_CONNECTION_MODE_VPN, EntryId: ids[0]}); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	waitForState(t, actor, enginev1.ConnectionState_CONNECTION_STATE_CONNECTED_VERIFIED, 2*time.Second)
+
+	netDone := make(chan error, 1)
+	go func() {
+		netDone <- actor.ReportNetChanged(ctx, netwatch.NetChangedEvent{
+			Fingerprint: netwatch.Fingerprint{FingerprintID: "fp-full-queue"},
+		})
+	}()
+
+	select {
+	case <-inNetChanged:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for NotifyNetChanged")
+	}
+
+	// Saturate all 128 slots of cmdCh while runLoop is inside NotifyNetChanged.
+	const flood = 160
+	var wg sync.WaitGroup
+	wg.Add(flood)
+	for i := 0; i < flood; i++ {
+		go func() {
+			defer wg.Done()
+			_, _ = actor.Status(ctx)
+		}()
+	}
+	time.Sleep(100 * time.Millisecond)
+
+	close(releaseNetChanged)
+
+	select {
+	case err := <-netDone:
+		if err != nil {
+			t.Fatalf("ReportNetChanged: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("deadlock: ReportNetChanged blocked inside synchronous OnWatchdogUpdate callback with full cmdCh")
+	}
+	wg.Wait()
 }

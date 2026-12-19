@@ -262,9 +262,11 @@ type actorState struct {
 	lastPublishedWatchdog    *enginev1.WatchdogStatus
 	lastStandbyEmitAt        time.Time
 	lastTimelineStandbyTag   string
+	lastZapretSwitchAt       int64
 
-	zapretTimer   *time.Timer
-	zapretC       <-chan time.Time
+	zapretTimer       *time.Timer
+	zapretC           <-chan time.Time
+	nextZapretCheckAt time.Time
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
 	rollbackTimer *time.Timer
@@ -302,6 +304,7 @@ type actorTestHooks struct {
 type Actor struct {
 	cfg       actorConfig
 	cmdCh     chan func(*actorState)
+	wdSyncCh  chan struct{}
 	ctx       context.Context
 	cancel    context.CancelFunc
 	doneCh    chan struct{}
@@ -445,6 +448,7 @@ func NewActor(opts ...Option) (*Actor, error) {
 	a := &Actor{
 		cfg:       cfg,
 		cmdCh:     make(chan func(*actorState), 128),
+		wdSyncCh:  make(chan struct{}, 1),
 		ctx:       ctx,
 		cancel:    cancel,
 		doneCh:    make(chan struct{}),
@@ -465,6 +469,11 @@ func NewActor(opts ...Option) (*Actor, error) {
 	}
 
 	go a.runLoop(initial)
+	if cfg.zapret != nil {
+		if setter, ok := cfg.zapret.(interface{ SetOnWatchdogUpdate(func()) }); ok {
+			setter.SetOnWatchdogUpdate(a.requestWatchdogTelemetrySync)
+		}
+	}
 	if cfg.netwatch != nil {
 		go a.bridgeNetwatch(cfg.netwatch.Events())
 	}
@@ -539,6 +548,13 @@ func (a *Actor) post(fn func(*actorState)) {
 	}
 }
 
+func (a *Actor) requestWatchdogTelemetrySync() {
+	select {
+	case a.wdSyncCh <- struct{}{}:
+	default:
+	}
+}
+
 func (a *Actor) runLoop(st *actorState) {
 	defer close(a.doneCh)
 	defer func() {
@@ -569,12 +585,16 @@ func (a *Actor) runLoop(st *actorState) {
 				fn(st)
 			}
 
+		case <-a.wdSyncCh:
+			a.syncWatchdogTelemetry(st)
+
 		case exitInfo := <-st.coreExited:
 			st.coreExited = nil
 			a.handleCoreExited(st, exitInfo)
 
 		case <-st.zapretC:
 			st.zapretTimer, st.zapretC = nil, nil
+			st.nextZapretCheckAt = time.Time{}
 			switch st.state {
 			case StateConnectedVerified, StateConnectedUnverified, StateVerifying, StateDegraded:
 				a.checkZapretStrategy(st)
@@ -1019,6 +1039,7 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 // target check in both modes, using the watchdog profile's canary interval.
 func (a *Actor) checkZapretStrategy(st *actorState) {
 	stopTimer(&st.zapretTimer, &st.zapretC)
+	st.nextZapretCheckAt = time.Time{}
 	if st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
 		return
 	}
@@ -1031,6 +1052,9 @@ func (a *Actor) checkZapretStrategy(st *actorState) {
 	interval := (watchdog.DetectorConfig{Profile: profile}).CanaryInterval()
 	if a.cfg.wd != nil {
 		interval = a.cfg.wd.ResolveCanaryInterval(profile)
+	}
+	if interval > 0 {
+		st.nextZapretCheckAt = a.cfg.now().Add(interval)
 	}
 	resetTimer(&st.zapretTimer, &st.zapretC, interval)
 }

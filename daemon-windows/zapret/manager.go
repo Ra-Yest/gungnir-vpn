@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -66,20 +67,37 @@ type Config struct {
 	StopOnFirstPass       bool
 	StartupGracePeriod    time.Duration
 	ProbeSettleDelay      time.Duration
+	ReserveTTL            time.Duration
+	HealthConfirmations   int
+	ConfirmRetryDelay     time.Duration
+	QuarantineBackoff     []time.Duration
 	OnManifestUpdate      func(allowedIDs []string)
+	OnWatchdogUpdate      func()
 	Now                   func() time.Time
 }
 
 type persistedState struct {
-	Installed         bool   `json:"installed"`
-	Version           string `json:"version"`
-	PreviousVersion   string `json:"previous_version"`
-	RollbackAvailable bool   `json:"rollback_available"`
-	ActiveStrategyID  string `json:"active_strategy_id"`
-	GameFilterMode    int32  `json:"game_filter_mode"`
-	IpsetMode         int32  `json:"ipset_mode"`
-	LastError         string `json:"last_error"`
-	InstalledSHA256   string `json:"installed_sha256"`
+	Installed         bool                     `json:"installed"`
+	Version           string                   `json:"version"`
+	PreviousVersion   string                   `json:"previous_version"`
+	RollbackAvailable bool                     `json:"rollback_available"`
+	ActiveStrategyID  string                   `json:"active_strategy_id"`
+	GameFilterMode    int32                    `json:"game_filter_mode"`
+	IpsetMode         int32                    `json:"ipset_mode"`
+	LastError         string                   `json:"last_error"`
+	InstalledSHA256   string                   `json:"installed_sha256"`
+	ManualMode        bool                     `json:"manual_mode,omitempty"`
+	Reserves          []persistedReserve       `json:"reserves,omitempty"`
+	ReserveTTLMs      int64                    `json:"reserve_ttl_ms,omitempty"`
+	ReserveUpdatedMs  int64                    `json:"reserve_updated_ms,omitempty"`
+	ReserveReason     int32                    `json:"reserve_reason,omitempty"`
+	LastAutoProbeMs   int64                    `json:"last_auto_probe_ms,omitempty"`
+	LastHealthCheckMs int64                    `json:"last_health_check_ms,omitempty"`
+	LastHealthPassed  *bool                    `json:"last_health_passed,omitempty"`
+	Quarantine        []persistedQuarantine    `json:"quarantine,omitempty"`
+	LastSwitch        *persistedHistoryRecord  `json:"last_switch,omitempty"`
+	History           []persistedHistoryRecord `json:"history,omitempty"`
+	LastReason        string                   `json:"last_reason,omitempty"`
 }
 
 // Manager coordinates Flowseal Zapret installation/updates/rollback, strategy
@@ -100,11 +118,15 @@ type Manager struct {
 	cmd      *exec.Cmd
 	ownedJob *runner.JobObject
 	waitDone chan struct{}
-	lastPID  int
-	lastArgs []string
+	lastPID          int
+	lastArgs         []string
+	onWatchdogUpdate func()
 
-	monitoring bool // guarded by probeMu; true only during a Zapret/Hybrid session
-	probeMu    sync.Mutex
+	netEpoch         atomic.Uint64
+	configGen        atomic.Uint64
+	monitoring       bool // guarded by probeMu; true only during a Zapret/Hybrid session
+	pausedMonitoring bool // guarded by probeMu; true when paused by Offline/Suspended
+	probeMu          sync.Mutex
 	probeWG    sync.WaitGroup
 	opSeq      uint64
 	activeOpID string
@@ -150,6 +172,7 @@ func NewManager(cfg Config) (*Manager, error) {
 		releaseResolver: resolver,
 		catalog:         loadManifestForDir(cfg.ZapretDir, cfg.ExecutablePath),
 		diskSig:         computeZapretDirSignature(cfg.ZapretDir),
+		onWatchdogUpdate: cfg.OnWatchdogUpdate,
 		state: persistedState{
 			GameFilterMode: int32(enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_OFF),
 			IpsetMode:      int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST),
@@ -188,6 +211,7 @@ func (m *Manager) syncCatalogIfNeeded() {
 	prevInstalled := m.state.Installed
 	prevVersion := m.state.Version
 	m.reconcileDiskStateLocked()
+	m.pruneStateAgainstCatalogLocked()
 	if m.state.ActiveStrategyID != prevActive || m.state.Installed != prevInstalled || m.state.Version != prevVersion {
 		if m.state.Installed || pathExists(m.stateFilePath()) {
 			_ = m.saveStateLocked()
@@ -252,6 +276,8 @@ func (m *Manager) IsRunning() bool {
 func (m *Manager) Close() error {
 	m.probeMu.Lock()
 	m.closed = true
+	m.monitoring = false
+	m.pausedMonitoring = false
 	stop := m.activeStop
 	done := m.activeDone
 	m.activeStop = nil
@@ -331,13 +357,16 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 	}
 	m.probeMu.Lock()
 	m.monitoring = true
+	m.pausedMonitoring = false
 	m.probeMu.Unlock()
+	m.notifyWatchdogUpdate()
 	return nil
 }
 
 func (m *Manager) stopMonitoring() {
 	m.probeMu.Lock()
 	m.monitoring = false
+	m.pausedMonitoring = false
 	stop, done := m.activeStop, m.activeDone
 	m.probeMu.Unlock()
 	if stop != nil {
@@ -354,7 +383,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
 	m.hybridTunCIDR = ""
 	m.mu.Unlock()
-	return m.stopProcess(ctx)
+	err := m.stopProcess(ctx)
+	m.notifyWatchdogUpdate()
+	return err
 }
 
 func (m *Manager) stopProcess(ctx context.Context) error {
@@ -407,16 +438,34 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 	}
 
 	m.syncCatalogIfNeeded()
-	m.mu.Lock()
 	stratID := strings.TrimSpace(req.GetStrategyId())
 	if !isSafeStrategyID(stratID) {
-		m.mu.Unlock()
 		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, req.GetStrategyId())
 	}
+
+	m.mu.Lock()
 	if _, ok := m.catalog.Lookup(stratID); !ok {
 		m.mu.Unlock()
 		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, stratID)
 	}
+	m.mu.Unlock()
+
+	// Cancel any active watchdog check/selection and hold the slot until manual config/restart finishes.
+	release, err := m.cancelAndClaimProbeSlot(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	if _, ok := m.catalog.Lookup(stratID); !ok {
+		m.mu.Unlock()
+		release()
+		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, stratID)
+	}
+
+	prevStrat := m.state.ActiveStrategyID
+	prevGF := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
+	prevIM := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 
 	m.state.ActiveStrategyID = stratID
 	if gf := req.GetGameFilterMode(); gf != enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED {
@@ -429,7 +478,34 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 			m.state.IpsetMode = int32(im)
 		}
 	}
+	nextGF := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
+	nextIM := enginev1.ZapretIpsetMode(m.state.IpsetMode)
+
+	switch req.GetSelectionMode() {
+	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL:
+		m.state.ManualMode = true
+	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO:
+		m.state.ManualMode = false
+	default:
+		if stratID != prevStrat || (nextGF == prevGF && nextIM == prevIM) {
+			m.state.ManualMode = true
+		}
+	}
+
+	if nextGF != prevGF || nextIM != prevIM {
+		m.invalidateReservesLocked(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY)
+	} else if stratID != prevStrat {
+		m.removeReserveLocked(stratID)
+	}
+	if m.state.ManualMode {
+		m.clearQuarantineLocked(stratID)
+	}
+	if stratID != prevStrat || req.GetSelectionMode() == enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL || (nextGF == prevGF && nextIM == prevIM) {
+		m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED, prevStrat, stratID, "manual_set_config", 0, m.cfg.Now())
+	}
+
 	m.state.LastError = ""
+	m.configGen.Add(1)
 	_ = m.saveStateLocked()
 	wasRunning := m.running
 	status := m.buildStatusLocked()
@@ -437,10 +513,16 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 
 	if wasRunning {
 		if err := m.restartWinws(ctx); err != nil {
+			release()
+			m.notifyWatchdogUpdate()
 			return nil, err
 		}
+		release()
+		m.notifyWatchdogUpdate()
 		return m.Status(ctx), nil
 	}
+	release()
+	m.notifyWatchdogUpdate()
 	return status, nil
 }
 
@@ -507,7 +589,15 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 		return nil, err
 	}
 
-	// Preserve existing lists/*-user.txt files before swapping directories.
+	release, err := m.cancelAndClaimProbeSlot(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	var releaseOnce sync.Once
+	releaseSlot := func() { releaseOnce.Do(release) }
+	defer releaseSlot()
+
+	// Serialize the snapshot and directory swap with WriteUserList.
 	if err := preserveUserLists(m.cfg.ZapretDir, stagingDir); err != nil {
 		m.recordLastError(err.Error())
 		return nil, err
@@ -568,7 +658,10 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 	m.state.LastError = ""
 	m.catalog = newCatalog
 	m.diskSig = newSig
+	m.state.Quarantine = nil
+	m.invalidateReservesLocked(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY)
 	m.reconcileActiveStrategyLocked()
+	m.configGen.Add(1)
 	_ = m.saveStateLocked()
 	allowedIDs := m.catalog.IDs()
 	status := m.buildStatusLocked()
@@ -583,6 +676,8 @@ func (m *Manager) InstallOrUpdate(ctx context.Context, opts InstallOptions) (*en
 			status = m.Status(ctx)
 		}
 	}
+	releaseSlot()
+	m.notifyWatchdogUpdate()
 	return status, nil
 }
 
@@ -611,6 +706,14 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 	if !canRollback {
 		return nil, ErrNoBackupAvailable
 	}
+
+	release, err := m.cancelAndClaimProbeSlot(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	var releaseOnce sync.Once
+	releaseSlot := func() { releaseOnce.Do(release) }
+	defer releaseSlot()
 
 	wasRunning := m.IsRunning()
 	if wasRunning {
@@ -656,7 +759,10 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 	m.state.LastError = ""
 	m.catalog = restoredCatalog
 	m.diskSig = restoredSig
+	m.state.Quarantine = nil
+	m.invalidateReservesLocked(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY)
 	m.reconcileActiveStrategyLocked()
+	m.configGen.Add(1)
 	_ = m.saveStateLocked()
 	allowedIDs := m.catalog.IDs()
 	status := m.buildStatusLocked()
@@ -671,6 +777,8 @@ func (m *Manager) Rollback(ctx context.Context) (*enginev1.ZapretStatus, error) 
 			status = m.Status(ctx)
 		}
 	}
+	releaseSlot()
+	m.notifyWatchdogUpdate()
 	return status, nil
 }
 
@@ -693,15 +801,41 @@ func (m *Manager) WriteUserList(ctx context.Context, lines []string) (*enginev1.
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	count, err := WriteUserList(m.cfg.ZapretDir, lines)
+	if strings.TrimSpace(m.cfg.ZapretDir) == "" {
+		return nil, errors.New("zapret: zapret directory is empty")
+	}
+	cleaned, err := ValidateAndSanitizeUserListLines(lines)
 	if err != nil {
 		return nil, err
 	}
-	if m.IsRunning() {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	release, err := m.cancelAndClaimProbeSlot(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeWritableListAtomically(m.cfg.ZapretDir, patcher.FlowsealListGeneralUserRelPath, cleaned); err != nil {
+		release()
+		return nil, err
+	}
+	count := uint32(len(cleaned))
+	m.mu.Lock()
+	m.invalidateReservesLocked(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY)
+	m.configGen.Add(1)
+	_ = m.saveStateLocked()
+	wasRunning := m.running
+	m.mu.Unlock()
+	if wasRunning {
 		if err := m.restartWinws(ctx); err != nil {
+			release()
+			m.notifyWatchdogUpdate()
 			return nil, err
 		}
 	}
+	release()
+	m.notifyWatchdogUpdate()
 	return &enginev1.WriteZapretUserListResponse{
 		LineCount: count,
 	}, nil
@@ -736,6 +870,14 @@ func (m *Manager) buildWinwsArgs(
 }
 
 func (m *Manager) startWinws(ctx context.Context) error {
+	return m.startWinwsForStrategy(ctx, "", nil)
+}
+
+func (m *Manager) startWinwsForStrategy(ctx context.Context, strategyOverride string, shouldContinue func() bool) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	override := strings.TrimSpace(strategyOverride)
 	m.syncCatalogIfNeeded()
 	exePath := m.winwsExecutablePath()
 	if _, err := os.Stat(exePath); err != nil {
@@ -745,9 +887,15 @@ func (m *Manager) startWinws(ctx context.Context) error {
 	m.mu.Lock()
 	if m.running {
 		m.mu.Unlock()
+		if override != "" {
+			return errors.New("zapret: cannot start candidate while winws is already running")
+		}
 		return nil
 	}
 	strategyID := m.state.ActiveStrategyID
+	if override != "" {
+		strategyID = override
+	}
 	gameFilter := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	ipsetMode := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 	catalog := m.catalog
@@ -770,22 +918,43 @@ func (m *Manager) startWinws(ctx context.Context) error {
 		return err
 	}
 
+	if shouldContinue != nil && !shouldContinue() {
+		return context.Canceled
+	}
+
 	cmd, ownedJob, outputBuf, err := m.launchBoundProcess(ctx, exePath, args)
 	if err != nil {
 		m.recordLastError(err.Error())
 		return err
 	}
 
-	waitDone := make(chan struct{})
-	m.mu.Lock()
-	if m.running {
-		m.mu.Unlock()
+	cleanupCmd := func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		if ownedJob != nil {
 			_ = ownedJob.Close()
 		}
+	}
+
+	if shouldContinue != nil && !shouldContinue() {
+		cleanupCmd()
+		return context.Canceled
+	}
+
+	waitDone := make(chan struct{})
+	m.mu.Lock()
+	if m.running {
+		m.mu.Unlock()
+		cleanupCmd()
+		if override != "" {
+			return errors.New("zapret: cannot start candidate while winws is already running")
+		}
 		return nil
+	}
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		cleanupCmd()
+		return ctx.Err()
 	}
 	m.running = true
 	m.stopping = false
@@ -820,7 +989,8 @@ func (m *Manager) startWinws(ctx context.Context) error {
 			}
 			return errors.New(msg)
 		case <-ctx.Done():
-			_ = m.Stop(context.Background())
+			// Stop only the launched process; do not call Stop() which clears monitoring and deadlocks on activeDone.
+			_ = m.stopProcess(context.Background())
 			return ctx.Err()
 		case <-timer.C:
 		}
@@ -984,6 +1154,24 @@ func (m *Manager) loadState() {
 	m.state.IpsetMode = st.IpsetMode
 	m.state.LastError = st.LastError
 	m.state.InstalledSHA256 = st.InstalledSHA256
+	m.state.ManualMode = st.ManualMode
+	m.state.Reserves = append([]persistedReserve(nil), st.Reserves...)
+	m.state.ReserveTTLMs = st.ReserveTTLMs
+	m.state.ReserveUpdatedMs = st.ReserveUpdatedMs
+	m.state.ReserveReason = st.ReserveReason
+	m.state.LastAutoProbeMs = st.LastAutoProbeMs
+	m.state.LastHealthCheckMs = st.LastHealthCheckMs
+	if st.LastHealthPassed != nil {
+		v := *st.LastHealthPassed
+		m.state.LastHealthPassed = &v
+	}
+	m.state.Quarantine = append([]persistedQuarantine(nil), st.Quarantine...)
+	if st.LastSwitch != nil {
+		cp := *st.LastSwitch
+		m.state.LastSwitch = &cp
+	}
+	m.state.History = append([]persistedHistoryRecord(nil), st.History...)
+	m.state.LastReason = st.LastReason
 }
 
 func (m *Manager) reconcileDiskState() {
@@ -1015,6 +1203,7 @@ func (m *Manager) reconcileDiskStateLocked() {
 		m.state.IpsetMode = int32(enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_LIST)
 	}
 	m.reconcileActiveStrategyLocked()
+	m.pruneStateAgainstCatalogLocked()
 }
 
 func (m *Manager) reconcileActiveStrategyLocked() {

@@ -659,9 +659,8 @@ func TestAutoProbeDoesNotPublishStaleBestIDOnCatalogChange(t *testing.T) {
 		sub, _, _ := bus.Subscribe(0, 128)
 		defer bus.Unsubscribe(sub)
 
-		var mgr *Manager
-		var err error
-		mgr, err = NewManager(Config{
+		secondStep := make(chan struct{})
+		mgr, err := NewManager(Config{
 			DataDir:               dataDir,
 			ZapretDir:             zapDir,
 			Bus:                   bus,
@@ -678,11 +677,9 @@ func TestAutoProbeDoesNotPublishStaleBestIDOnCatalogChange(t *testing.T) {
 				if strategyID == "general" {
 					return StrategyProbeResult{Passed: true, Score: 5, LatencyMs: 10}, nil
 				}
-				// Upgrade bundle from v1 to v2 during step 2; InstallOrUpdate picks general-alt for v2.
-				if _, uErr := mgr.InstallOrUpdate(ctx, InstallOptions{ConsentGranted: true}); uErr != nil {
-					t.Errorf("InstallOrUpdate mid-probe failed: %v", uErr)
-				}
-				return StrategyProbeResult{Passed: false, LatencyMs: 20}, nil
+				close(secondStep)
+				<-ctx.Done()
+				return StrategyProbeResult{}, ctx.Err()
 			},
 		})
 		if err != nil {
@@ -702,6 +699,17 @@ func TestAutoProbeDoesNotPublishStaleBestIDOnCatalogChange(t *testing.T) {
 		resp, err := mgr.StartAutoProbe(context.Background())
 		if err != nil {
 			t.Fatalf("StartAutoProbe: %v", err)
+		}
+		// An independent request cancels the probe and waits for its slot.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		select {
+		case <-secondStep:
+		case <-ctx.Done():
+			t.Fatal("probe did not reach step 2")
+		}
+		if _, err := mgr.InstallOrUpdate(ctx, InstallOptions{ConsentGranted: true}); err != nil {
+			t.Fatalf("InstallOrUpdate mid-probe failed: %v", err)
 		}
 
 		deadline := time.After(5 * time.Second)

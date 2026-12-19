@@ -203,7 +203,112 @@ func (a *Actor) buildWatchdogStatus(st *actorState, now time.Time) *enginev1.Wat
 	out.StandbyUpdatedAtUnixMs = updatedMs
 	out.StandbyExpiresAtUnixMs = expiresMs
 	out.StandbyUnavailableReason = reason
+	out.Zapret = a.buildZapretWatchdogStatus(st, now)
 	return out
+}
+
+func (a *Actor) buildZapretWatchdogStatus(st *actorState, now time.Time) *enginev1.ZapretWatchdogStatus {
+	if st == nil || a.cfg.zapret == nil ||
+		(st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_HYBRID) {
+		return nil
+	}
+	telemetryActive := isWatchdogTelemetryState(st.state)
+	if provider, ok := a.cfg.zapret.(interface {
+		WatchdogStatus(time.Time) *enginev1.ZapretWatchdogStatus
+	}); ok {
+		zw := provider.WatchdogStatus(now)
+		if zw == nil {
+			return nil
+		}
+		cp, _ := proto.Clone(zw).(*enginev1.ZapretWatchdogStatus)
+		if cp == nil {
+			return nil
+		}
+		cp.Active = telemetryActive && cp.GetActive()
+		if !telemetryActive {
+			if len(cp.GetReserves()) == 0 {
+				cp.ReserveUnavailableReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE
+			}
+			cp.NextHealthCheckUnixMs = 0
+		} else if !st.nextZapretCheckAt.IsZero() {
+			cp.NextHealthCheckUnixMs = st.nextZapretCheckAt.UnixMilli()
+		}
+		return cp
+	}
+	stProto := a.cfg.zapret.Status(a.ctx)
+	if stProto == nil {
+		return nil
+	}
+	reason := enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY
+	if !telemetryActive {
+		reason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE
+	}
+	out := &enginev1.ZapretWatchdogStatus{
+		Active:                   telemetryActive && stProto.GetRunning(),
+		ActiveStrategyId:         stProto.GetActiveStrategyId(),
+		ReserveUnavailableReason: reason,
+	}
+	if out.Active && !st.nextZapretCheckAt.IsZero() {
+		out.NextHealthCheckUnixMs = st.nextZapretCheckAt.UnixMilli()
+	}
+	return out
+}
+
+func formatZapretSwitchTimelineSummary(sw *enginev1.ZapretSwitchRecord) string {
+	if sw == nil {
+		return ""
+	}
+	fromID := sw.GetFromStrategyId()
+	if fromID == "" {
+		fromID = "none"
+	}
+	toID := sw.GetToStrategyId()
+	if toID == "" {
+		toID = "none"
+	}
+	reason := sw.GetReason()
+	suffix := ""
+	if reason != "" {
+		suffix = " (" + reason + ")"
+	}
+	switch sw.GetKind() {
+	case enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED:
+		return fmt.Sprintf("zapret reserve activated: %s -> %s%s", fromID, toID, suffix)
+	case enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED:
+		return fmt.Sprintf("zapret strategy selected: %s -> %s%s", fromID, toID, suffix)
+	case enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED:
+		return fmt.Sprintf("zapret strategy set manually: %s -> %s%s", fromID, toID, suffix)
+	default:
+		return fmt.Sprintf("zapret strategy updated: %s -> %s%s", fromID, toID, suffix)
+	}
+}
+
+func (a *Actor) updateZapretTimelineLocked(st *actorState, wd *enginev1.WatchdogStatus) {
+	if st == nil || wd == nil || wd.GetZapret() == nil {
+		return
+	}
+	sw := wd.GetZapret().GetLastSwitch()
+	if sw == nil || sw.GetTimestampUnixMs() <= 0 || sw.GetTimestampUnixMs() <= st.lastZapretSwitchAt {
+		return
+	}
+	st.lastZapretSwitchAt = sw.GetTimestampUnixMs()
+	if summary := formatZapretSwitchTimelineSummary(sw); summary != "" {
+		a.appendDiagnosticTimelineLocked(st, enginev1.ReasonCode_REASON_CODE_UNSPECIFIED, summary)
+	}
+}
+
+func zapretWatchdogTelemetryEqual(a, b *enginev1.ZapretWatchdogStatus) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	ca, _ := proto.Clone(a).(*enginev1.ZapretWatchdogStatus)
+	cb, _ := proto.Clone(b).(*enginev1.ZapretWatchdogStatus)
+	ca.NextHealthCheckUnixMs = 0
+	cb.NextHealthCheckUnixMs = 0
+	return proto.Equal(ca, cb)
 }
 
 func (a *Actor) evaluateStandbyStatus(
@@ -401,7 +506,8 @@ func (a *Actor) shouldEmitWatchdogTelemetry(st *actorState, wd *enginev1.Watchdo
 		prev.GetStandbyTtlMs() != wd.GetStandbyTtlMs() ||
 		prev.GetStandbyUnavailableReason() != wd.GetStandbyUnavailableReason() ||
 		prev.GetQuarantinedNodesCount() != wd.GetQuarantinedNodesCount() ||
-		!proto.Equal(prev.GetLastAutoSwitch(), wd.GetLastAutoSwitch()) {
+		!proto.Equal(prev.GetLastAutoSwitch(), wd.GetLastAutoSwitch()) ||
+		!zapretWatchdogTelemetryEqual(prev.GetZapret(), wd.GetZapret()) {
 		return true
 	}
 	if wd.GetStandbyNodeTag() != "" && wd.GetStandbyUpdatedAtUnixMs() > 0 && wd.GetStandbyTtlMs() > 0 {
@@ -423,6 +529,7 @@ func (a *Actor) syncWatchdogTelemetry(st *actorState) {
 	statusSnap := a.buildStatusWithNow(st, now)
 	wd := statusSnap.GetWatchdog()
 	a.updateStandbyTimelineLocked(st, wd)
+	a.updateZapretTimelineLocked(st, wd)
 	if !a.shouldEmitWatchdogTelemetry(st, wd, now) {
 		return
 	}

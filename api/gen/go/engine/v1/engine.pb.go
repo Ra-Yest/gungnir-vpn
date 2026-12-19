@@ -982,6 +982,192 @@ func (ZapretIpsetMode) EnumDescriptor() ([]byte, []int) {
 	return file_engine_proto_rawDescGZIP(), []int{15}
 }
 
+type ZapretSelectionMode int32
+
+const (
+	ZapretSelectionMode_ZAPRET_SELECTION_MODE_UNSPECIFIED ZapretSelectionMode = 0
+	ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO        ZapretSelectionMode = 1
+	ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL      ZapretSelectionMode = 2
+)
+
+// Enum value maps for ZapretSelectionMode.
+var (
+	ZapretSelectionMode_name = map[int32]string{
+		0: "ZAPRET_SELECTION_MODE_UNSPECIFIED",
+		1: "ZAPRET_SELECTION_MODE_AUTO",
+		2: "ZAPRET_SELECTION_MODE_MANUAL",
+	}
+	ZapretSelectionMode_value = map[string]int32{
+		"ZAPRET_SELECTION_MODE_UNSPECIFIED": 0,
+		"ZAPRET_SELECTION_MODE_AUTO":        1,
+		"ZAPRET_SELECTION_MODE_MANUAL":      2,
+	}
+)
+
+func (x ZapretSelectionMode) Enum() *ZapretSelectionMode {
+	p := new(ZapretSelectionMode)
+	*p = x
+	return p
+}
+
+func (x ZapretSelectionMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ZapretSelectionMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_engine_proto_enumTypes[16].Descriptor()
+}
+
+func (ZapretSelectionMode) Type() protoreflect.EnumType {
+	return &file_engine_proto_enumTypes[16]
+}
+
+func (x ZapretSelectionMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ZapretSelectionMode.Descriptor instead.
+func (ZapretSelectionMode) EnumDescriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{16}
+}
+
+type ZapretReserveUnavailableReason int32
+
+const (
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED ZapretReserveUnavailableReason = 0
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE    ZapretReserveUnavailableReason = 1
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE    ZapretReserveUnavailableReason = 2
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY   ZapretReserveUnavailableReason = 3
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED     ZapretReserveUnavailableReason = 4
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY       ZapretReserveUnavailableReason = 5
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED ZapretReserveUnavailableReason = 6
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE ZapretReserveUnavailableReason = 7
+	ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING     ZapretReserveUnavailableReason = 8
+)
+
+// Enum value maps for ZapretReserveUnavailableReason.
+var (
+	ZapretReserveUnavailableReason_name = map[int32]string{
+		0: "ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED",
+		1: "ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE",
+		2: "ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE",
+		3: "ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY",
+		4: "ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED",
+		5: "ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY",
+		6: "ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED",
+		7: "ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE",
+		8: "ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING",
+	}
+	ZapretReserveUnavailableReason_value = map[string]int32{
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED": 0,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE":    1,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE":    2,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY":   3,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED":     4,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY":       5,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED": 6,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE": 7,
+		"ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING":     8,
+	}
+)
+
+func (x ZapretReserveUnavailableReason) Enum() *ZapretReserveUnavailableReason {
+	p := new(ZapretReserveUnavailableReason)
+	*p = x
+	return p
+}
+
+func (x ZapretReserveUnavailableReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ZapretReserveUnavailableReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_engine_proto_enumTypes[17].Descriptor()
+}
+
+func (ZapretReserveUnavailableReason) Type() protoreflect.EnumType {
+	return &file_engine_proto_enumTypes[17]
+}
+
+func (x ZapretReserveUnavailableReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ZapretReserveUnavailableReason.Descriptor instead.
+func (ZapretReserveUnavailableReason) EnumDescriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{17}
+}
+
+type ZapretWatchdogEventKind int32
+
+const (
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED         ZapretWatchdogEventKind = 0
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED ZapretWatchdogEventKind = 1
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED ZapretWatchdogEventKind = 2
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED   ZapretWatchdogEventKind = 3
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED    ZapretWatchdogEventKind = 4
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK ZapretWatchdogEventKind = 5
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED         ZapretWatchdogEventKind = 6
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED     ZapretWatchdogEventKind = 7
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET   ZapretWatchdogEventKind = 8
+	ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED     ZapretWatchdogEventKind = 9
+)
+
+// Enum value maps for ZapretWatchdogEventKind.
+var (
+	ZapretWatchdogEventKind_name = map[int32]string{
+		0: "ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED",
+		1: "ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED",
+		2: "ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED",
+		3: "ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED",
+		4: "ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED",
+		5: "ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK",
+		6: "ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED",
+		7: "ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED",
+		8: "ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET",
+		9: "ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED",
+	}
+	ZapretWatchdogEventKind_value = map[string]int32{
+		"ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED":         0,
+		"ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED": 1,
+		"ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED": 2,
+		"ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED":   3,
+		"ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED":    4,
+		"ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK": 5,
+		"ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED":         6,
+		"ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED":     7,
+		"ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET":   8,
+		"ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED":     9,
+	}
+)
+
+func (x ZapretWatchdogEventKind) Enum() *ZapretWatchdogEventKind {
+	p := new(ZapretWatchdogEventKind)
+	*p = x
+	return p
+}
+
+func (x ZapretWatchdogEventKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ZapretWatchdogEventKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_engine_proto_enumTypes[18].Descriptor()
+}
+
+func (ZapretWatchdogEventKind) Type() protoreflect.EnumType {
+	return &file_engine_proto_enumTypes[18]
+}
+
+func (x ZapretWatchdogEventKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ZapretWatchdogEventKind.Descriptor instead.
+func (ZapretWatchdogEventKind) EnumDescriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{18}
+}
+
 type StepTaskKind int32
 
 const (
@@ -1015,11 +1201,11 @@ func (x StepTaskKind) String() string {
 }
 
 func (StepTaskKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_engine_proto_enumTypes[16].Descriptor()
+	return file_engine_proto_enumTypes[19].Descriptor()
 }
 
 func (StepTaskKind) Type() protoreflect.EnumType {
-	return &file_engine_proto_enumTypes[16]
+	return &file_engine_proto_enumTypes[19]
 }
 
 func (x StepTaskKind) Number() protoreflect.EnumNumber {
@@ -1028,7 +1214,7 @@ func (x StepTaskKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StepTaskKind.Descriptor instead.
 func (StepTaskKind) EnumDescriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{16}
+	return file_engine_proto_rawDescGZIP(), []int{19}
 }
 
 type StepStatus int32
@@ -1076,11 +1262,11 @@ func (x StepStatus) String() string {
 }
 
 func (StepStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_engine_proto_enumTypes[17].Descriptor()
+	return file_engine_proto_enumTypes[20].Descriptor()
 }
 
 func (StepStatus) Type() protoreflect.EnumType {
-	return &file_engine_proto_enumTypes[17]
+	return &file_engine_proto_enumTypes[20]
 }
 
 func (x StepStatus) Number() protoreflect.EnumNumber {
@@ -1089,7 +1275,7 @@ func (x StepStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StepStatus.Descriptor instead.
 func (StepStatus) EnumDescriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{17}
+	return file_engine_proto_rawDescGZIP(), []int{20}
 }
 
 // EngineEnvelope is the single top-level wire message sent over Named Pipe IPC.
@@ -2789,6 +2975,406 @@ func (x *WatchdogAutoSwitch) GetReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
+type ZapretReserveStrategy struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	StrategyId       string                 `protobuf:"bytes,1,opt,name=strategy_id,json=strategyId,proto3" json:"strategy_id,omitempty"`
+	Score            int32                  `protobuf:"varint,2,opt,name=score,proto3" json:"score,omitempty"`
+	LatencyMs        int64                  `protobuf:"varint,3,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	VerifiedAtUnixMs int64                  `protobuf:"varint,4,opt,name=verified_at_unix_ms,json=verifiedAtUnixMs,proto3" json:"verified_at_unix_ms,omitempty"`
+	ExpiresAtUnixMs  int64                  `protobuf:"varint,5,opt,name=expires_at_unix_ms,json=expiresAtUnixMs,proto3" json:"expires_at_unix_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ZapretReserveStrategy) Reset() {
+	*x = ZapretReserveStrategy{}
+	mi := &file_engine_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ZapretReserveStrategy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ZapretReserveStrategy) ProtoMessage() {}
+
+func (x *ZapretReserveStrategy) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ZapretReserveStrategy.ProtoReflect.Descriptor instead.
+func (*ZapretReserveStrategy) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ZapretReserveStrategy) GetStrategyId() string {
+	if x != nil {
+		return x.StrategyId
+	}
+	return ""
+}
+
+func (x *ZapretReserveStrategy) GetScore() int32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *ZapretReserveStrategy) GetLatencyMs() int64 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+func (x *ZapretReserveStrategy) GetVerifiedAtUnixMs() int64 {
+	if x != nil {
+		return x.VerifiedAtUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretReserveStrategy) GetExpiresAtUnixMs() int64 {
+	if x != nil {
+		return x.ExpiresAtUnixMs
+	}
+	return 0
+}
+
+type ZapretQuarantinedStrategy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StrategyId    string                 `protobuf:"bytes,1,opt,name=strategy_id,json=strategyId,proto3" json:"strategy_id,omitempty"`
+	UntilUnixMs   int64                  `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3" json:"until_unix_ms,omitempty"`
+	Strikes       uint32                 `protobuf:"varint,3,opt,name=strikes,proto3" json:"strikes,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ZapretQuarantinedStrategy) Reset() {
+	*x = ZapretQuarantinedStrategy{}
+	mi := &file_engine_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ZapretQuarantinedStrategy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ZapretQuarantinedStrategy) ProtoMessage() {}
+
+func (x *ZapretQuarantinedStrategy) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ZapretQuarantinedStrategy.ProtoReflect.Descriptor instead.
+func (*ZapretQuarantinedStrategy) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ZapretQuarantinedStrategy) GetStrategyId() string {
+	if x != nil {
+		return x.StrategyId
+	}
+	return ""
+}
+
+func (x *ZapretQuarantinedStrategy) GetUntilUnixMs() int64 {
+	if x != nil {
+		return x.UntilUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretQuarantinedStrategy) GetStrikes() uint32 {
+	if x != nil {
+		return x.Strikes
+	}
+	return 0
+}
+
+func (x *ZapretQuarantinedStrategy) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ZapretSwitchRecord struct {
+	state           protoimpl.MessageState  `protogen:"open.v1"`
+	TimestampUnixMs int64                   `protobuf:"varint,1,opt,name=timestamp_unix_ms,json=timestampUnixMs,proto3" json:"timestamp_unix_ms,omitempty"`
+	Kind            ZapretWatchdogEventKind `protobuf:"varint,2,opt,name=kind,proto3,enum=gungnir.engine.v1.ZapretWatchdogEventKind" json:"kind,omitempty"`
+	FromStrategyId  string                  `protobuf:"bytes,3,opt,name=from_strategy_id,json=fromStrategyId,proto3" json:"from_strategy_id,omitempty"`
+	ToStrategyId    string                  `protobuf:"bytes,4,opt,name=to_strategy_id,json=toStrategyId,proto3" json:"to_strategy_id,omitempty"`
+	Reason          string                  `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	LatencyMs       int64                   `protobuf:"varint,6,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ZapretSwitchRecord) Reset() {
+	*x = ZapretSwitchRecord{}
+	mi := &file_engine_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ZapretSwitchRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ZapretSwitchRecord) ProtoMessage() {}
+
+func (x *ZapretSwitchRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ZapretSwitchRecord.ProtoReflect.Descriptor instead.
+func (*ZapretSwitchRecord) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ZapretSwitchRecord) GetTimestampUnixMs() int64 {
+	if x != nil {
+		return x.TimestampUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretSwitchRecord) GetKind() ZapretWatchdogEventKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED
+}
+
+func (x *ZapretSwitchRecord) GetFromStrategyId() string {
+	if x != nil {
+		return x.FromStrategyId
+	}
+	return ""
+}
+
+func (x *ZapretSwitchRecord) GetToStrategyId() string {
+	if x != nil {
+		return x.ToStrategyId
+	}
+	return ""
+}
+
+func (x *ZapretSwitchRecord) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ZapretSwitchRecord) GetLatencyMs() int64 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+type ZapretWatchdogStatus struct {
+	state                    protoimpl.MessageState         `protogen:"open.v1"`
+	Active                   bool                           `protobuf:"varint,1,opt,name=active,proto3" json:"active,omitempty"`
+	ActiveStrategyId         string                         `protobuf:"bytes,2,opt,name=active_strategy_id,json=activeStrategyId,proto3" json:"active_strategy_id,omitempty"`
+	ManualMode               bool                           `protobuf:"varint,3,opt,name=manual_mode,json=manualMode,proto3" json:"manual_mode,omitempty"`
+	Reserves                 []*ZapretReserveStrategy       `protobuf:"bytes,4,rep,name=reserves,proto3" json:"reserves,omitempty"`
+	ReserveTtlMs             int64                          `protobuf:"varint,5,opt,name=reserve_ttl_ms,json=reserveTtlMs,proto3" json:"reserve_ttl_ms,omitempty"`
+	ReserveUpdatedAtUnixMs   int64                          `protobuf:"varint,6,opt,name=reserve_updated_at_unix_ms,json=reserveUpdatedAtUnixMs,proto3" json:"reserve_updated_at_unix_ms,omitempty"`
+	ReserveExpiresAtUnixMs   int64                          `protobuf:"varint,7,opt,name=reserve_expires_at_unix_ms,json=reserveExpiresAtUnixMs,proto3" json:"reserve_expires_at_unix_ms,omitempty"`
+	ReserveUnavailableReason ZapretReserveUnavailableReason `protobuf:"varint,8,opt,name=reserve_unavailable_reason,json=reserveUnavailableReason,proto3,enum=gungnir.engine.v1.ZapretReserveUnavailableReason" json:"reserve_unavailable_reason,omitempty"`
+	LastHealthCheckUnixMs    int64                          `protobuf:"varint,9,opt,name=last_health_check_unix_ms,json=lastHealthCheckUnixMs,proto3" json:"last_health_check_unix_ms,omitempty"`
+	LastHealthCheckPassed    bool                           `protobuf:"varint,10,opt,name=last_health_check_passed,json=lastHealthCheckPassed,proto3" json:"last_health_check_passed,omitempty"`
+	LastAutoProbeAtUnixMs    int64                          `protobuf:"varint,11,opt,name=last_auto_probe_at_unix_ms,json=lastAutoProbeAtUnixMs,proto3" json:"last_auto_probe_at_unix_ms,omitempty"`
+	NextHealthCheckUnixMs    int64                          `protobuf:"varint,12,opt,name=next_health_check_unix_ms,json=nextHealthCheckUnixMs,proto3" json:"next_health_check_unix_ms,omitempty"`
+	QuarantinedCount         uint32                         `protobuf:"varint,13,opt,name=quarantined_count,json=quarantinedCount,proto3" json:"quarantined_count,omitempty"`
+	Quarantined              []*ZapretQuarantinedStrategy   `protobuf:"bytes,14,rep,name=quarantined,proto3" json:"quarantined,omitempty"`
+	LastSwitch               *ZapretSwitchRecord            `protobuf:"bytes,15,opt,name=last_switch,json=lastSwitch,proto3" json:"last_switch,omitempty"`
+	History                  []*ZapretSwitchRecord          `protobuf:"bytes,16,rep,name=history,proto3" json:"history,omitempty"`
+	LastReason               string                         `protobuf:"bytes,17,opt,name=last_reason,json=lastReason,proto3" json:"last_reason,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *ZapretWatchdogStatus) Reset() {
+	*x = ZapretWatchdogStatus{}
+	mi := &file_engine_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ZapretWatchdogStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ZapretWatchdogStatus) ProtoMessage() {}
+
+func (x *ZapretWatchdogStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ZapretWatchdogStatus.ProtoReflect.Descriptor instead.
+func (*ZapretWatchdogStatus) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ZapretWatchdogStatus) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *ZapretWatchdogStatus) GetActiveStrategyId() string {
+	if x != nil {
+		return x.ActiveStrategyId
+	}
+	return ""
+}
+
+func (x *ZapretWatchdogStatus) GetManualMode() bool {
+	if x != nil {
+		return x.ManualMode
+	}
+	return false
+}
+
+func (x *ZapretWatchdogStatus) GetReserves() []*ZapretReserveStrategy {
+	if x != nil {
+		return x.Reserves
+	}
+	return nil
+}
+
+func (x *ZapretWatchdogStatus) GetReserveTtlMs() int64 {
+	if x != nil {
+		return x.ReserveTtlMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetReserveUpdatedAtUnixMs() int64 {
+	if x != nil {
+		return x.ReserveUpdatedAtUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetReserveExpiresAtUnixMs() int64 {
+	if x != nil {
+		return x.ReserveExpiresAtUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetReserveUnavailableReason() ZapretReserveUnavailableReason {
+	if x != nil {
+		return x.ReserveUnavailableReason
+	}
+	return ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED
+}
+
+func (x *ZapretWatchdogStatus) GetLastHealthCheckUnixMs() int64 {
+	if x != nil {
+		return x.LastHealthCheckUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetLastHealthCheckPassed() bool {
+	if x != nil {
+		return x.LastHealthCheckPassed
+	}
+	return false
+}
+
+func (x *ZapretWatchdogStatus) GetLastAutoProbeAtUnixMs() int64 {
+	if x != nil {
+		return x.LastAutoProbeAtUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetNextHealthCheckUnixMs() int64 {
+	if x != nil {
+		return x.NextHealthCheckUnixMs
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetQuarantinedCount() uint32 {
+	if x != nil {
+		return x.QuarantinedCount
+	}
+	return 0
+}
+
+func (x *ZapretWatchdogStatus) GetQuarantined() []*ZapretQuarantinedStrategy {
+	if x != nil {
+		return x.Quarantined
+	}
+	return nil
+}
+
+func (x *ZapretWatchdogStatus) GetLastSwitch() *ZapretSwitchRecord {
+	if x != nil {
+		return x.LastSwitch
+	}
+	return nil
+}
+
+func (x *ZapretWatchdogStatus) GetHistory() []*ZapretSwitchRecord {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *ZapretWatchdogStatus) GetLastReason() string {
+	if x != nil {
+		return x.LastReason
+	}
+	return ""
+}
+
 type WatchdogStatus struct {
 	state                    protoimpl.MessageState           `protogen:"open.v1"`
 	Active                   bool                             `protobuf:"varint,1,opt,name=active,proto3" json:"active,omitempty"`
@@ -2803,13 +3389,14 @@ type WatchdogStatus struct {
 	StandbyUnavailableReason WatchdogStandbyUnavailableReason `protobuf:"varint,10,opt,name=standby_unavailable_reason,json=standbyUnavailableReason,proto3,enum=gungnir.engine.v1.WatchdogStandbyUnavailableReason" json:"standby_unavailable_reason,omitempty"`
 	QuarantinedNodesCount    uint32                           `protobuf:"varint,11,opt,name=quarantined_nodes_count,json=quarantinedNodesCount,proto3" json:"quarantined_nodes_count,omitempty"`
 	LastAutoSwitch           *WatchdogAutoSwitch              `protobuf:"bytes,12,opt,name=last_auto_switch,json=lastAutoSwitch,proto3" json:"last_auto_switch,omitempty"`
+	Zapret                   *ZapretWatchdogStatus            `protobuf:"bytes,13,opt,name=zapret,proto3" json:"zapret,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
 
 func (x *WatchdogStatus) Reset() {
 	*x = WatchdogStatus{}
-	mi := &file_engine_proto_msgTypes[6]
+	mi := &file_engine_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2821,7 +3408,7 @@ func (x *WatchdogStatus) String() string {
 func (*WatchdogStatus) ProtoMessage() {}
 
 func (x *WatchdogStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[6]
+	mi := &file_engine_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2834,7 +3421,7 @@ func (x *WatchdogStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchdogStatus.ProtoReflect.Descriptor instead.
 func (*WatchdogStatus) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{6}
+	return file_engine_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WatchdogStatus) GetActive() bool {
@@ -2921,6 +3508,13 @@ func (x *WatchdogStatus) GetLastAutoSwitch() *WatchdogAutoSwitch {
 	return nil
 }
 
+func (x *WatchdogStatus) GetZapret() *ZapretWatchdogStatus {
+	if x != nil {
+		return x.Zapret
+	}
+	return nil
+}
+
 type EngineStatus struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	State              ConnectionState        `protobuf:"varint,1,opt,name=state,proto3,enum=gungnir.engine.v1.ConnectionState" json:"state,omitempty"`
@@ -2944,7 +3538,7 @@ type EngineStatus struct {
 
 func (x *EngineStatus) Reset() {
 	*x = EngineStatus{}
-	mi := &file_engine_proto_msgTypes[7]
+	mi := &file_engine_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2956,7 +3550,7 @@ func (x *EngineStatus) String() string {
 func (*EngineStatus) ProtoMessage() {}
 
 func (x *EngineStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[7]
+	mi := &file_engine_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2969,7 +3563,7 @@ func (x *EngineStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EngineStatus.ProtoReflect.Descriptor instead.
 func (*EngineStatus) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{7}
+	return file_engine_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EngineStatus) GetState() ConnectionState {
@@ -3093,7 +3687,7 @@ type HwidInfo struct {
 
 func (x *HwidInfo) Reset() {
 	*x = HwidInfo{}
-	mi := &file_engine_proto_msgTypes[8]
+	mi := &file_engine_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3105,7 +3699,7 @@ func (x *HwidInfo) String() string {
 func (*HwidInfo) ProtoMessage() {}
 
 func (x *HwidInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[8]
+	mi := &file_engine_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3118,7 +3712,7 @@ func (x *HwidInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HwidInfo.ProtoReflect.Descriptor instead.
 func (*HwidInfo) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{8}
+	return file_engine_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HwidInfo) GetMaskedHwid() string {
@@ -3220,7 +3814,7 @@ type SubscriptionInfo struct {
 
 func (x *SubscriptionInfo) Reset() {
 	*x = SubscriptionInfo{}
-	mi := &file_engine_proto_msgTypes[9]
+	mi := &file_engine_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3232,7 +3826,7 @@ func (x *SubscriptionInfo) String() string {
 func (*SubscriptionInfo) ProtoMessage() {}
 
 func (x *SubscriptionInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[9]
+	mi := &file_engine_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3245,7 +3839,7 @@ func (x *SubscriptionInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscriptionInfo.ProtoReflect.Descriptor instead.
 func (*SubscriptionInfo) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{9}
+	return file_engine_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SubscriptionInfo) GetId() string {
@@ -3503,7 +4097,7 @@ type ServerSummary struct {
 
 func (x *ServerSummary) Reset() {
 	*x = ServerSummary{}
-	mi := &file_engine_proto_msgTypes[10]
+	mi := &file_engine_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3515,7 +4109,7 @@ func (x *ServerSummary) String() string {
 func (*ServerSummary) ProtoMessage() {}
 
 func (x *ServerSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[10]
+	mi := &file_engine_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3528,7 +4122,7 @@ func (x *ServerSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerSummary.ProtoReflect.Descriptor instead.
 func (*ServerSummary) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{10}
+	return file_engine_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ServerSummary) GetEntryId() string {
@@ -3653,7 +4247,7 @@ type DomainRule struct {
 
 func (x *DomainRule) Reset() {
 	*x = DomainRule{}
-	mi := &file_engine_proto_msgTypes[11]
+	mi := &file_engine_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3665,7 +4259,7 @@ func (x *DomainRule) String() string {
 func (*DomainRule) ProtoMessage() {}
 
 func (x *DomainRule) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[11]
+	mi := &file_engine_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3678,7 +4272,7 @@ func (x *DomainRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DomainRule.ProtoReflect.Descriptor instead.
 func (*DomainRule) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{11}
+	return file_engine_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DomainRule) GetPattern() string {
@@ -3710,7 +4304,7 @@ type RulesConfig struct {
 
 func (x *RulesConfig) Reset() {
 	*x = RulesConfig{}
-	mi := &file_engine_proto_msgTypes[12]
+	mi := &file_engine_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3722,7 +4316,7 @@ func (x *RulesConfig) String() string {
 func (*RulesConfig) ProtoMessage() {}
 
 func (x *RulesConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[12]
+	mi := &file_engine_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3735,7 +4329,7 @@ func (x *RulesConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RulesConfig.ProtoReflect.Descriptor instead.
 func (*RulesConfig) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{12}
+	return file_engine_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RulesConfig) GetMode() RulesMode {
@@ -3810,7 +4404,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_engine_proto_msgTypes[13]
+	mi := &file_engine_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3822,7 +4416,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[13]
+	mi := &file_engine_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3835,7 +4429,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{13}
+	return file_engine_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Settings) GetDefaultMode() ConnectionMode {
@@ -3955,7 +4549,7 @@ type ZapretStrategy struct {
 
 func (x *ZapretStrategy) Reset() {
 	*x = ZapretStrategy{}
-	mi := &file_engine_proto_msgTypes[14]
+	mi := &file_engine_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3967,7 +4561,7 @@ func (x *ZapretStrategy) String() string {
 func (*ZapretStrategy) ProtoMessage() {}
 
 func (x *ZapretStrategy) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[14]
+	mi := &file_engine_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3980,7 +4574,7 @@ func (x *ZapretStrategy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZapretStrategy.ProtoReflect.Descriptor instead.
 func (*ZapretStrategy) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{14}
+	return file_engine_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ZapretStrategy) GetId() string {
@@ -4029,7 +4623,7 @@ type ZapretStatus struct {
 
 func (x *ZapretStatus) Reset() {
 	*x = ZapretStatus{}
-	mi := &file_engine_proto_msgTypes[15]
+	mi := &file_engine_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4041,7 +4635,7 @@ func (x *ZapretStatus) String() string {
 func (*ZapretStatus) ProtoMessage() {}
 
 func (x *ZapretStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[15]
+	mi := &file_engine_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4054,7 +4648,7 @@ func (x *ZapretStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZapretStatus.ProtoReflect.Descriptor instead.
 func (*ZapretStatus) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{15}
+	return file_engine_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ZapretStatus) GetInstalled() bool {
@@ -4142,7 +4736,7 @@ type TimelineEntry struct {
 
 func (x *TimelineEntry) Reset() {
 	*x = TimelineEntry{}
-	mi := &file_engine_proto_msgTypes[16]
+	mi := &file_engine_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4154,7 +4748,7 @@ func (x *TimelineEntry) String() string {
 func (*TimelineEntry) ProtoMessage() {}
 
 func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[16]
+	mi := &file_engine_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4167,7 +4761,7 @@ func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry.ProtoReflect.Descriptor instead.
 func (*TimelineEntry) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{16}
+	return file_engine_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TimelineEntry) GetId() uint64 {
@@ -4230,7 +4824,7 @@ type HelloRequest struct {
 
 func (x *HelloRequest) Reset() {
 	*x = HelloRequest{}
-	mi := &file_engine_proto_msgTypes[17]
+	mi := &file_engine_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4242,7 +4836,7 @@ func (x *HelloRequest) String() string {
 func (*HelloRequest) ProtoMessage() {}
 
 func (x *HelloRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[17]
+	mi := &file_engine_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4255,7 +4849,7 @@ func (x *HelloRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloRequest.ProtoReflect.Descriptor instead.
 func (*HelloRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{17}
+	return file_engine_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *HelloRequest) GetProtocolVersion() uint32 {
@@ -4293,7 +4887,7 @@ type HelloResponse struct {
 
 func (x *HelloResponse) Reset() {
 	*x = HelloResponse{}
-	mi := &file_engine_proto_msgTypes[18]
+	mi := &file_engine_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4305,7 +4899,7 @@ func (x *HelloResponse) String() string {
 func (*HelloResponse) ProtoMessage() {}
 
 func (x *HelloResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[18]
+	mi := &file_engine_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4318,7 +4912,7 @@ func (x *HelloResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloResponse.ProtoReflect.Descriptor instead.
 func (*HelloResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{18}
+	return file_engine_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *HelloResponse) GetProtocolVersion() uint32 {
@@ -4373,7 +4967,7 @@ type GetSnapshotRequest struct {
 
 func (x *GetSnapshotRequest) Reset() {
 	*x = GetSnapshotRequest{}
-	mi := &file_engine_proto_msgTypes[19]
+	mi := &file_engine_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4385,7 +4979,7 @@ func (x *GetSnapshotRequest) String() string {
 func (*GetSnapshotRequest) ProtoMessage() {}
 
 func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[19]
+	mi := &file_engine_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4398,7 +4992,7 @@ func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{19}
+	return file_engine_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetSnapshotRequest) GetIncludeServers() bool {
@@ -4432,7 +5026,7 @@ type GetSnapshotResponse struct {
 
 func (x *GetSnapshotResponse) Reset() {
 	*x = GetSnapshotResponse{}
-	mi := &file_engine_proto_msgTypes[20]
+	mi := &file_engine_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4444,7 +5038,7 @@ func (x *GetSnapshotResponse) String() string {
 func (*GetSnapshotResponse) ProtoMessage() {}
 
 func (x *GetSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[20]
+	mi := &file_engine_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4457,7 +5051,7 @@ func (x *GetSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{20}
+	return file_engine_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetSnapshotResponse) GetCurrentSeq() uint64 {
@@ -4534,7 +5128,7 @@ type ConnectRequest struct {
 
 func (x *ConnectRequest) Reset() {
 	*x = ConnectRequest{}
-	mi := &file_engine_proto_msgTypes[21]
+	mi := &file_engine_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4546,7 +5140,7 @@ func (x *ConnectRequest) String() string {
 func (*ConnectRequest) ProtoMessage() {}
 
 func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[21]
+	mi := &file_engine_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4559,7 +5153,7 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{21}
+	return file_engine_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ConnectRequest) GetMode() ConnectionMode {
@@ -4592,7 +5186,7 @@ type ConnectResponse struct {
 
 func (x *ConnectResponse) Reset() {
 	*x = ConnectResponse{}
-	mi := &file_engine_proto_msgTypes[22]
+	mi := &file_engine_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4604,7 +5198,7 @@ func (x *ConnectResponse) String() string {
 func (*ConnectResponse) ProtoMessage() {}
 
 func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[22]
+	mi := &file_engine_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4617,7 +5211,7 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{22}
+	return file_engine_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ConnectResponse) GetStatus() *EngineStatus {
@@ -4635,7 +5229,7 @@ type DisconnectRequest struct {
 
 func (x *DisconnectRequest) Reset() {
 	*x = DisconnectRequest{}
-	mi := &file_engine_proto_msgTypes[23]
+	mi := &file_engine_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4647,7 +5241,7 @@ func (x *DisconnectRequest) String() string {
 func (*DisconnectRequest) ProtoMessage() {}
 
 func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[23]
+	mi := &file_engine_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4660,7 +5254,7 @@ func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{23}
+	return file_engine_proto_rawDescGZIP(), []int{27}
 }
 
 type DisconnectResponse struct {
@@ -4672,7 +5266,7 @@ type DisconnectResponse struct {
 
 func (x *DisconnectResponse) Reset() {
 	*x = DisconnectResponse{}
-	mi := &file_engine_proto_msgTypes[24]
+	mi := &file_engine_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4684,7 +5278,7 @@ func (x *DisconnectResponse) String() string {
 func (*DisconnectResponse) ProtoMessage() {}
 
 func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[24]
+	mi := &file_engine_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4697,7 +5291,7 @@ func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{24}
+	return file_engine_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DisconnectResponse) GetStatus() *EngineStatus {
@@ -4715,7 +5309,7 @@ type ResetErrorRequest struct {
 
 func (x *ResetErrorRequest) Reset() {
 	*x = ResetErrorRequest{}
-	mi := &file_engine_proto_msgTypes[25]
+	mi := &file_engine_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4727,7 +5321,7 @@ func (x *ResetErrorRequest) String() string {
 func (*ResetErrorRequest) ProtoMessage() {}
 
 func (x *ResetErrorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[25]
+	mi := &file_engine_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4740,7 +5334,7 @@ func (x *ResetErrorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetErrorRequest.ProtoReflect.Descriptor instead.
 func (*ResetErrorRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{25}
+	return file_engine_proto_rawDescGZIP(), []int{29}
 }
 
 type ResetErrorResponse struct {
@@ -4752,7 +5346,7 @@ type ResetErrorResponse struct {
 
 func (x *ResetErrorResponse) Reset() {
 	*x = ResetErrorResponse{}
-	mi := &file_engine_proto_msgTypes[26]
+	mi := &file_engine_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4764,7 +5358,7 @@ func (x *ResetErrorResponse) String() string {
 func (*ResetErrorResponse) ProtoMessage() {}
 
 func (x *ResetErrorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[26]
+	mi := &file_engine_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4777,7 +5371,7 @@ func (x *ResetErrorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetErrorResponse.ProtoReflect.Descriptor instead.
 func (*ResetErrorResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{26}
+	return file_engine_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ResetErrorResponse) GetStatus() *EngineStatus {
@@ -4796,7 +5390,7 @@ type SubscribeEventsRequest struct {
 
 func (x *SubscribeEventsRequest) Reset() {
 	*x = SubscribeEventsRequest{}
-	mi := &file_engine_proto_msgTypes[27]
+	mi := &file_engine_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4808,7 +5402,7 @@ func (x *SubscribeEventsRequest) String() string {
 func (*SubscribeEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[27]
+	mi := &file_engine_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4821,7 +5415,7 @@ func (x *SubscribeEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{27}
+	return file_engine_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SubscribeEventsRequest) GetLastSeenSeq() uint64 {
@@ -4841,7 +5435,7 @@ type SubscribeEventsResponse struct {
 
 func (x *SubscribeEventsResponse) Reset() {
 	*x = SubscribeEventsResponse{}
-	mi := &file_engine_proto_msgTypes[28]
+	mi := &file_engine_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4853,7 +5447,7 @@ func (x *SubscribeEventsResponse) String() string {
 func (*SubscribeEventsResponse) ProtoMessage() {}
 
 func (x *SubscribeEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[28]
+	mi := &file_engine_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4866,7 +5460,7 @@ func (x *SubscribeEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeEventsResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeEventsResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{28}
+	return file_engine_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SubscribeEventsResponse) GetCurrentSeq() uint64 {
@@ -4905,7 +5499,7 @@ type EngineEvent struct {
 
 func (x *EngineEvent) Reset() {
 	*x = EngineEvent{}
-	mi := &file_engine_proto_msgTypes[29]
+	mi := &file_engine_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4917,7 +5511,7 @@ func (x *EngineEvent) String() string {
 func (*EngineEvent) ProtoMessage() {}
 
 func (x *EngineEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[29]
+	mi := &file_engine_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4930,7 +5524,7 @@ func (x *EngineEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EngineEvent.ProtoReflect.Descriptor instead.
 func (*EngineEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{29}
+	return file_engine_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *EngineEvent) GetSeq() uint64 {
@@ -5104,7 +5698,7 @@ type EventGap struct {
 
 func (x *EventGap) Reset() {
 	*x = EventGap{}
-	mi := &file_engine_proto_msgTypes[30]
+	mi := &file_engine_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5116,7 +5710,7 @@ func (x *EventGap) String() string {
 func (*EventGap) ProtoMessage() {}
 
 func (x *EventGap) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[30]
+	mi := &file_engine_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5129,7 +5723,7 @@ func (x *EventGap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventGap.ProtoReflect.Descriptor instead.
 func (*EventGap) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{30}
+	return file_engine_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *EventGap) GetExpectedSeq() uint64 {
@@ -5166,7 +5760,7 @@ type StateChangedEvent struct {
 
 func (x *StateChangedEvent) Reset() {
 	*x = StateChangedEvent{}
-	mi := &file_engine_proto_msgTypes[31]
+	mi := &file_engine_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5178,7 +5772,7 @@ func (x *StateChangedEvent) String() string {
 func (*StateChangedEvent) ProtoMessage() {}
 
 func (x *StateChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[31]
+	mi := &file_engine_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5191,7 +5785,7 @@ func (x *StateChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateChangedEvent.ProtoReflect.Descriptor instead.
 func (*StateChangedEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{31}
+	return file_engine_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *StateChangedEvent) GetPreviousState() ConnectionState {
@@ -5243,7 +5837,7 @@ type SpeedEvent struct {
 
 func (x *SpeedEvent) Reset() {
 	*x = SpeedEvent{}
-	mi := &file_engine_proto_msgTypes[32]
+	mi := &file_engine_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5255,7 +5849,7 @@ func (x *SpeedEvent) String() string {
 func (*SpeedEvent) ProtoMessage() {}
 
 func (x *SpeedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[32]
+	mi := &file_engine_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5268,7 +5862,7 @@ func (x *SpeedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedEvent.ProtoReflect.Descriptor instead.
 func (*SpeedEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{32}
+	return file_engine_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SpeedEvent) GetVpnDownBps() uint64 {
@@ -5324,7 +5918,7 @@ type AnnounceEvent struct {
 
 func (x *AnnounceEvent) Reset() {
 	*x = AnnounceEvent{}
-	mi := &file_engine_proto_msgTypes[33]
+	mi := &file_engine_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5336,7 +5930,7 @@ func (x *AnnounceEvent) String() string {
 func (*AnnounceEvent) ProtoMessage() {}
 
 func (x *AnnounceEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[33]
+	mi := &file_engine_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5349,7 +5943,7 @@ func (x *AnnounceEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnounceEvent.ProtoReflect.Descriptor instead.
 func (*AnnounceEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{33}
+	return file_engine_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AnnounceEvent) GetText() string {
@@ -5382,7 +5976,7 @@ type UserInfoEvent struct {
 
 func (x *UserInfoEvent) Reset() {
 	*x = UserInfoEvent{}
-	mi := &file_engine_proto_msgTypes[34]
+	mi := &file_engine_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5394,7 +5988,7 @@ func (x *UserInfoEvent) String() string {
 func (*UserInfoEvent) ProtoMessage() {}
 
 func (x *UserInfoEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[34]
+	mi := &file_engine_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5407,7 +6001,7 @@ func (x *UserInfoEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInfoEvent.ProtoReflect.Descriptor instead.
 func (*UserInfoEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{34}
+	return file_engine_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UserInfoEvent) GetSubscription() *SubscriptionInfo {
@@ -5426,7 +6020,7 @@ type NetChangedEvent struct {
 
 func (x *NetChangedEvent) Reset() {
 	*x = NetChangedEvent{}
-	mi := &file_engine_proto_msgTypes[35]
+	mi := &file_engine_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5438,7 +6032,7 @@ func (x *NetChangedEvent) String() string {
 func (*NetChangedEvent) ProtoMessage() {}
 
 func (x *NetChangedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[35]
+	mi := &file_engine_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5451,7 +6045,7 @@ func (x *NetChangedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetChangedEvent.ProtoReflect.Descriptor instead.
 func (*NetChangedEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{35}
+	return file_engine_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *NetChangedEvent) GetNetwork() *NetworkFingerprint {
@@ -5470,7 +6064,7 @@ type TimelineEvent struct {
 
 func (x *TimelineEvent) Reset() {
 	*x = TimelineEvent{}
-	mi := &file_engine_proto_msgTypes[36]
+	mi := &file_engine_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5482,7 +6076,7 @@ func (x *TimelineEvent) String() string {
 func (*TimelineEvent) ProtoMessage() {}
 
 func (x *TimelineEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[36]
+	mi := &file_engine_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5495,7 +6089,7 @@ func (x *TimelineEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEvent.ProtoReflect.Descriptor instead.
 func (*TimelineEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{36}
+	return file_engine_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *TimelineEvent) GetEntry() *TimelineEntry {
@@ -5525,7 +6119,7 @@ type StepProgressEvent struct {
 
 func (x *StepProgressEvent) Reset() {
 	*x = StepProgressEvent{}
-	mi := &file_engine_proto_msgTypes[37]
+	mi := &file_engine_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5537,7 +6131,7 @@ func (x *StepProgressEvent) String() string {
 func (*StepProgressEvent) ProtoMessage() {}
 
 func (x *StepProgressEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[37]
+	mi := &file_engine_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5550,7 +6144,7 @@ func (x *StepProgressEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepProgressEvent.ProtoReflect.Descriptor instead.
 func (*StepProgressEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{37}
+	return file_engine_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *StepProgressEvent) GetOperationId() string {
@@ -5653,7 +6247,7 @@ type PingProgressEvent struct {
 
 func (x *PingProgressEvent) Reset() {
 	*x = PingProgressEvent{}
-	mi := &file_engine_proto_msgTypes[38]
+	mi := &file_engine_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5665,7 +6259,7 @@ func (x *PingProgressEvent) String() string {
 func (*PingProgressEvent) ProtoMessage() {}
 
 func (x *PingProgressEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[38]
+	mi := &file_engine_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5678,7 +6272,7 @@ func (x *PingProgressEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingProgressEvent.ProtoReflect.Descriptor instead.
 func (*PingProgressEvent) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{38}
+	return file_engine_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *PingProgressEvent) GetOperationId() string {
@@ -5747,7 +6341,7 @@ type AddSubscriptionRequest struct {
 
 func (x *AddSubscriptionRequest) Reset() {
 	*x = AddSubscriptionRequest{}
-	mi := &file_engine_proto_msgTypes[39]
+	mi := &file_engine_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5759,7 +6353,7 @@ func (x *AddSubscriptionRequest) String() string {
 func (*AddSubscriptionRequest) ProtoMessage() {}
 
 func (x *AddSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[39]
+	mi := &file_engine_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5772,7 +6366,7 @@ func (x *AddSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*AddSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{39}
+	return file_engine_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AddSubscriptionRequest) GetUrl() string {
@@ -5800,7 +6394,7 @@ type AddSubscriptionResponse struct {
 
 func (x *AddSubscriptionResponse) Reset() {
 	*x = AddSubscriptionResponse{}
-	mi := &file_engine_proto_msgTypes[40]
+	mi := &file_engine_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5812,7 +6406,7 @@ func (x *AddSubscriptionResponse) String() string {
 func (*AddSubscriptionResponse) ProtoMessage() {}
 
 func (x *AddSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[40]
+	mi := &file_engine_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5825,7 +6419,7 @@ func (x *AddSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*AddSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{40}
+	return file_engine_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AddSubscriptionResponse) GetSubscription() *SubscriptionInfo {
@@ -5859,7 +6453,7 @@ type RefreshSubscriptionRequest struct {
 
 func (x *RefreshSubscriptionRequest) Reset() {
 	*x = RefreshSubscriptionRequest{}
-	mi := &file_engine_proto_msgTypes[41]
+	mi := &file_engine_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5871,7 +6465,7 @@ func (x *RefreshSubscriptionRequest) String() string {
 func (*RefreshSubscriptionRequest) ProtoMessage() {}
 
 func (x *RefreshSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[41]
+	mi := &file_engine_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5884,7 +6478,7 @@ func (x *RefreshSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*RefreshSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{41}
+	return file_engine_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RefreshSubscriptionRequest) GetSubscriptionId() string {
@@ -5912,7 +6506,7 @@ type RefreshSubscriptionResponse struct {
 
 func (x *RefreshSubscriptionResponse) Reset() {
 	*x = RefreshSubscriptionResponse{}
-	mi := &file_engine_proto_msgTypes[42]
+	mi := &file_engine_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5924,7 +6518,7 @@ func (x *RefreshSubscriptionResponse) String() string {
 func (*RefreshSubscriptionResponse) ProtoMessage() {}
 
 func (x *RefreshSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[42]
+	mi := &file_engine_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5937,7 +6531,7 @@ func (x *RefreshSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*RefreshSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{42}
+	return file_engine_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RefreshSubscriptionResponse) GetSubscription() *SubscriptionInfo {
@@ -5970,7 +6564,7 @@ type DeleteSubscriptionRequest struct {
 
 func (x *DeleteSubscriptionRequest) Reset() {
 	*x = DeleteSubscriptionRequest{}
-	mi := &file_engine_proto_msgTypes[43]
+	mi := &file_engine_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5982,7 +6576,7 @@ func (x *DeleteSubscriptionRequest) String() string {
 func (*DeleteSubscriptionRequest) ProtoMessage() {}
 
 func (x *DeleteSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[43]
+	mi := &file_engine_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5995,7 +6589,7 @@ func (x *DeleteSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{43}
+	return file_engine_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *DeleteSubscriptionRequest) GetSubscriptionId() string {
@@ -6014,7 +6608,7 @@ type DeleteSubscriptionResponse struct {
 
 func (x *DeleteSubscriptionResponse) Reset() {
 	*x = DeleteSubscriptionResponse{}
-	mi := &file_engine_proto_msgTypes[44]
+	mi := &file_engine_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6026,7 +6620,7 @@ func (x *DeleteSubscriptionResponse) String() string {
 func (*DeleteSubscriptionResponse) ProtoMessage() {}
 
 func (x *DeleteSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[44]
+	mi := &file_engine_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6039,7 +6633,7 @@ func (x *DeleteSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{44}
+	return file_engine_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *DeleteSubscriptionResponse) GetDeleted() bool {
@@ -6058,7 +6652,7 @@ type SetActiveSubscriptionRequest struct {
 
 func (x *SetActiveSubscriptionRequest) Reset() {
 	*x = SetActiveSubscriptionRequest{}
-	mi := &file_engine_proto_msgTypes[45]
+	mi := &file_engine_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6070,7 +6664,7 @@ func (x *SetActiveSubscriptionRequest) String() string {
 func (*SetActiveSubscriptionRequest) ProtoMessage() {}
 
 func (x *SetActiveSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[45]
+	mi := &file_engine_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6083,7 +6677,7 @@ func (x *SetActiveSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetActiveSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*SetActiveSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{45}
+	return file_engine_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SetActiveSubscriptionRequest) GetSubscriptionId() string {
@@ -6102,7 +6696,7 @@ type SetActiveSubscriptionResponse struct {
 
 func (x *SetActiveSubscriptionResponse) Reset() {
 	*x = SetActiveSubscriptionResponse{}
-	mi := &file_engine_proto_msgTypes[46]
+	mi := &file_engine_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6114,7 +6708,7 @@ func (x *SetActiveSubscriptionResponse) String() string {
 func (*SetActiveSubscriptionResponse) ProtoMessage() {}
 
 func (x *SetActiveSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[46]
+	mi := &file_engine_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6127,7 +6721,7 @@ func (x *SetActiveSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetActiveSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*SetActiveSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{46}
+	return file_engine_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SetActiveSubscriptionResponse) GetActiveSubscriptionId() string {
@@ -6147,7 +6741,7 @@ type AddManualServerRequest struct {
 
 func (x *AddManualServerRequest) Reset() {
 	*x = AddManualServerRequest{}
-	mi := &file_engine_proto_msgTypes[47]
+	mi := &file_engine_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6159,7 +6753,7 @@ func (x *AddManualServerRequest) String() string {
 func (*AddManualServerRequest) ProtoMessage() {}
 
 func (x *AddManualServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[47]
+	mi := &file_engine_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6172,7 +6766,7 @@ func (x *AddManualServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddManualServerRequest.ProtoReflect.Descriptor instead.
 func (*AddManualServerRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{47}
+	return file_engine_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AddManualServerRequest) GetUri() string {
@@ -6198,7 +6792,7 @@ type AddManualServerResponse struct {
 
 func (x *AddManualServerResponse) Reset() {
 	*x = AddManualServerResponse{}
-	mi := &file_engine_proto_msgTypes[48]
+	mi := &file_engine_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6210,7 +6804,7 @@ func (x *AddManualServerResponse) String() string {
 func (*AddManualServerResponse) ProtoMessage() {}
 
 func (x *AddManualServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[48]
+	mi := &file_engine_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6223,7 +6817,7 @@ func (x *AddManualServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddManualServerResponse.ProtoReflect.Descriptor instead.
 func (*AddManualServerResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{48}
+	return file_engine_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *AddManualServerResponse) GetServer() *ServerSummary {
@@ -6242,7 +6836,7 @@ type DeleteManualServerRequest struct {
 
 func (x *DeleteManualServerRequest) Reset() {
 	*x = DeleteManualServerRequest{}
-	mi := &file_engine_proto_msgTypes[49]
+	mi := &file_engine_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6254,7 +6848,7 @@ func (x *DeleteManualServerRequest) String() string {
 func (*DeleteManualServerRequest) ProtoMessage() {}
 
 func (x *DeleteManualServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[49]
+	mi := &file_engine_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6267,7 +6861,7 @@ func (x *DeleteManualServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteManualServerRequest.ProtoReflect.Descriptor instead.
 func (*DeleteManualServerRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{49}
+	return file_engine_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *DeleteManualServerRequest) GetServerId() string {
@@ -6286,7 +6880,7 @@ type DeleteManualServerResponse struct {
 
 func (x *DeleteManualServerResponse) Reset() {
 	*x = DeleteManualServerResponse{}
-	mi := &file_engine_proto_msgTypes[50]
+	mi := &file_engine_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6298,7 +6892,7 @@ func (x *DeleteManualServerResponse) String() string {
 func (*DeleteManualServerResponse) ProtoMessage() {}
 
 func (x *DeleteManualServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[50]
+	mi := &file_engine_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6311,7 +6905,7 @@ func (x *DeleteManualServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteManualServerResponse.ProtoReflect.Descriptor instead.
 func (*DeleteManualServerResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{50}
+	return file_engine_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *DeleteManualServerResponse) GetDeleted() bool {
@@ -6330,7 +6924,7 @@ type ExportSettingsBackupRequest struct {
 
 func (x *ExportSettingsBackupRequest) Reset() {
 	*x = ExportSettingsBackupRequest{}
-	mi := &file_engine_proto_msgTypes[51]
+	mi := &file_engine_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6342,7 +6936,7 @@ func (x *ExportSettingsBackupRequest) String() string {
 func (*ExportSettingsBackupRequest) ProtoMessage() {}
 
 func (x *ExportSettingsBackupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[51]
+	mi := &file_engine_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6355,7 +6949,7 @@ func (x *ExportSettingsBackupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSettingsBackupRequest.ProtoReflect.Descriptor instead.
 func (*ExportSettingsBackupRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{51}
+	return file_engine_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ExportSettingsBackupRequest) GetIncludeSecrets() bool {
@@ -6374,7 +6968,7 @@ type ExportSettingsBackupResponse struct {
 
 func (x *ExportSettingsBackupResponse) Reset() {
 	*x = ExportSettingsBackupResponse{}
-	mi := &file_engine_proto_msgTypes[52]
+	mi := &file_engine_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6386,7 +6980,7 @@ func (x *ExportSettingsBackupResponse) String() string {
 func (*ExportSettingsBackupResponse) ProtoMessage() {}
 
 func (x *ExportSettingsBackupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[52]
+	mi := &file_engine_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6399,7 +6993,7 @@ func (x *ExportSettingsBackupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSettingsBackupResponse.ProtoReflect.Descriptor instead.
 func (*ExportSettingsBackupResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{52}
+	return file_engine_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ExportSettingsBackupResponse) GetPayload() []byte {
@@ -6418,7 +7012,7 @@ type ImportSettingsBackupRequest struct {
 
 func (x *ImportSettingsBackupRequest) Reset() {
 	*x = ImportSettingsBackupRequest{}
-	mi := &file_engine_proto_msgTypes[53]
+	mi := &file_engine_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6430,7 +7024,7 @@ func (x *ImportSettingsBackupRequest) String() string {
 func (*ImportSettingsBackupRequest) ProtoMessage() {}
 
 func (x *ImportSettingsBackupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[53]
+	mi := &file_engine_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6443,7 +7037,7 @@ func (x *ImportSettingsBackupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportSettingsBackupRequest.ProtoReflect.Descriptor instead.
 func (*ImportSettingsBackupRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{53}
+	return file_engine_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ImportSettingsBackupRequest) GetPayload() []byte {
@@ -6463,7 +7057,7 @@ type ImportSettingsBackupResponse struct {
 
 func (x *ImportSettingsBackupResponse) Reset() {
 	*x = ImportSettingsBackupResponse{}
-	mi := &file_engine_proto_msgTypes[54]
+	mi := &file_engine_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6475,7 +7069,7 @@ func (x *ImportSettingsBackupResponse) String() string {
 func (*ImportSettingsBackupResponse) ProtoMessage() {}
 
 func (x *ImportSettingsBackupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[54]
+	mi := &file_engine_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6488,7 +7082,7 @@ func (x *ImportSettingsBackupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportSettingsBackupResponse.ProtoReflect.Descriptor instead.
 func (*ImportSettingsBackupResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{54}
+	return file_engine_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ImportSettingsBackupResponse) GetSubscriptionsImported() uint32 {
@@ -6516,7 +7110,7 @@ type ListServersRequest struct {
 
 func (x *ListServersRequest) Reset() {
 	*x = ListServersRequest{}
-	mi := &file_engine_proto_msgTypes[55]
+	mi := &file_engine_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6528,7 +7122,7 @@ func (x *ListServersRequest) String() string {
 func (*ListServersRequest) ProtoMessage() {}
 
 func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[55]
+	mi := &file_engine_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6541,7 +7135,7 @@ func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersRequest.ProtoReflect.Descriptor instead.
 func (*ListServersRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{55}
+	return file_engine_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListServersRequest) GetSubscriptionId() string {
@@ -6576,7 +7170,7 @@ type ListServersResponse struct {
 
 func (x *ListServersResponse) Reset() {
 	*x = ListServersResponse{}
-	mi := &file_engine_proto_msgTypes[56]
+	mi := &file_engine_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6588,7 +7182,7 @@ func (x *ListServersResponse) String() string {
 func (*ListServersResponse) ProtoMessage() {}
 
 func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[56]
+	mi := &file_engine_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6601,7 +7195,7 @@ func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersResponse.ProtoReflect.Descriptor instead.
 func (*ListServersResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{56}
+	return file_engine_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListServersResponse) GetServers() []*ServerSummary {
@@ -6635,7 +7229,7 @@ type SelectServerRequest struct {
 
 func (x *SelectServerRequest) Reset() {
 	*x = SelectServerRequest{}
-	mi := &file_engine_proto_msgTypes[57]
+	mi := &file_engine_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6647,7 +7241,7 @@ func (x *SelectServerRequest) String() string {
 func (*SelectServerRequest) ProtoMessage() {}
 
 func (x *SelectServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[57]
+	mi := &file_engine_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6660,7 +7254,7 @@ func (x *SelectServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectServerRequest.ProtoReflect.Descriptor instead.
 func (*SelectServerRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{57}
+	return file_engine_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *SelectServerRequest) GetEntryId() string {
@@ -6687,7 +7281,7 @@ type SelectServerResponse struct {
 
 func (x *SelectServerResponse) Reset() {
 	*x = SelectServerResponse{}
-	mi := &file_engine_proto_msgTypes[58]
+	mi := &file_engine_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6699,7 +7293,7 @@ func (x *SelectServerResponse) String() string {
 func (*SelectServerResponse) ProtoMessage() {}
 
 func (x *SelectServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[58]
+	mi := &file_engine_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6712,7 +7306,7 @@ func (x *SelectServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectServerResponse.ProtoReflect.Descriptor instead.
 func (*SelectServerResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{58}
+	return file_engine_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SelectServerResponse) GetActiveEntryId() string {
@@ -6739,7 +7333,7 @@ type ToggleFavoriteRequest struct {
 
 func (x *ToggleFavoriteRequest) Reset() {
 	*x = ToggleFavoriteRequest{}
-	mi := &file_engine_proto_msgTypes[59]
+	mi := &file_engine_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6751,7 +7345,7 @@ func (x *ToggleFavoriteRequest) String() string {
 func (*ToggleFavoriteRequest) ProtoMessage() {}
 
 func (x *ToggleFavoriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[59]
+	mi := &file_engine_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6764,7 +7358,7 @@ func (x *ToggleFavoriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleFavoriteRequest.ProtoReflect.Descriptor instead.
 func (*ToggleFavoriteRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{59}
+	return file_engine_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ToggleFavoriteRequest) GetEntryId() string {
@@ -6791,7 +7385,7 @@ type ToggleFavoriteResponse struct {
 
 func (x *ToggleFavoriteResponse) Reset() {
 	*x = ToggleFavoriteResponse{}
-	mi := &file_engine_proto_msgTypes[60]
+	mi := &file_engine_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6803,7 +7397,7 @@ func (x *ToggleFavoriteResponse) String() string {
 func (*ToggleFavoriteResponse) ProtoMessage() {}
 
 func (x *ToggleFavoriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[60]
+	mi := &file_engine_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6816,7 +7410,7 @@ func (x *ToggleFavoriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleFavoriteResponse.ProtoReflect.Descriptor instead.
 func (*ToggleFavoriteResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{60}
+	return file_engine_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ToggleFavoriteResponse) GetEntryId() string {
@@ -6843,7 +7437,7 @@ type PingServersRequest struct {
 
 func (x *PingServersRequest) Reset() {
 	*x = PingServersRequest{}
-	mi := &file_engine_proto_msgTypes[61]
+	mi := &file_engine_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6855,7 +7449,7 @@ func (x *PingServersRequest) String() string {
 func (*PingServersRequest) ProtoMessage() {}
 
 func (x *PingServersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[61]
+	mi := &file_engine_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6868,7 +7462,7 @@ func (x *PingServersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingServersRequest.ProtoReflect.Descriptor instead.
 func (*PingServersRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{61}
+	return file_engine_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *PingServersRequest) GetEntryIds() []string {
@@ -6895,7 +7489,7 @@ type PingServersResponse struct {
 
 func (x *PingServersResponse) Reset() {
 	*x = PingServersResponse{}
-	mi := &file_engine_proto_msgTypes[62]
+	mi := &file_engine_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6907,7 +7501,7 @@ func (x *PingServersResponse) String() string {
 func (*PingServersResponse) ProtoMessage() {}
 
 func (x *PingServersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[62]
+	mi := &file_engine_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6920,7 +7514,7 @@ func (x *PingServersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingServersResponse.ProtoReflect.Descriptor instead.
 func (*PingServersResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{62}
+	return file_engine_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *PingServersResponse) GetOperationId() string {
@@ -6946,7 +7540,7 @@ type CancelPingRequest struct {
 
 func (x *CancelPingRequest) Reset() {
 	*x = CancelPingRequest{}
-	mi := &file_engine_proto_msgTypes[63]
+	mi := &file_engine_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6958,7 +7552,7 @@ func (x *CancelPingRequest) String() string {
 func (*CancelPingRequest) ProtoMessage() {}
 
 func (x *CancelPingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[63]
+	mi := &file_engine_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6971,7 +7565,7 @@ func (x *CancelPingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelPingRequest.ProtoReflect.Descriptor instead.
 func (*CancelPingRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{63}
+	return file_engine_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CancelPingRequest) GetOperationId() string {
@@ -6990,7 +7584,7 @@ type CancelPingResponse struct {
 
 func (x *CancelPingResponse) Reset() {
 	*x = CancelPingResponse{}
-	mi := &file_engine_proto_msgTypes[64]
+	mi := &file_engine_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7002,7 +7596,7 @@ func (x *CancelPingResponse) String() string {
 func (*CancelPingResponse) ProtoMessage() {}
 
 func (x *CancelPingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[64]
+	mi := &file_engine_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7015,7 +7609,7 @@ func (x *CancelPingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelPingResponse.ProtoReflect.Descriptor instead.
 func (*CancelPingResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{64}
+	return file_engine_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *CancelPingResponse) GetCancelled() bool {
@@ -7033,7 +7627,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_engine_proto_msgTypes[65]
+	mi := &file_engine_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7045,7 +7639,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[65]
+	mi := &file_engine_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7058,7 +7652,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{65}
+	return file_engine_proto_rawDescGZIP(), []int{69}
 }
 
 type GetSettingsResponse struct {
@@ -7070,7 +7664,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_engine_proto_msgTypes[66]
+	mi := &file_engine_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7082,7 +7676,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[66]
+	mi := &file_engine_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7095,7 +7689,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{66}
+	return file_engine_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetSettingsResponse) GetSettings() *Settings {
@@ -7114,7 +7708,7 @@ type SetSettingsRequest struct {
 
 func (x *SetSettingsRequest) Reset() {
 	*x = SetSettingsRequest{}
-	mi := &file_engine_proto_msgTypes[67]
+	mi := &file_engine_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7126,7 +7720,7 @@ func (x *SetSettingsRequest) String() string {
 func (*SetSettingsRequest) ProtoMessage() {}
 
 func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[67]
+	mi := &file_engine_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7139,7 +7733,7 @@ func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{67}
+	return file_engine_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *SetSettingsRequest) GetSettings() *Settings {
@@ -7159,7 +7753,7 @@ type SetSettingsResponse struct {
 
 func (x *SetSettingsResponse) Reset() {
 	*x = SetSettingsResponse{}
-	mi := &file_engine_proto_msgTypes[68]
+	mi := &file_engine_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7171,7 +7765,7 @@ func (x *SetSettingsResponse) String() string {
 func (*SetSettingsResponse) ProtoMessage() {}
 
 func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[68]
+	mi := &file_engine_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7184,7 +7778,7 @@ func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*SetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{68}
+	return file_engine_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *SetSettingsResponse) GetSettings() *Settings {
@@ -7211,7 +7805,7 @@ type ResetHwidRequest struct {
 
 func (x *ResetHwidRequest) Reset() {
 	*x = ResetHwidRequest{}
-	mi := &file_engine_proto_msgTypes[69]
+	mi := &file_engine_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7223,7 +7817,7 @@ func (x *ResetHwidRequest) String() string {
 func (*ResetHwidRequest) ProtoMessage() {}
 
 func (x *ResetHwidRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[69]
+	mi := &file_engine_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7236,7 +7830,7 @@ func (x *ResetHwidRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetHwidRequest.ProtoReflect.Descriptor instead.
 func (*ResetHwidRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{69}
+	return file_engine_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ResetHwidRequest) GetSubscriptionId() string {
@@ -7262,7 +7856,7 @@ type ResetHwidResponse struct {
 
 func (x *ResetHwidResponse) Reset() {
 	*x = ResetHwidResponse{}
-	mi := &file_engine_proto_msgTypes[70]
+	mi := &file_engine_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7274,7 +7868,7 @@ func (x *ResetHwidResponse) String() string {
 func (*ResetHwidResponse) ProtoMessage() {}
 
 func (x *ResetHwidResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[70]
+	mi := &file_engine_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7287,7 +7881,7 @@ func (x *ResetHwidResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetHwidResponse.ProtoReflect.Descriptor instead.
 func (*ResetHwidResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{70}
+	return file_engine_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ResetHwidResponse) GetHwid() *HwidInfo {
@@ -7310,7 +7904,7 @@ type TestRouteRequest struct {
 
 func (x *TestRouteRequest) Reset() {
 	*x = TestRouteRequest{}
-	mi := &file_engine_proto_msgTypes[71]
+	mi := &file_engine_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7322,7 +7916,7 @@ func (x *TestRouteRequest) String() string {
 func (*TestRouteRequest) ProtoMessage() {}
 
 func (x *TestRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[71]
+	mi := &file_engine_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7335,7 +7929,7 @@ func (x *TestRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRouteRequest.ProtoReflect.Descriptor instead.
 func (*TestRouteRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{71}
+	return file_engine_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *TestRouteRequest) GetDomain() string {
@@ -7385,7 +7979,7 @@ type TestRouteResponse struct {
 
 func (x *TestRouteResponse) Reset() {
 	*x = TestRouteResponse{}
-	mi := &file_engine_proto_msgTypes[72]
+	mi := &file_engine_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7397,7 +7991,7 @@ func (x *TestRouteResponse) String() string {
 func (*TestRouteResponse) ProtoMessage() {}
 
 func (x *TestRouteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[72]
+	mi := &file_engine_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7410,7 +8004,7 @@ func (x *TestRouteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRouteResponse.ProtoReflect.Descriptor instead.
 func (*TestRouteResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{72}
+	return file_engine_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *TestRouteResponse) GetOutboundTag() string {
@@ -7449,7 +8043,7 @@ type GetZapretStatusRequest struct {
 
 func (x *GetZapretStatusRequest) Reset() {
 	*x = GetZapretStatusRequest{}
-	mi := &file_engine_proto_msgTypes[73]
+	mi := &file_engine_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7461,7 +8055,7 @@ func (x *GetZapretStatusRequest) String() string {
 func (*GetZapretStatusRequest) ProtoMessage() {}
 
 func (x *GetZapretStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[73]
+	mi := &file_engine_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7474,7 +8068,7 @@ func (x *GetZapretStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetZapretStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetZapretStatusRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{73}
+	return file_engine_proto_rawDescGZIP(), []int{77}
 }
 
 type GetZapretStatusResponse struct {
@@ -7486,7 +8080,7 @@ type GetZapretStatusResponse struct {
 
 func (x *GetZapretStatusResponse) Reset() {
 	*x = GetZapretStatusResponse{}
-	mi := &file_engine_proto_msgTypes[74]
+	mi := &file_engine_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7498,7 +8092,7 @@ func (x *GetZapretStatusResponse) String() string {
 func (*GetZapretStatusResponse) ProtoMessage() {}
 
 func (x *GetZapretStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[74]
+	mi := &file_engine_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7511,7 +8105,7 @@ func (x *GetZapretStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetZapretStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetZapretStatusResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{74}
+	return file_engine_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetZapretStatusResponse) GetStatus() *ZapretStatus {
@@ -7526,13 +8120,14 @@ type SetZapretConfigRequest struct {
 	StrategyId     string                 `protobuf:"bytes,1,opt,name=strategy_id,json=strategyId,proto3" json:"strategy_id,omitempty"`
 	GameFilterMode ZapretGameFilterMode   `protobuf:"varint,2,opt,name=game_filter_mode,json=gameFilterMode,proto3,enum=gungnir.engine.v1.ZapretGameFilterMode" json:"game_filter_mode,omitempty"`
 	IpsetMode      ZapretIpsetMode        `protobuf:"varint,3,opt,name=ipset_mode,json=ipsetMode,proto3,enum=gungnir.engine.v1.ZapretIpsetMode" json:"ipset_mode,omitempty"`
+	SelectionMode  ZapretSelectionMode    `protobuf:"varint,4,opt,name=selection_mode,json=selectionMode,proto3,enum=gungnir.engine.v1.ZapretSelectionMode" json:"selection_mode,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SetZapretConfigRequest) Reset() {
 	*x = SetZapretConfigRequest{}
-	mi := &file_engine_proto_msgTypes[75]
+	mi := &file_engine_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7544,7 +8139,7 @@ func (x *SetZapretConfigRequest) String() string {
 func (*SetZapretConfigRequest) ProtoMessage() {}
 
 func (x *SetZapretConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[75]
+	mi := &file_engine_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7557,7 +8152,7 @@ func (x *SetZapretConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetZapretConfigRequest.ProtoReflect.Descriptor instead.
 func (*SetZapretConfigRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{75}
+	return file_engine_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *SetZapretConfigRequest) GetStrategyId() string {
@@ -7581,6 +8176,13 @@ func (x *SetZapretConfigRequest) GetIpsetMode() ZapretIpsetMode {
 	return ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED
 }
 
+func (x *SetZapretConfigRequest) GetSelectionMode() ZapretSelectionMode {
+	if x != nil {
+		return x.SelectionMode
+	}
+	return ZapretSelectionMode_ZAPRET_SELECTION_MODE_UNSPECIFIED
+}
+
 type SetZapretConfigResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        *ZapretStatus          `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
@@ -7590,7 +8192,7 @@ type SetZapretConfigResponse struct {
 
 func (x *SetZapretConfigResponse) Reset() {
 	*x = SetZapretConfigResponse{}
-	mi := &file_engine_proto_msgTypes[76]
+	mi := &file_engine_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7602,7 +8204,7 @@ func (x *SetZapretConfigResponse) String() string {
 func (*SetZapretConfigResponse) ProtoMessage() {}
 
 func (x *SetZapretConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[76]
+	mi := &file_engine_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7615,7 +8217,7 @@ func (x *SetZapretConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetZapretConfigResponse.ProtoReflect.Descriptor instead.
 func (*SetZapretConfigResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{76}
+	return file_engine_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SetZapretConfigResponse) GetStatus() *ZapretStatus {
@@ -7634,7 +8236,7 @@ type InstallOrUpdateZapretRequest struct {
 
 func (x *InstallOrUpdateZapretRequest) Reset() {
 	*x = InstallOrUpdateZapretRequest{}
-	mi := &file_engine_proto_msgTypes[77]
+	mi := &file_engine_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7646,7 +8248,7 @@ func (x *InstallOrUpdateZapretRequest) String() string {
 func (*InstallOrUpdateZapretRequest) ProtoMessage() {}
 
 func (x *InstallOrUpdateZapretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[77]
+	mi := &file_engine_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7659,7 +8261,7 @@ func (x *InstallOrUpdateZapretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallOrUpdateZapretRequest.ProtoReflect.Descriptor instead.
 func (*InstallOrUpdateZapretRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{77}
+	return file_engine_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *InstallOrUpdateZapretRequest) GetForce() bool {
@@ -7679,7 +8281,7 @@ type InstallOrUpdateZapretResponse struct {
 
 func (x *InstallOrUpdateZapretResponse) Reset() {
 	*x = InstallOrUpdateZapretResponse{}
-	mi := &file_engine_proto_msgTypes[78]
+	mi := &file_engine_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7691,7 +8293,7 @@ func (x *InstallOrUpdateZapretResponse) String() string {
 func (*InstallOrUpdateZapretResponse) ProtoMessage() {}
 
 func (x *InstallOrUpdateZapretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[78]
+	mi := &file_engine_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7704,7 +8306,7 @@ func (x *InstallOrUpdateZapretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallOrUpdateZapretResponse.ProtoReflect.Descriptor instead.
 func (*InstallOrUpdateZapretResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{78}
+	return file_engine_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *InstallOrUpdateZapretResponse) GetOperationId() string {
@@ -7729,7 +8331,7 @@ type RollbackZapretRequest struct {
 
 func (x *RollbackZapretRequest) Reset() {
 	*x = RollbackZapretRequest{}
-	mi := &file_engine_proto_msgTypes[79]
+	mi := &file_engine_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7741,7 +8343,7 @@ func (x *RollbackZapretRequest) String() string {
 func (*RollbackZapretRequest) ProtoMessage() {}
 
 func (x *RollbackZapretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[79]
+	mi := &file_engine_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7754,7 +8356,7 @@ func (x *RollbackZapretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackZapretRequest.ProtoReflect.Descriptor instead.
 func (*RollbackZapretRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{79}
+	return file_engine_proto_rawDescGZIP(), []int{83}
 }
 
 type RollbackZapretResponse struct {
@@ -7766,7 +8368,7 @@ type RollbackZapretResponse struct {
 
 func (x *RollbackZapretResponse) Reset() {
 	*x = RollbackZapretResponse{}
-	mi := &file_engine_proto_msgTypes[80]
+	mi := &file_engine_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7778,7 +8380,7 @@ func (x *RollbackZapretResponse) String() string {
 func (*RollbackZapretResponse) ProtoMessage() {}
 
 func (x *RollbackZapretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[80]
+	mi := &file_engine_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7791,7 +8393,7 @@ func (x *RollbackZapretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackZapretResponse.ProtoReflect.Descriptor instead.
 func (*RollbackZapretResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{80}
+	return file_engine_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *RollbackZapretResponse) GetStatus() *ZapretStatus {
@@ -7809,7 +8411,7 @@ type ReadZapretUserListRequest struct {
 
 func (x *ReadZapretUserListRequest) Reset() {
 	*x = ReadZapretUserListRequest{}
-	mi := &file_engine_proto_msgTypes[81]
+	mi := &file_engine_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7821,7 +8423,7 @@ func (x *ReadZapretUserListRequest) String() string {
 func (*ReadZapretUserListRequest) ProtoMessage() {}
 
 func (x *ReadZapretUserListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[81]
+	mi := &file_engine_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7834,7 +8436,7 @@ func (x *ReadZapretUserListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadZapretUserListRequest.ProtoReflect.Descriptor instead.
 func (*ReadZapretUserListRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{81}
+	return file_engine_proto_rawDescGZIP(), []int{85}
 }
 
 type ReadZapretUserListResponse struct {
@@ -7847,7 +8449,7 @@ type ReadZapretUserListResponse struct {
 
 func (x *ReadZapretUserListResponse) Reset() {
 	*x = ReadZapretUserListResponse{}
-	mi := &file_engine_proto_msgTypes[82]
+	mi := &file_engine_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7859,7 +8461,7 @@ func (x *ReadZapretUserListResponse) String() string {
 func (*ReadZapretUserListResponse) ProtoMessage() {}
 
 func (x *ReadZapretUserListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[82]
+	mi := &file_engine_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7872,7 +8474,7 @@ func (x *ReadZapretUserListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadZapretUserListResponse.ProtoReflect.Descriptor instead.
 func (*ReadZapretUserListResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{82}
+	return file_engine_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ReadZapretUserListResponse) GetLines() []string {
@@ -7898,7 +8500,7 @@ type WriteZapretUserListRequest struct {
 
 func (x *WriteZapretUserListRequest) Reset() {
 	*x = WriteZapretUserListRequest{}
-	mi := &file_engine_proto_msgTypes[83]
+	mi := &file_engine_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7910,7 +8512,7 @@ func (x *WriteZapretUserListRequest) String() string {
 func (*WriteZapretUserListRequest) ProtoMessage() {}
 
 func (x *WriteZapretUserListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[83]
+	mi := &file_engine_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7923,7 +8525,7 @@ func (x *WriteZapretUserListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteZapretUserListRequest.ProtoReflect.Descriptor instead.
 func (*WriteZapretUserListRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{83}
+	return file_engine_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *WriteZapretUserListRequest) GetLines() []string {
@@ -7942,7 +8544,7 @@ type WriteZapretUserListResponse struct {
 
 func (x *WriteZapretUserListResponse) Reset() {
 	*x = WriteZapretUserListResponse{}
-	mi := &file_engine_proto_msgTypes[84]
+	mi := &file_engine_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7954,7 +8556,7 @@ func (x *WriteZapretUserListResponse) String() string {
 func (*WriteZapretUserListResponse) ProtoMessage() {}
 
 func (x *WriteZapretUserListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[84]
+	mi := &file_engine_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7967,7 +8569,7 @@ func (x *WriteZapretUserListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteZapretUserListResponse.ProtoReflect.Descriptor instead.
 func (*WriteZapretUserListResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{84}
+	return file_engine_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *WriteZapretUserListResponse) GetLineCount() uint32 {
@@ -7985,7 +8587,7 @@ type StartZapretAutoProbeRequest struct {
 
 func (x *StartZapretAutoProbeRequest) Reset() {
 	*x = StartZapretAutoProbeRequest{}
-	mi := &file_engine_proto_msgTypes[85]
+	mi := &file_engine_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7997,7 +8599,7 @@ func (x *StartZapretAutoProbeRequest) String() string {
 func (*StartZapretAutoProbeRequest) ProtoMessage() {}
 
 func (x *StartZapretAutoProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[85]
+	mi := &file_engine_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8010,7 +8612,7 @@ func (x *StartZapretAutoProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartZapretAutoProbeRequest.ProtoReflect.Descriptor instead.
 func (*StartZapretAutoProbeRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{85}
+	return file_engine_proto_rawDescGZIP(), []int{89}
 }
 
 type StartZapretAutoProbeResponse struct {
@@ -8023,7 +8625,7 @@ type StartZapretAutoProbeResponse struct {
 
 func (x *StartZapretAutoProbeResponse) Reset() {
 	*x = StartZapretAutoProbeResponse{}
-	mi := &file_engine_proto_msgTypes[86]
+	mi := &file_engine_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8035,7 +8637,7 @@ func (x *StartZapretAutoProbeResponse) String() string {
 func (*StartZapretAutoProbeResponse) ProtoMessage() {}
 
 func (x *StartZapretAutoProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[86]
+	mi := &file_engine_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8048,7 +8650,7 @@ func (x *StartZapretAutoProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartZapretAutoProbeResponse.ProtoReflect.Descriptor instead.
 func (*StartZapretAutoProbeResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{86}
+	return file_engine_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *StartZapretAutoProbeResponse) GetOperationId() string {
@@ -8074,7 +8676,7 @@ type CancelStepOperationRequest struct {
 
 func (x *CancelStepOperationRequest) Reset() {
 	*x = CancelStepOperationRequest{}
-	mi := &file_engine_proto_msgTypes[87]
+	mi := &file_engine_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8086,7 +8688,7 @@ func (x *CancelStepOperationRequest) String() string {
 func (*CancelStepOperationRequest) ProtoMessage() {}
 
 func (x *CancelStepOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[87]
+	mi := &file_engine_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8099,7 +8701,7 @@ func (x *CancelStepOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelStepOperationRequest.ProtoReflect.Descriptor instead.
 func (*CancelStepOperationRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{87}
+	return file_engine_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *CancelStepOperationRequest) GetOperationId() string {
@@ -8118,7 +8720,7 @@ type CancelStepOperationResponse struct {
 
 func (x *CancelStepOperationResponse) Reset() {
 	*x = CancelStepOperationResponse{}
-	mi := &file_engine_proto_msgTypes[88]
+	mi := &file_engine_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8130,7 +8732,7 @@ func (x *CancelStepOperationResponse) String() string {
 func (*CancelStepOperationResponse) ProtoMessage() {}
 
 func (x *CancelStepOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[88]
+	mi := &file_engine_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8143,7 +8745,7 @@ func (x *CancelStepOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelStepOperationResponse.ProtoReflect.Descriptor instead.
 func (*CancelStepOperationResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{88}
+	return file_engine_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *CancelStepOperationResponse) GetCancelled() bool {
@@ -8161,7 +8763,7 @@ type ClearDiscordCacheRequest struct {
 
 func (x *ClearDiscordCacheRequest) Reset() {
 	*x = ClearDiscordCacheRequest{}
-	mi := &file_engine_proto_msgTypes[89]
+	mi := &file_engine_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8173,7 +8775,7 @@ func (x *ClearDiscordCacheRequest) String() string {
 func (*ClearDiscordCacheRequest) ProtoMessage() {}
 
 func (x *ClearDiscordCacheRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[89]
+	mi := &file_engine_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8186,7 +8788,7 @@ func (x *ClearDiscordCacheRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearDiscordCacheRequest.ProtoReflect.Descriptor instead.
 func (*ClearDiscordCacheRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{89}
+	return file_engine_proto_rawDescGZIP(), []int{93}
 }
 
 type ClearDiscordCacheResponse struct {
@@ -8199,7 +8801,7 @@ type ClearDiscordCacheResponse struct {
 
 func (x *ClearDiscordCacheResponse) Reset() {
 	*x = ClearDiscordCacheResponse{}
-	mi := &file_engine_proto_msgTypes[90]
+	mi := &file_engine_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8211,7 +8813,7 @@ func (x *ClearDiscordCacheResponse) String() string {
 func (*ClearDiscordCacheResponse) ProtoMessage() {}
 
 func (x *ClearDiscordCacheResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[90]
+	mi := &file_engine_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8224,7 +8826,7 @@ func (x *ClearDiscordCacheResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearDiscordCacheResponse.ProtoReflect.Descriptor instead.
 func (*ClearDiscordCacheResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{90}
+	return file_engine_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ClearDiscordCacheResponse) GetClearedBranches() []string {
@@ -8249,7 +8851,7 @@ type StartDiagnosticsRequest struct {
 
 func (x *StartDiagnosticsRequest) Reset() {
 	*x = StartDiagnosticsRequest{}
-	mi := &file_engine_proto_msgTypes[91]
+	mi := &file_engine_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8261,7 +8863,7 @@ func (x *StartDiagnosticsRequest) String() string {
 func (*StartDiagnosticsRequest) ProtoMessage() {}
 
 func (x *StartDiagnosticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[91]
+	mi := &file_engine_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8274,7 +8876,7 @@ func (x *StartDiagnosticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartDiagnosticsRequest.ProtoReflect.Descriptor instead.
 func (*StartDiagnosticsRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{91}
+	return file_engine_proto_rawDescGZIP(), []int{95}
 }
 
 type StartDiagnosticsResponse struct {
@@ -8287,7 +8889,7 @@ type StartDiagnosticsResponse struct {
 
 func (x *StartDiagnosticsResponse) Reset() {
 	*x = StartDiagnosticsResponse{}
-	mi := &file_engine_proto_msgTypes[92]
+	mi := &file_engine_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8299,7 +8901,7 @@ func (x *StartDiagnosticsResponse) String() string {
 func (*StartDiagnosticsResponse) ProtoMessage() {}
 
 func (x *StartDiagnosticsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[92]
+	mi := &file_engine_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8312,7 +8914,7 @@ func (x *StartDiagnosticsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartDiagnosticsResponse.ProtoReflect.Descriptor instead.
 func (*StartDiagnosticsResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{92}
+	return file_engine_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *StartDiagnosticsResponse) GetOperationId() string {
@@ -8339,7 +8941,7 @@ type GetTimelineRequest struct {
 
 func (x *GetTimelineRequest) Reset() {
 	*x = GetTimelineRequest{}
-	mi := &file_engine_proto_msgTypes[93]
+	mi := &file_engine_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8351,7 +8953,7 @@ func (x *GetTimelineRequest) String() string {
 func (*GetTimelineRequest) ProtoMessage() {}
 
 func (x *GetTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[93]
+	mi := &file_engine_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8364,7 +8966,7 @@ func (x *GetTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTimelineRequest.ProtoReflect.Descriptor instead.
 func (*GetTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{93}
+	return file_engine_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *GetTimelineRequest) GetLimit() uint32 {
@@ -8390,7 +8992,7 @@ type GetTimelineResponse struct {
 
 func (x *GetTimelineResponse) Reset() {
 	*x = GetTimelineResponse{}
-	mi := &file_engine_proto_msgTypes[94]
+	mi := &file_engine_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8402,7 +9004,7 @@ func (x *GetTimelineResponse) String() string {
 func (*GetTimelineResponse) ProtoMessage() {}
 
 func (x *GetTimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[94]
+	mi := &file_engine_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8415,7 +9017,7 @@ func (x *GetTimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTimelineResponse.ProtoReflect.Descriptor instead.
 func (*GetTimelineResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{94}
+	return file_engine_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *GetTimelineResponse) GetEntries() []*TimelineEntry {
@@ -8434,7 +9036,7 @@ type ResetNetworkRequest struct {
 
 func (x *ResetNetworkRequest) Reset() {
 	*x = ResetNetworkRequest{}
-	mi := &file_engine_proto_msgTypes[95]
+	mi := &file_engine_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8446,7 +9048,7 @@ func (x *ResetNetworkRequest) String() string {
 func (*ResetNetworkRequest) ProtoMessage() {}
 
 func (x *ResetNetworkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[95]
+	mi := &file_engine_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8459,7 +9061,7 @@ func (x *ResetNetworkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetNetworkRequest.ProtoReflect.Descriptor instead.
 func (*ResetNetworkRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{95}
+	return file_engine_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ResetNetworkRequest) GetConfirmed() bool {
@@ -8479,7 +9081,7 @@ type ResetNetworkResponse struct {
 
 func (x *ResetNetworkResponse) Reset() {
 	*x = ResetNetworkResponse{}
-	mi := &file_engine_proto_msgTypes[96]
+	mi := &file_engine_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8491,7 +9093,7 @@ func (x *ResetNetworkResponse) String() string {
 func (*ResetNetworkResponse) ProtoMessage() {}
 
 func (x *ResetNetworkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[96]
+	mi := &file_engine_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8504,7 +9106,7 @@ func (x *ResetNetworkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetNetworkResponse.ProtoReflect.Descriptor instead.
 func (*ResetNetworkResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{96}
+	return file_engine_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ResetNetworkResponse) GetSucceeded() bool {
@@ -8530,7 +9132,7 @@ type ExportDiagnosticsRequest struct {
 
 func (x *ExportDiagnosticsRequest) Reset() {
 	*x = ExportDiagnosticsRequest{}
-	mi := &file_engine_proto_msgTypes[97]
+	mi := &file_engine_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8542,7 +9144,7 @@ func (x *ExportDiagnosticsRequest) String() string {
 func (*ExportDiagnosticsRequest) ProtoMessage() {}
 
 func (x *ExportDiagnosticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[97]
+	mi := &file_engine_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8555,7 +9157,7 @@ func (x *ExportDiagnosticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportDiagnosticsRequest.ProtoReflect.Descriptor instead.
 func (*ExportDiagnosticsRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{97}
+	return file_engine_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ExportDiagnosticsRequest) GetIncludeLogs() bool {
@@ -8576,7 +9178,7 @@ type ExportDiagnosticsResponse struct {
 
 func (x *ExportDiagnosticsResponse) Reset() {
 	*x = ExportDiagnosticsResponse{}
-	mi := &file_engine_proto_msgTypes[98]
+	mi := &file_engine_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8588,7 +9190,7 @@ func (x *ExportDiagnosticsResponse) String() string {
 func (*ExportDiagnosticsResponse) ProtoMessage() {}
 
 func (x *ExportDiagnosticsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[98]
+	mi := &file_engine_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8601,7 +9203,7 @@ func (x *ExportDiagnosticsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportDiagnosticsResponse.ProtoReflect.Descriptor instead.
 func (*ExportDiagnosticsResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{98}
+	return file_engine_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ExportDiagnosticsResponse) GetOutputPath() string {
@@ -8634,7 +9236,7 @@ type CheckUpdateRequest struct {
 
 func (x *CheckUpdateRequest) Reset() {
 	*x = CheckUpdateRequest{}
-	mi := &file_engine_proto_msgTypes[99]
+	mi := &file_engine_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8646,7 +9248,7 @@ func (x *CheckUpdateRequest) String() string {
 func (*CheckUpdateRequest) ProtoMessage() {}
 
 func (x *CheckUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[99]
+	mi := &file_engine_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8659,7 +9261,7 @@ func (x *CheckUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckUpdateRequest.ProtoReflect.Descriptor instead.
 func (*CheckUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{99}
+	return file_engine_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *CheckUpdateRequest) GetIncludePrerelease() bool {
@@ -8684,7 +9286,7 @@ type CheckUpdateResponse struct {
 
 func (x *CheckUpdateResponse) Reset() {
 	*x = CheckUpdateResponse{}
-	mi := &file_engine_proto_msgTypes[100]
+	mi := &file_engine_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8696,7 +9298,7 @@ func (x *CheckUpdateResponse) String() string {
 func (*CheckUpdateResponse) ProtoMessage() {}
 
 func (x *CheckUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[100]
+	mi := &file_engine_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8709,7 +9311,7 @@ func (x *CheckUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckUpdateResponse.ProtoReflect.Descriptor instead.
 func (*CheckUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{100}
+	return file_engine_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *CheckUpdateResponse) GetUpdateAvailable() bool {
@@ -8770,7 +9372,7 @@ type DownloadUpdateRequest struct {
 
 func (x *DownloadUpdateRequest) Reset() {
 	*x = DownloadUpdateRequest{}
-	mi := &file_engine_proto_msgTypes[101]
+	mi := &file_engine_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8782,7 +9384,7 @@ func (x *DownloadUpdateRequest) String() string {
 func (*DownloadUpdateRequest) ProtoMessage() {}
 
 func (x *DownloadUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[101]
+	mi := &file_engine_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8795,7 +9397,7 @@ func (x *DownloadUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadUpdateRequest.ProtoReflect.Descriptor instead.
 func (*DownloadUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{101}
+	return file_engine_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *DownloadUpdateRequest) GetIncludePrerelease() bool {
@@ -8816,7 +9418,7 @@ type DownloadUpdateResponse struct {
 
 func (x *DownloadUpdateResponse) Reset() {
 	*x = DownloadUpdateResponse{}
-	mi := &file_engine_proto_msgTypes[102]
+	mi := &file_engine_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8828,7 +9430,7 @@ func (x *DownloadUpdateResponse) String() string {
 func (*DownloadUpdateResponse) ProtoMessage() {}
 
 func (x *DownloadUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_engine_proto_msgTypes[102]
+	mi := &file_engine_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8841,7 +9443,7 @@ func (x *DownloadUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadUpdateResponse.ProtoReflect.Descriptor instead.
 func (*DownloadUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_engine_proto_rawDescGZIP(), []int{102}
+	return file_engine_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *DownloadUpdateResponse) GetInstallerPath() string {
@@ -8993,7 +9595,51 @@ const file_engine_proto_rawDesc = "" +
 	"\rfrom_node_tag\x18\x05 \x01(\tR\vfromNodeTag\x12\x1e\n" +
 	"\vto_node_tag\x18\x06 \x01(\tR\ttoNodeTag\x12>\n" +
 	"\vreason_code\x18\a \x01(\x0e2\x1d.gungnir.engine.v1.ReasonCodeR\n" +
-	"reasonCode\"\xf1\x05\n" +
+	"reasonCode\"\xc9\x01\n" +
+	"\x15ZapretReserveStrategy\x12\x1f\n" +
+	"\vstrategy_id\x18\x01 \x01(\tR\n" +
+	"strategyId\x12\x14\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\x03 \x01(\x03R\tlatencyMs\x12-\n" +
+	"\x13verified_at_unix_ms\x18\x04 \x01(\x03R\x10verifiedAtUnixMs\x12+\n" +
+	"\x12expires_at_unix_ms\x18\x05 \x01(\x03R\x0fexpiresAtUnixMs\"\x92\x01\n" +
+	"\x19ZapretQuarantinedStrategy\x12\x1f\n" +
+	"\vstrategy_id\x18\x01 \x01(\tR\n" +
+	"strategyId\x12\"\n" +
+	"\runtil_unix_ms\x18\x02 \x01(\x03R\vuntilUnixMs\x12\x18\n" +
+	"\astrikes\x18\x03 \x01(\rR\astrikes\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x87\x02\n" +
+	"\x12ZapretSwitchRecord\x12*\n" +
+	"\x11timestamp_unix_ms\x18\x01 \x01(\x03R\x0ftimestampUnixMs\x12>\n" +
+	"\x04kind\x18\x02 \x01(\x0e2*.gungnir.engine.v1.ZapretWatchdogEventKindR\x04kind\x12(\n" +
+	"\x10from_strategy_id\x18\x03 \x01(\tR\x0efromStrategyId\x12$\n" +
+	"\x0eto_strategy_id\x18\x04 \x01(\tR\ftoStrategyId\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\x06 \x01(\x03R\tlatencyMs\"\xe1\a\n" +
+	"\x14ZapretWatchdogStatus\x12\x16\n" +
+	"\x06active\x18\x01 \x01(\bR\x06active\x12,\n" +
+	"\x12active_strategy_id\x18\x02 \x01(\tR\x10activeStrategyId\x12\x1f\n" +
+	"\vmanual_mode\x18\x03 \x01(\bR\n" +
+	"manualMode\x12D\n" +
+	"\breserves\x18\x04 \x03(\v2(.gungnir.engine.v1.ZapretReserveStrategyR\breserves\x12$\n" +
+	"\x0ereserve_ttl_ms\x18\x05 \x01(\x03R\freserveTtlMs\x12:\n" +
+	"\x1areserve_updated_at_unix_ms\x18\x06 \x01(\x03R\x16reserveUpdatedAtUnixMs\x12:\n" +
+	"\x1areserve_expires_at_unix_ms\x18\a \x01(\x03R\x16reserveExpiresAtUnixMs\x12o\n" +
+	"\x1areserve_unavailable_reason\x18\b \x01(\x0e21.gungnir.engine.v1.ZapretReserveUnavailableReasonR\x18reserveUnavailableReason\x128\n" +
+	"\x19last_health_check_unix_ms\x18\t \x01(\x03R\x15lastHealthCheckUnixMs\x127\n" +
+	"\x18last_health_check_passed\x18\n" +
+	" \x01(\bR\x15lastHealthCheckPassed\x129\n" +
+	"\x1alast_auto_probe_at_unix_ms\x18\v \x01(\x03R\x15lastAutoProbeAtUnixMs\x128\n" +
+	"\x19next_health_check_unix_ms\x18\f \x01(\x03R\x15nextHealthCheckUnixMs\x12+\n" +
+	"\x11quarantined_count\x18\r \x01(\rR\x10quarantinedCount\x12N\n" +
+	"\vquarantined\x18\x0e \x03(\v2,.gungnir.engine.v1.ZapretQuarantinedStrategyR\vquarantined\x12F\n" +
+	"\vlast_switch\x18\x0f \x01(\v2%.gungnir.engine.v1.ZapretSwitchRecordR\n" +
+	"lastSwitch\x12?\n" +
+	"\ahistory\x18\x10 \x03(\v2%.gungnir.engine.v1.ZapretSwitchRecordR\ahistory\x12\x1f\n" +
+	"\vlast_reason\x18\x11 \x01(\tR\n" +
+	"lastReason\"\xb2\x06\n" +
 	"\x0eWatchdogStatus\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\bR\x06active\x12(\n" +
 	"\x10current_node_tag\x18\x02 \x01(\tR\x0ecurrentNodeTag\x12T\n" +
@@ -9007,7 +9653,8 @@ const file_engine_proto_rawDesc = "" +
 	"\x1astandby_unavailable_reason\x18\n" +
 	" \x01(\x0e23.gungnir.engine.v1.WatchdogStandbyUnavailableReasonR\x18standbyUnavailableReason\x126\n" +
 	"\x17quarantined_nodes_count\x18\v \x01(\rR\x15quarantinedNodesCount\x12O\n" +
-	"\x10last_auto_switch\x18\f \x01(\v2%.gungnir.engine.v1.WatchdogAutoSwitchR\x0elastAutoSwitch\"\xc6\x05\n" +
+	"\x10last_auto_switch\x18\f \x01(\v2%.gungnir.engine.v1.WatchdogAutoSwitchR\x0elastAutoSwitch\x12?\n" +
+	"\x06zapret\x18\r \x01(\v2'.gungnir.engine.v1.ZapretWatchdogStatusR\x06zapret\"\xc6\x05\n" +
 	"\fEngineStatus\x128\n" +
 	"\x05state\x18\x01 \x01(\x0e2\".gungnir.engine.v1.ConnectionStateR\x05state\x125\n" +
 	"\x04mode\x18\x02 \x01(\x0e2!.gungnir.engine.v1.ConnectionModeR\x04mode\x12>\n" +
@@ -9389,13 +10036,14 @@ const file_engine_proto_rawDesc = "" +
 	"\avia_vpn\x18\x04 \x01(\bR\x06viaVpn\"\x18\n" +
 	"\x16GetZapretStatusRequest\"R\n" +
 	"\x17GetZapretStatusResponse\x127\n" +
-	"\x06status\x18\x01 \x01(\v2\x1f.gungnir.engine.v1.ZapretStatusR\x06status\"\xcf\x01\n" +
+	"\x06status\x18\x01 \x01(\v2\x1f.gungnir.engine.v1.ZapretStatusR\x06status\"\x9e\x02\n" +
 	"\x16SetZapretConfigRequest\x12\x1f\n" +
 	"\vstrategy_id\x18\x01 \x01(\tR\n" +
 	"strategyId\x12Q\n" +
 	"\x10game_filter_mode\x18\x02 \x01(\x0e2'.gungnir.engine.v1.ZapretGameFilterModeR\x0egameFilterMode\x12A\n" +
 	"\n" +
-	"ipset_mode\x18\x03 \x01(\x0e2\".gungnir.engine.v1.ZapretIpsetModeR\tipsetMode\"R\n" +
+	"ipset_mode\x18\x03 \x01(\x0e2\".gungnir.engine.v1.ZapretIpsetModeR\tipsetMode\x12M\n" +
+	"\x0eselection_mode\x18\x04 \x01(\x0e2&.gungnir.engine.v1.ZapretSelectionModeR\rselectionMode\"R\n" +
 	"\x17SetZapretConfigResponse\x127\n" +
 	"\x06status\x18\x01 \x01(\v2\x1f.gungnir.engine.v1.ZapretStatusR\x06status\"4\n" +
 	"\x1cInstallOrUpdateZapretRequest\x12\x14\n" +
@@ -9596,7 +10244,32 @@ const file_engine_proto_rawDesc = "" +
 	"\x1dZAPRET_IPSET_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15ZAPRET_IPSET_MODE_ALL\x10\x01\x12\x1a\n" +
 	"\x16ZAPRET_IPSET_MODE_LIST\x10\x02\x12\x19\n" +
-	"\x15ZAPRET_IPSET_MODE_OFF\x10\x03*t\n" +
+	"\x15ZAPRET_IPSET_MODE_OFF\x10\x03*~\n" +
+	"\x13ZapretSelectionMode\x12%\n" +
+	"!ZAPRET_SELECTION_MODE_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aZAPRET_SELECTION_MODE_AUTO\x10\x01\x12 \n" +
+	"\x1cZAPRET_SELECTION_MODE_MANUAL\x10\x02*\xd5\x03\n" +
+	"\x1eZapretReserveUnavailableReason\x121\n" +
+	"-ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12.\n" +
+	"*ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE\x10\x01\x12.\n" +
+	"*ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE\x10\x02\x12/\n" +
+	"+ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY\x10\x03\x12-\n" +
+	")ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED\x10\x04\x12+\n" +
+	"'ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY\x10\x05\x121\n" +
+	"-ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED\x10\x06\x121\n" +
+	"-ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE\x10\a\x12-\n" +
+	")ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING\x10\b*\x82\x04\n" +
+	"\x17ZapretWatchdogEventKind\x12*\n" +
+	"&ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED\x10\x00\x122\n" +
+	".ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED\x10\x01\x122\n" +
+	".ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED\x10\x02\x120\n" +
+	",ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED\x10\x03\x12/\n" +
+	"+ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED\x10\x04\x122\n" +
+	".ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK\x10\x05\x12*\n" +
+	"&ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED\x10\x06\x12.\n" +
+	"*ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED\x10\a\x120\n" +
+	",ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET\x10\b\x12.\n" +
+	"*ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED\x10\t*t\n" +
 	"\fStepTaskKind\x12\x1e\n" +
 	"\x1aSTEP_TASK_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSTEP_TASK_KIND_DIAGNOSTICS\x10\x01\x12$\n" +
@@ -9623,8 +10296,8 @@ func file_engine_proto_rawDescGZIP() []byte {
 	return file_engine_proto_rawDescData
 }
 
-var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 18)
-var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 103)
+var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
+var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 107)
 var file_engine_proto_goTypes = []any{
 	(ErrorCode)(0),                        // 0: gungnir.engine.v1.ErrorCode
 	(ConnectionState)(0),                  // 1: gungnir.engine.v1.ConnectionState
@@ -9642,279 +10315,294 @@ var file_engine_proto_goTypes = []any{
 	(Ipv6Policy)(0),                       // 13: gungnir.engine.v1.Ipv6Policy
 	(ZapretGameFilterMode)(0),             // 14: gungnir.engine.v1.ZapretGameFilterMode
 	(ZapretIpsetMode)(0),                  // 15: gungnir.engine.v1.ZapretIpsetMode
-	(StepTaskKind)(0),                     // 16: gungnir.engine.v1.StepTaskKind
-	(StepStatus)(0),                       // 17: gungnir.engine.v1.StepStatus
-	(*EngineEnvelope)(nil),                // 18: gungnir.engine.v1.EngineEnvelope
-	(*RpcError)(nil),                      // 19: gungnir.engine.v1.RpcError
-	(*EngineRequest)(nil),                 // 20: gungnir.engine.v1.EngineRequest
-	(*EngineResponse)(nil),                // 21: gungnir.engine.v1.EngineResponse
-	(*NetworkFingerprint)(nil),            // 22: gungnir.engine.v1.NetworkFingerprint
-	(*WatchdogAutoSwitch)(nil),            // 23: gungnir.engine.v1.WatchdogAutoSwitch
-	(*WatchdogStatus)(nil),                // 24: gungnir.engine.v1.WatchdogStatus
-	(*EngineStatus)(nil),                  // 25: gungnir.engine.v1.EngineStatus
-	(*HwidInfo)(nil),                      // 26: gungnir.engine.v1.HwidInfo
-	(*SubscriptionInfo)(nil),              // 27: gungnir.engine.v1.SubscriptionInfo
-	(*ServerSummary)(nil),                 // 28: gungnir.engine.v1.ServerSummary
-	(*DomainRule)(nil),                    // 29: gungnir.engine.v1.DomainRule
-	(*RulesConfig)(nil),                   // 30: gungnir.engine.v1.RulesConfig
-	(*Settings)(nil),                      // 31: gungnir.engine.v1.Settings
-	(*ZapretStrategy)(nil),                // 32: gungnir.engine.v1.ZapretStrategy
-	(*ZapretStatus)(nil),                  // 33: gungnir.engine.v1.ZapretStatus
-	(*TimelineEntry)(nil),                 // 34: gungnir.engine.v1.TimelineEntry
-	(*HelloRequest)(nil),                  // 35: gungnir.engine.v1.HelloRequest
-	(*HelloResponse)(nil),                 // 36: gungnir.engine.v1.HelloResponse
-	(*GetSnapshotRequest)(nil),            // 37: gungnir.engine.v1.GetSnapshotRequest
-	(*GetSnapshotResponse)(nil),           // 38: gungnir.engine.v1.GetSnapshotResponse
-	(*ConnectRequest)(nil),                // 39: gungnir.engine.v1.ConnectRequest
-	(*ConnectResponse)(nil),               // 40: gungnir.engine.v1.ConnectResponse
-	(*DisconnectRequest)(nil),             // 41: gungnir.engine.v1.DisconnectRequest
-	(*DisconnectResponse)(nil),            // 42: gungnir.engine.v1.DisconnectResponse
-	(*ResetErrorRequest)(nil),             // 43: gungnir.engine.v1.ResetErrorRequest
-	(*ResetErrorResponse)(nil),            // 44: gungnir.engine.v1.ResetErrorResponse
-	(*SubscribeEventsRequest)(nil),        // 45: gungnir.engine.v1.SubscribeEventsRequest
-	(*SubscribeEventsResponse)(nil),       // 46: gungnir.engine.v1.SubscribeEventsResponse
-	(*EngineEvent)(nil),                   // 47: gungnir.engine.v1.EngineEvent
-	(*EventGap)(nil),                      // 48: gungnir.engine.v1.EventGap
-	(*StateChangedEvent)(nil),             // 49: gungnir.engine.v1.StateChangedEvent
-	(*SpeedEvent)(nil),                    // 50: gungnir.engine.v1.SpeedEvent
-	(*AnnounceEvent)(nil),                 // 51: gungnir.engine.v1.AnnounceEvent
-	(*UserInfoEvent)(nil),                 // 52: gungnir.engine.v1.UserInfoEvent
-	(*NetChangedEvent)(nil),               // 53: gungnir.engine.v1.NetChangedEvent
-	(*TimelineEvent)(nil),                 // 54: gungnir.engine.v1.TimelineEvent
-	(*StepProgressEvent)(nil),             // 55: gungnir.engine.v1.StepProgressEvent
-	(*PingProgressEvent)(nil),             // 56: gungnir.engine.v1.PingProgressEvent
-	(*AddSubscriptionRequest)(nil),        // 57: gungnir.engine.v1.AddSubscriptionRequest
-	(*AddSubscriptionResponse)(nil),       // 58: gungnir.engine.v1.AddSubscriptionResponse
-	(*RefreshSubscriptionRequest)(nil),    // 59: gungnir.engine.v1.RefreshSubscriptionRequest
-	(*RefreshSubscriptionResponse)(nil),   // 60: gungnir.engine.v1.RefreshSubscriptionResponse
-	(*DeleteSubscriptionRequest)(nil),     // 61: gungnir.engine.v1.DeleteSubscriptionRequest
-	(*DeleteSubscriptionResponse)(nil),    // 62: gungnir.engine.v1.DeleteSubscriptionResponse
-	(*SetActiveSubscriptionRequest)(nil),  // 63: gungnir.engine.v1.SetActiveSubscriptionRequest
-	(*SetActiveSubscriptionResponse)(nil), // 64: gungnir.engine.v1.SetActiveSubscriptionResponse
-	(*AddManualServerRequest)(nil),        // 65: gungnir.engine.v1.AddManualServerRequest
-	(*AddManualServerResponse)(nil),       // 66: gungnir.engine.v1.AddManualServerResponse
-	(*DeleteManualServerRequest)(nil),     // 67: gungnir.engine.v1.DeleteManualServerRequest
-	(*DeleteManualServerResponse)(nil),    // 68: gungnir.engine.v1.DeleteManualServerResponse
-	(*ExportSettingsBackupRequest)(nil),   // 69: gungnir.engine.v1.ExportSettingsBackupRequest
-	(*ExportSettingsBackupResponse)(nil),  // 70: gungnir.engine.v1.ExportSettingsBackupResponse
-	(*ImportSettingsBackupRequest)(nil),   // 71: gungnir.engine.v1.ImportSettingsBackupRequest
-	(*ImportSettingsBackupResponse)(nil),  // 72: gungnir.engine.v1.ImportSettingsBackupResponse
-	(*ListServersRequest)(nil),            // 73: gungnir.engine.v1.ListServersRequest
-	(*ListServersResponse)(nil),           // 74: gungnir.engine.v1.ListServersResponse
-	(*SelectServerRequest)(nil),           // 75: gungnir.engine.v1.SelectServerRequest
-	(*SelectServerResponse)(nil),          // 76: gungnir.engine.v1.SelectServerResponse
-	(*ToggleFavoriteRequest)(nil),         // 77: gungnir.engine.v1.ToggleFavoriteRequest
-	(*ToggleFavoriteResponse)(nil),        // 78: gungnir.engine.v1.ToggleFavoriteResponse
-	(*PingServersRequest)(nil),            // 79: gungnir.engine.v1.PingServersRequest
-	(*PingServersResponse)(nil),           // 80: gungnir.engine.v1.PingServersResponse
-	(*CancelPingRequest)(nil),             // 81: gungnir.engine.v1.CancelPingRequest
-	(*CancelPingResponse)(nil),            // 82: gungnir.engine.v1.CancelPingResponse
-	(*GetSettingsRequest)(nil),            // 83: gungnir.engine.v1.GetSettingsRequest
-	(*GetSettingsResponse)(nil),           // 84: gungnir.engine.v1.GetSettingsResponse
-	(*SetSettingsRequest)(nil),            // 85: gungnir.engine.v1.SetSettingsRequest
-	(*SetSettingsResponse)(nil),           // 86: gungnir.engine.v1.SetSettingsResponse
-	(*ResetHwidRequest)(nil),              // 87: gungnir.engine.v1.ResetHwidRequest
-	(*ResetHwidResponse)(nil),             // 88: gungnir.engine.v1.ResetHwidResponse
-	(*TestRouteRequest)(nil),              // 89: gungnir.engine.v1.TestRouteRequest
-	(*TestRouteResponse)(nil),             // 90: gungnir.engine.v1.TestRouteResponse
-	(*GetZapretStatusRequest)(nil),        // 91: gungnir.engine.v1.GetZapretStatusRequest
-	(*GetZapretStatusResponse)(nil),       // 92: gungnir.engine.v1.GetZapretStatusResponse
-	(*SetZapretConfigRequest)(nil),        // 93: gungnir.engine.v1.SetZapretConfigRequest
-	(*SetZapretConfigResponse)(nil),       // 94: gungnir.engine.v1.SetZapretConfigResponse
-	(*InstallOrUpdateZapretRequest)(nil),  // 95: gungnir.engine.v1.InstallOrUpdateZapretRequest
-	(*InstallOrUpdateZapretResponse)(nil), // 96: gungnir.engine.v1.InstallOrUpdateZapretResponse
-	(*RollbackZapretRequest)(nil),         // 97: gungnir.engine.v1.RollbackZapretRequest
-	(*RollbackZapretResponse)(nil),        // 98: gungnir.engine.v1.RollbackZapretResponse
-	(*ReadZapretUserListRequest)(nil),     // 99: gungnir.engine.v1.ReadZapretUserListRequest
-	(*ReadZapretUserListResponse)(nil),    // 100: gungnir.engine.v1.ReadZapretUserListResponse
-	(*WriteZapretUserListRequest)(nil),    // 101: gungnir.engine.v1.WriteZapretUserListRequest
-	(*WriteZapretUserListResponse)(nil),   // 102: gungnir.engine.v1.WriteZapretUserListResponse
-	(*StartZapretAutoProbeRequest)(nil),   // 103: gungnir.engine.v1.StartZapretAutoProbeRequest
-	(*StartZapretAutoProbeResponse)(nil),  // 104: gungnir.engine.v1.StartZapretAutoProbeResponse
-	(*CancelStepOperationRequest)(nil),    // 105: gungnir.engine.v1.CancelStepOperationRequest
-	(*CancelStepOperationResponse)(nil),   // 106: gungnir.engine.v1.CancelStepOperationResponse
-	(*ClearDiscordCacheRequest)(nil),      // 107: gungnir.engine.v1.ClearDiscordCacheRequest
-	(*ClearDiscordCacheResponse)(nil),     // 108: gungnir.engine.v1.ClearDiscordCacheResponse
-	(*StartDiagnosticsRequest)(nil),       // 109: gungnir.engine.v1.StartDiagnosticsRequest
-	(*StartDiagnosticsResponse)(nil),      // 110: gungnir.engine.v1.StartDiagnosticsResponse
-	(*GetTimelineRequest)(nil),            // 111: gungnir.engine.v1.GetTimelineRequest
-	(*GetTimelineResponse)(nil),           // 112: gungnir.engine.v1.GetTimelineResponse
-	(*ResetNetworkRequest)(nil),           // 113: gungnir.engine.v1.ResetNetworkRequest
-	(*ResetNetworkResponse)(nil),          // 114: gungnir.engine.v1.ResetNetworkResponse
-	(*ExportDiagnosticsRequest)(nil),      // 115: gungnir.engine.v1.ExportDiagnosticsRequest
-	(*ExportDiagnosticsResponse)(nil),     // 116: gungnir.engine.v1.ExportDiagnosticsResponse
-	(*CheckUpdateRequest)(nil),            // 117: gungnir.engine.v1.CheckUpdateRequest
-	(*CheckUpdateResponse)(nil),           // 118: gungnir.engine.v1.CheckUpdateResponse
-	(*DownloadUpdateRequest)(nil),         // 119: gungnir.engine.v1.DownloadUpdateRequest
-	(*DownloadUpdateResponse)(nil),        // 120: gungnir.engine.v1.DownloadUpdateResponse
+	(ZapretSelectionMode)(0),              // 16: gungnir.engine.v1.ZapretSelectionMode
+	(ZapretReserveUnavailableReason)(0),   // 17: gungnir.engine.v1.ZapretReserveUnavailableReason
+	(ZapretWatchdogEventKind)(0),          // 18: gungnir.engine.v1.ZapretWatchdogEventKind
+	(StepTaskKind)(0),                     // 19: gungnir.engine.v1.StepTaskKind
+	(StepStatus)(0),                       // 20: gungnir.engine.v1.StepStatus
+	(*EngineEnvelope)(nil),                // 21: gungnir.engine.v1.EngineEnvelope
+	(*RpcError)(nil),                      // 22: gungnir.engine.v1.RpcError
+	(*EngineRequest)(nil),                 // 23: gungnir.engine.v1.EngineRequest
+	(*EngineResponse)(nil),                // 24: gungnir.engine.v1.EngineResponse
+	(*NetworkFingerprint)(nil),            // 25: gungnir.engine.v1.NetworkFingerprint
+	(*WatchdogAutoSwitch)(nil),            // 26: gungnir.engine.v1.WatchdogAutoSwitch
+	(*ZapretReserveStrategy)(nil),         // 27: gungnir.engine.v1.ZapretReserveStrategy
+	(*ZapretQuarantinedStrategy)(nil),     // 28: gungnir.engine.v1.ZapretQuarantinedStrategy
+	(*ZapretSwitchRecord)(nil),            // 29: gungnir.engine.v1.ZapretSwitchRecord
+	(*ZapretWatchdogStatus)(nil),          // 30: gungnir.engine.v1.ZapretWatchdogStatus
+	(*WatchdogStatus)(nil),                // 31: gungnir.engine.v1.WatchdogStatus
+	(*EngineStatus)(nil),                  // 32: gungnir.engine.v1.EngineStatus
+	(*HwidInfo)(nil),                      // 33: gungnir.engine.v1.HwidInfo
+	(*SubscriptionInfo)(nil),              // 34: gungnir.engine.v1.SubscriptionInfo
+	(*ServerSummary)(nil),                 // 35: gungnir.engine.v1.ServerSummary
+	(*DomainRule)(nil),                    // 36: gungnir.engine.v1.DomainRule
+	(*RulesConfig)(nil),                   // 37: gungnir.engine.v1.RulesConfig
+	(*Settings)(nil),                      // 38: gungnir.engine.v1.Settings
+	(*ZapretStrategy)(nil),                // 39: gungnir.engine.v1.ZapretStrategy
+	(*ZapretStatus)(nil),                  // 40: gungnir.engine.v1.ZapretStatus
+	(*TimelineEntry)(nil),                 // 41: gungnir.engine.v1.TimelineEntry
+	(*HelloRequest)(nil),                  // 42: gungnir.engine.v1.HelloRequest
+	(*HelloResponse)(nil),                 // 43: gungnir.engine.v1.HelloResponse
+	(*GetSnapshotRequest)(nil),            // 44: gungnir.engine.v1.GetSnapshotRequest
+	(*GetSnapshotResponse)(nil),           // 45: gungnir.engine.v1.GetSnapshotResponse
+	(*ConnectRequest)(nil),                // 46: gungnir.engine.v1.ConnectRequest
+	(*ConnectResponse)(nil),               // 47: gungnir.engine.v1.ConnectResponse
+	(*DisconnectRequest)(nil),             // 48: gungnir.engine.v1.DisconnectRequest
+	(*DisconnectResponse)(nil),            // 49: gungnir.engine.v1.DisconnectResponse
+	(*ResetErrorRequest)(nil),             // 50: gungnir.engine.v1.ResetErrorRequest
+	(*ResetErrorResponse)(nil),            // 51: gungnir.engine.v1.ResetErrorResponse
+	(*SubscribeEventsRequest)(nil),        // 52: gungnir.engine.v1.SubscribeEventsRequest
+	(*SubscribeEventsResponse)(nil),       // 53: gungnir.engine.v1.SubscribeEventsResponse
+	(*EngineEvent)(nil),                   // 54: gungnir.engine.v1.EngineEvent
+	(*EventGap)(nil),                      // 55: gungnir.engine.v1.EventGap
+	(*StateChangedEvent)(nil),             // 56: gungnir.engine.v1.StateChangedEvent
+	(*SpeedEvent)(nil),                    // 57: gungnir.engine.v1.SpeedEvent
+	(*AnnounceEvent)(nil),                 // 58: gungnir.engine.v1.AnnounceEvent
+	(*UserInfoEvent)(nil),                 // 59: gungnir.engine.v1.UserInfoEvent
+	(*NetChangedEvent)(nil),               // 60: gungnir.engine.v1.NetChangedEvent
+	(*TimelineEvent)(nil),                 // 61: gungnir.engine.v1.TimelineEvent
+	(*StepProgressEvent)(nil),             // 62: gungnir.engine.v1.StepProgressEvent
+	(*PingProgressEvent)(nil),             // 63: gungnir.engine.v1.PingProgressEvent
+	(*AddSubscriptionRequest)(nil),        // 64: gungnir.engine.v1.AddSubscriptionRequest
+	(*AddSubscriptionResponse)(nil),       // 65: gungnir.engine.v1.AddSubscriptionResponse
+	(*RefreshSubscriptionRequest)(nil),    // 66: gungnir.engine.v1.RefreshSubscriptionRequest
+	(*RefreshSubscriptionResponse)(nil),   // 67: gungnir.engine.v1.RefreshSubscriptionResponse
+	(*DeleteSubscriptionRequest)(nil),     // 68: gungnir.engine.v1.DeleteSubscriptionRequest
+	(*DeleteSubscriptionResponse)(nil),    // 69: gungnir.engine.v1.DeleteSubscriptionResponse
+	(*SetActiveSubscriptionRequest)(nil),  // 70: gungnir.engine.v1.SetActiveSubscriptionRequest
+	(*SetActiveSubscriptionResponse)(nil), // 71: gungnir.engine.v1.SetActiveSubscriptionResponse
+	(*AddManualServerRequest)(nil),        // 72: gungnir.engine.v1.AddManualServerRequest
+	(*AddManualServerResponse)(nil),       // 73: gungnir.engine.v1.AddManualServerResponse
+	(*DeleteManualServerRequest)(nil),     // 74: gungnir.engine.v1.DeleteManualServerRequest
+	(*DeleteManualServerResponse)(nil),    // 75: gungnir.engine.v1.DeleteManualServerResponse
+	(*ExportSettingsBackupRequest)(nil),   // 76: gungnir.engine.v1.ExportSettingsBackupRequest
+	(*ExportSettingsBackupResponse)(nil),  // 77: gungnir.engine.v1.ExportSettingsBackupResponse
+	(*ImportSettingsBackupRequest)(nil),   // 78: gungnir.engine.v1.ImportSettingsBackupRequest
+	(*ImportSettingsBackupResponse)(nil),  // 79: gungnir.engine.v1.ImportSettingsBackupResponse
+	(*ListServersRequest)(nil),            // 80: gungnir.engine.v1.ListServersRequest
+	(*ListServersResponse)(nil),           // 81: gungnir.engine.v1.ListServersResponse
+	(*SelectServerRequest)(nil),           // 82: gungnir.engine.v1.SelectServerRequest
+	(*SelectServerResponse)(nil),          // 83: gungnir.engine.v1.SelectServerResponse
+	(*ToggleFavoriteRequest)(nil),         // 84: gungnir.engine.v1.ToggleFavoriteRequest
+	(*ToggleFavoriteResponse)(nil),        // 85: gungnir.engine.v1.ToggleFavoriteResponse
+	(*PingServersRequest)(nil),            // 86: gungnir.engine.v1.PingServersRequest
+	(*PingServersResponse)(nil),           // 87: gungnir.engine.v1.PingServersResponse
+	(*CancelPingRequest)(nil),             // 88: gungnir.engine.v1.CancelPingRequest
+	(*CancelPingResponse)(nil),            // 89: gungnir.engine.v1.CancelPingResponse
+	(*GetSettingsRequest)(nil),            // 90: gungnir.engine.v1.GetSettingsRequest
+	(*GetSettingsResponse)(nil),           // 91: gungnir.engine.v1.GetSettingsResponse
+	(*SetSettingsRequest)(nil),            // 92: gungnir.engine.v1.SetSettingsRequest
+	(*SetSettingsResponse)(nil),           // 93: gungnir.engine.v1.SetSettingsResponse
+	(*ResetHwidRequest)(nil),              // 94: gungnir.engine.v1.ResetHwidRequest
+	(*ResetHwidResponse)(nil),             // 95: gungnir.engine.v1.ResetHwidResponse
+	(*TestRouteRequest)(nil),              // 96: gungnir.engine.v1.TestRouteRequest
+	(*TestRouteResponse)(nil),             // 97: gungnir.engine.v1.TestRouteResponse
+	(*GetZapretStatusRequest)(nil),        // 98: gungnir.engine.v1.GetZapretStatusRequest
+	(*GetZapretStatusResponse)(nil),       // 99: gungnir.engine.v1.GetZapretStatusResponse
+	(*SetZapretConfigRequest)(nil),        // 100: gungnir.engine.v1.SetZapretConfigRequest
+	(*SetZapretConfigResponse)(nil),       // 101: gungnir.engine.v1.SetZapretConfigResponse
+	(*InstallOrUpdateZapretRequest)(nil),  // 102: gungnir.engine.v1.InstallOrUpdateZapretRequest
+	(*InstallOrUpdateZapretResponse)(nil), // 103: gungnir.engine.v1.InstallOrUpdateZapretResponse
+	(*RollbackZapretRequest)(nil),         // 104: gungnir.engine.v1.RollbackZapretRequest
+	(*RollbackZapretResponse)(nil),        // 105: gungnir.engine.v1.RollbackZapretResponse
+	(*ReadZapretUserListRequest)(nil),     // 106: gungnir.engine.v1.ReadZapretUserListRequest
+	(*ReadZapretUserListResponse)(nil),    // 107: gungnir.engine.v1.ReadZapretUserListResponse
+	(*WriteZapretUserListRequest)(nil),    // 108: gungnir.engine.v1.WriteZapretUserListRequest
+	(*WriteZapretUserListResponse)(nil),   // 109: gungnir.engine.v1.WriteZapretUserListResponse
+	(*StartZapretAutoProbeRequest)(nil),   // 110: gungnir.engine.v1.StartZapretAutoProbeRequest
+	(*StartZapretAutoProbeResponse)(nil),  // 111: gungnir.engine.v1.StartZapretAutoProbeResponse
+	(*CancelStepOperationRequest)(nil),    // 112: gungnir.engine.v1.CancelStepOperationRequest
+	(*CancelStepOperationResponse)(nil),   // 113: gungnir.engine.v1.CancelStepOperationResponse
+	(*ClearDiscordCacheRequest)(nil),      // 114: gungnir.engine.v1.ClearDiscordCacheRequest
+	(*ClearDiscordCacheResponse)(nil),     // 115: gungnir.engine.v1.ClearDiscordCacheResponse
+	(*StartDiagnosticsRequest)(nil),       // 116: gungnir.engine.v1.StartDiagnosticsRequest
+	(*StartDiagnosticsResponse)(nil),      // 117: gungnir.engine.v1.StartDiagnosticsResponse
+	(*GetTimelineRequest)(nil),            // 118: gungnir.engine.v1.GetTimelineRequest
+	(*GetTimelineResponse)(nil),           // 119: gungnir.engine.v1.GetTimelineResponse
+	(*ResetNetworkRequest)(nil),           // 120: gungnir.engine.v1.ResetNetworkRequest
+	(*ResetNetworkResponse)(nil),          // 121: gungnir.engine.v1.ResetNetworkResponse
+	(*ExportDiagnosticsRequest)(nil),      // 122: gungnir.engine.v1.ExportDiagnosticsRequest
+	(*ExportDiagnosticsResponse)(nil),     // 123: gungnir.engine.v1.ExportDiagnosticsResponse
+	(*CheckUpdateRequest)(nil),            // 124: gungnir.engine.v1.CheckUpdateRequest
+	(*CheckUpdateResponse)(nil),           // 125: gungnir.engine.v1.CheckUpdateResponse
+	(*DownloadUpdateRequest)(nil),         // 126: gungnir.engine.v1.DownloadUpdateRequest
+	(*DownloadUpdateResponse)(nil),        // 127: gungnir.engine.v1.DownloadUpdateResponse
 }
 var file_engine_proto_depIdxs = []int32{
-	20,  // 0: gungnir.engine.v1.EngineEnvelope.request:type_name -> gungnir.engine.v1.EngineRequest
-	21,  // 1: gungnir.engine.v1.EngineEnvelope.response:type_name -> gungnir.engine.v1.EngineResponse
-	47,  // 2: gungnir.engine.v1.EngineEnvelope.event:type_name -> gungnir.engine.v1.EngineEvent
+	23,  // 0: gungnir.engine.v1.EngineEnvelope.request:type_name -> gungnir.engine.v1.EngineRequest
+	24,  // 1: gungnir.engine.v1.EngineEnvelope.response:type_name -> gungnir.engine.v1.EngineResponse
+	54,  // 2: gungnir.engine.v1.EngineEnvelope.event:type_name -> gungnir.engine.v1.EngineEvent
 	0,   // 3: gungnir.engine.v1.RpcError.code:type_name -> gungnir.engine.v1.ErrorCode
 	2,   // 4: gungnir.engine.v1.RpcError.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	35,  // 5: gungnir.engine.v1.EngineRequest.hello:type_name -> gungnir.engine.v1.HelloRequest
-	37,  // 6: gungnir.engine.v1.EngineRequest.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotRequest
-	39,  // 7: gungnir.engine.v1.EngineRequest.connect:type_name -> gungnir.engine.v1.ConnectRequest
-	41,  // 8: gungnir.engine.v1.EngineRequest.disconnect:type_name -> gungnir.engine.v1.DisconnectRequest
-	43,  // 9: gungnir.engine.v1.EngineRequest.reset_error:type_name -> gungnir.engine.v1.ResetErrorRequest
-	45,  // 10: gungnir.engine.v1.EngineRequest.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsRequest
-	57,  // 11: gungnir.engine.v1.EngineRequest.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionRequest
-	59,  // 12: gungnir.engine.v1.EngineRequest.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionRequest
-	61,  // 13: gungnir.engine.v1.EngineRequest.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionRequest
-	73,  // 14: gungnir.engine.v1.EngineRequest.list_servers:type_name -> gungnir.engine.v1.ListServersRequest
-	75,  // 15: gungnir.engine.v1.EngineRequest.select_server:type_name -> gungnir.engine.v1.SelectServerRequest
-	77,  // 16: gungnir.engine.v1.EngineRequest.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteRequest
-	79,  // 17: gungnir.engine.v1.EngineRequest.ping_servers:type_name -> gungnir.engine.v1.PingServersRequest
-	81,  // 18: gungnir.engine.v1.EngineRequest.cancel_ping:type_name -> gungnir.engine.v1.CancelPingRequest
-	63,  // 19: gungnir.engine.v1.EngineRequest.set_active_subscription:type_name -> gungnir.engine.v1.SetActiveSubscriptionRequest
-	65,  // 20: gungnir.engine.v1.EngineRequest.add_manual_server:type_name -> gungnir.engine.v1.AddManualServerRequest
-	83,  // 21: gungnir.engine.v1.EngineRequest.get_settings:type_name -> gungnir.engine.v1.GetSettingsRequest
-	85,  // 22: gungnir.engine.v1.EngineRequest.set_settings:type_name -> gungnir.engine.v1.SetSettingsRequest
-	87,  // 23: gungnir.engine.v1.EngineRequest.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidRequest
-	89,  // 24: gungnir.engine.v1.EngineRequest.test_route:type_name -> gungnir.engine.v1.TestRouteRequest
-	67,  // 25: gungnir.engine.v1.EngineRequest.delete_manual_server:type_name -> gungnir.engine.v1.DeleteManualServerRequest
-	69,  // 26: gungnir.engine.v1.EngineRequest.export_settings_backup:type_name -> gungnir.engine.v1.ExportSettingsBackupRequest
-	71,  // 27: gungnir.engine.v1.EngineRequest.import_settings_backup:type_name -> gungnir.engine.v1.ImportSettingsBackupRequest
-	91,  // 28: gungnir.engine.v1.EngineRequest.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusRequest
-	93,  // 29: gungnir.engine.v1.EngineRequest.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigRequest
-	95,  // 30: gungnir.engine.v1.EngineRequest.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretRequest
-	97,  // 31: gungnir.engine.v1.EngineRequest.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretRequest
-	99,  // 32: gungnir.engine.v1.EngineRequest.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListRequest
-	101, // 33: gungnir.engine.v1.EngineRequest.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListRequest
-	103, // 34: gungnir.engine.v1.EngineRequest.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeRequest
-	105, // 35: gungnir.engine.v1.EngineRequest.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationRequest
-	107, // 36: gungnir.engine.v1.EngineRequest.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheRequest
-	109, // 37: gungnir.engine.v1.EngineRequest.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsRequest
-	111, // 38: gungnir.engine.v1.EngineRequest.get_timeline:type_name -> gungnir.engine.v1.GetTimelineRequest
-	113, // 39: gungnir.engine.v1.EngineRequest.reset_network:type_name -> gungnir.engine.v1.ResetNetworkRequest
-	115, // 40: gungnir.engine.v1.EngineRequest.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsRequest
-	117, // 41: gungnir.engine.v1.EngineRequest.check_update:type_name -> gungnir.engine.v1.CheckUpdateRequest
-	119, // 42: gungnir.engine.v1.EngineRequest.download_update:type_name -> gungnir.engine.v1.DownloadUpdateRequest
-	19,  // 43: gungnir.engine.v1.EngineResponse.error:type_name -> gungnir.engine.v1.RpcError
-	36,  // 44: gungnir.engine.v1.EngineResponse.hello:type_name -> gungnir.engine.v1.HelloResponse
-	38,  // 45: gungnir.engine.v1.EngineResponse.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotResponse
-	40,  // 46: gungnir.engine.v1.EngineResponse.connect:type_name -> gungnir.engine.v1.ConnectResponse
-	42,  // 47: gungnir.engine.v1.EngineResponse.disconnect:type_name -> gungnir.engine.v1.DisconnectResponse
-	44,  // 48: gungnir.engine.v1.EngineResponse.reset_error:type_name -> gungnir.engine.v1.ResetErrorResponse
-	46,  // 49: gungnir.engine.v1.EngineResponse.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsResponse
-	58,  // 50: gungnir.engine.v1.EngineResponse.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionResponse
-	60,  // 51: gungnir.engine.v1.EngineResponse.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionResponse
-	62,  // 52: gungnir.engine.v1.EngineResponse.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionResponse
-	74,  // 53: gungnir.engine.v1.EngineResponse.list_servers:type_name -> gungnir.engine.v1.ListServersResponse
-	76,  // 54: gungnir.engine.v1.EngineResponse.select_server:type_name -> gungnir.engine.v1.SelectServerResponse
-	78,  // 55: gungnir.engine.v1.EngineResponse.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteResponse
-	80,  // 56: gungnir.engine.v1.EngineResponse.ping_servers:type_name -> gungnir.engine.v1.PingServersResponse
-	82,  // 57: gungnir.engine.v1.EngineResponse.cancel_ping:type_name -> gungnir.engine.v1.CancelPingResponse
-	64,  // 58: gungnir.engine.v1.EngineResponse.set_active_subscription:type_name -> gungnir.engine.v1.SetActiveSubscriptionResponse
-	66,  // 59: gungnir.engine.v1.EngineResponse.add_manual_server:type_name -> gungnir.engine.v1.AddManualServerResponse
-	84,  // 60: gungnir.engine.v1.EngineResponse.get_settings:type_name -> gungnir.engine.v1.GetSettingsResponse
-	86,  // 61: gungnir.engine.v1.EngineResponse.set_settings:type_name -> gungnir.engine.v1.SetSettingsResponse
-	88,  // 62: gungnir.engine.v1.EngineResponse.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidResponse
-	90,  // 63: gungnir.engine.v1.EngineResponse.test_route:type_name -> gungnir.engine.v1.TestRouteResponse
-	68,  // 64: gungnir.engine.v1.EngineResponse.delete_manual_server:type_name -> gungnir.engine.v1.DeleteManualServerResponse
-	70,  // 65: gungnir.engine.v1.EngineResponse.export_settings_backup:type_name -> gungnir.engine.v1.ExportSettingsBackupResponse
-	72,  // 66: gungnir.engine.v1.EngineResponse.import_settings_backup:type_name -> gungnir.engine.v1.ImportSettingsBackupResponse
-	92,  // 67: gungnir.engine.v1.EngineResponse.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusResponse
-	94,  // 68: gungnir.engine.v1.EngineResponse.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigResponse
-	96,  // 69: gungnir.engine.v1.EngineResponse.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretResponse
-	98,  // 70: gungnir.engine.v1.EngineResponse.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretResponse
-	100, // 71: gungnir.engine.v1.EngineResponse.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListResponse
-	102, // 72: gungnir.engine.v1.EngineResponse.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListResponse
-	104, // 73: gungnir.engine.v1.EngineResponse.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeResponse
-	106, // 74: gungnir.engine.v1.EngineResponse.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationResponse
-	108, // 75: gungnir.engine.v1.EngineResponse.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheResponse
-	110, // 76: gungnir.engine.v1.EngineResponse.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsResponse
-	112, // 77: gungnir.engine.v1.EngineResponse.get_timeline:type_name -> gungnir.engine.v1.GetTimelineResponse
-	114, // 78: gungnir.engine.v1.EngineResponse.reset_network:type_name -> gungnir.engine.v1.ResetNetworkResponse
-	116, // 79: gungnir.engine.v1.EngineResponse.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsResponse
-	118, // 80: gungnir.engine.v1.EngineResponse.check_update:type_name -> gungnir.engine.v1.CheckUpdateResponse
-	120, // 81: gungnir.engine.v1.EngineResponse.download_update:type_name -> gungnir.engine.v1.DownloadUpdateResponse
+	42,  // 5: gungnir.engine.v1.EngineRequest.hello:type_name -> gungnir.engine.v1.HelloRequest
+	44,  // 6: gungnir.engine.v1.EngineRequest.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotRequest
+	46,  // 7: gungnir.engine.v1.EngineRequest.connect:type_name -> gungnir.engine.v1.ConnectRequest
+	48,  // 8: gungnir.engine.v1.EngineRequest.disconnect:type_name -> gungnir.engine.v1.DisconnectRequest
+	50,  // 9: gungnir.engine.v1.EngineRequest.reset_error:type_name -> gungnir.engine.v1.ResetErrorRequest
+	52,  // 10: gungnir.engine.v1.EngineRequest.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsRequest
+	64,  // 11: gungnir.engine.v1.EngineRequest.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionRequest
+	66,  // 12: gungnir.engine.v1.EngineRequest.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionRequest
+	68,  // 13: gungnir.engine.v1.EngineRequest.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionRequest
+	80,  // 14: gungnir.engine.v1.EngineRequest.list_servers:type_name -> gungnir.engine.v1.ListServersRequest
+	82,  // 15: gungnir.engine.v1.EngineRequest.select_server:type_name -> gungnir.engine.v1.SelectServerRequest
+	84,  // 16: gungnir.engine.v1.EngineRequest.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteRequest
+	86,  // 17: gungnir.engine.v1.EngineRequest.ping_servers:type_name -> gungnir.engine.v1.PingServersRequest
+	88,  // 18: gungnir.engine.v1.EngineRequest.cancel_ping:type_name -> gungnir.engine.v1.CancelPingRequest
+	70,  // 19: gungnir.engine.v1.EngineRequest.set_active_subscription:type_name -> gungnir.engine.v1.SetActiveSubscriptionRequest
+	72,  // 20: gungnir.engine.v1.EngineRequest.add_manual_server:type_name -> gungnir.engine.v1.AddManualServerRequest
+	90,  // 21: gungnir.engine.v1.EngineRequest.get_settings:type_name -> gungnir.engine.v1.GetSettingsRequest
+	92,  // 22: gungnir.engine.v1.EngineRequest.set_settings:type_name -> gungnir.engine.v1.SetSettingsRequest
+	94,  // 23: gungnir.engine.v1.EngineRequest.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidRequest
+	96,  // 24: gungnir.engine.v1.EngineRequest.test_route:type_name -> gungnir.engine.v1.TestRouteRequest
+	74,  // 25: gungnir.engine.v1.EngineRequest.delete_manual_server:type_name -> gungnir.engine.v1.DeleteManualServerRequest
+	76,  // 26: gungnir.engine.v1.EngineRequest.export_settings_backup:type_name -> gungnir.engine.v1.ExportSettingsBackupRequest
+	78,  // 27: gungnir.engine.v1.EngineRequest.import_settings_backup:type_name -> gungnir.engine.v1.ImportSettingsBackupRequest
+	98,  // 28: gungnir.engine.v1.EngineRequest.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusRequest
+	100, // 29: gungnir.engine.v1.EngineRequest.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigRequest
+	102, // 30: gungnir.engine.v1.EngineRequest.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretRequest
+	104, // 31: gungnir.engine.v1.EngineRequest.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretRequest
+	106, // 32: gungnir.engine.v1.EngineRequest.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListRequest
+	108, // 33: gungnir.engine.v1.EngineRequest.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListRequest
+	110, // 34: gungnir.engine.v1.EngineRequest.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeRequest
+	112, // 35: gungnir.engine.v1.EngineRequest.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationRequest
+	114, // 36: gungnir.engine.v1.EngineRequest.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheRequest
+	116, // 37: gungnir.engine.v1.EngineRequest.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsRequest
+	118, // 38: gungnir.engine.v1.EngineRequest.get_timeline:type_name -> gungnir.engine.v1.GetTimelineRequest
+	120, // 39: gungnir.engine.v1.EngineRequest.reset_network:type_name -> gungnir.engine.v1.ResetNetworkRequest
+	122, // 40: gungnir.engine.v1.EngineRequest.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsRequest
+	124, // 41: gungnir.engine.v1.EngineRequest.check_update:type_name -> gungnir.engine.v1.CheckUpdateRequest
+	126, // 42: gungnir.engine.v1.EngineRequest.download_update:type_name -> gungnir.engine.v1.DownloadUpdateRequest
+	22,  // 43: gungnir.engine.v1.EngineResponse.error:type_name -> gungnir.engine.v1.RpcError
+	43,  // 44: gungnir.engine.v1.EngineResponse.hello:type_name -> gungnir.engine.v1.HelloResponse
+	45,  // 45: gungnir.engine.v1.EngineResponse.get_snapshot:type_name -> gungnir.engine.v1.GetSnapshotResponse
+	47,  // 46: gungnir.engine.v1.EngineResponse.connect:type_name -> gungnir.engine.v1.ConnectResponse
+	49,  // 47: gungnir.engine.v1.EngineResponse.disconnect:type_name -> gungnir.engine.v1.DisconnectResponse
+	51,  // 48: gungnir.engine.v1.EngineResponse.reset_error:type_name -> gungnir.engine.v1.ResetErrorResponse
+	53,  // 49: gungnir.engine.v1.EngineResponse.subscribe_events:type_name -> gungnir.engine.v1.SubscribeEventsResponse
+	65,  // 50: gungnir.engine.v1.EngineResponse.add_subscription:type_name -> gungnir.engine.v1.AddSubscriptionResponse
+	67,  // 51: gungnir.engine.v1.EngineResponse.refresh_subscription:type_name -> gungnir.engine.v1.RefreshSubscriptionResponse
+	69,  // 52: gungnir.engine.v1.EngineResponse.delete_subscription:type_name -> gungnir.engine.v1.DeleteSubscriptionResponse
+	81,  // 53: gungnir.engine.v1.EngineResponse.list_servers:type_name -> gungnir.engine.v1.ListServersResponse
+	83,  // 54: gungnir.engine.v1.EngineResponse.select_server:type_name -> gungnir.engine.v1.SelectServerResponse
+	85,  // 55: gungnir.engine.v1.EngineResponse.toggle_favorite:type_name -> gungnir.engine.v1.ToggleFavoriteResponse
+	87,  // 56: gungnir.engine.v1.EngineResponse.ping_servers:type_name -> gungnir.engine.v1.PingServersResponse
+	89,  // 57: gungnir.engine.v1.EngineResponse.cancel_ping:type_name -> gungnir.engine.v1.CancelPingResponse
+	71,  // 58: gungnir.engine.v1.EngineResponse.set_active_subscription:type_name -> gungnir.engine.v1.SetActiveSubscriptionResponse
+	73,  // 59: gungnir.engine.v1.EngineResponse.add_manual_server:type_name -> gungnir.engine.v1.AddManualServerResponse
+	91,  // 60: gungnir.engine.v1.EngineResponse.get_settings:type_name -> gungnir.engine.v1.GetSettingsResponse
+	93,  // 61: gungnir.engine.v1.EngineResponse.set_settings:type_name -> gungnir.engine.v1.SetSettingsResponse
+	95,  // 62: gungnir.engine.v1.EngineResponse.reset_hwid:type_name -> gungnir.engine.v1.ResetHwidResponse
+	97,  // 63: gungnir.engine.v1.EngineResponse.test_route:type_name -> gungnir.engine.v1.TestRouteResponse
+	75,  // 64: gungnir.engine.v1.EngineResponse.delete_manual_server:type_name -> gungnir.engine.v1.DeleteManualServerResponse
+	77,  // 65: gungnir.engine.v1.EngineResponse.export_settings_backup:type_name -> gungnir.engine.v1.ExportSettingsBackupResponse
+	79,  // 66: gungnir.engine.v1.EngineResponse.import_settings_backup:type_name -> gungnir.engine.v1.ImportSettingsBackupResponse
+	99,  // 67: gungnir.engine.v1.EngineResponse.get_zapret_status:type_name -> gungnir.engine.v1.GetZapretStatusResponse
+	101, // 68: gungnir.engine.v1.EngineResponse.set_zapret_config:type_name -> gungnir.engine.v1.SetZapretConfigResponse
+	103, // 69: gungnir.engine.v1.EngineResponse.install_or_update_zapret:type_name -> gungnir.engine.v1.InstallOrUpdateZapretResponse
+	105, // 70: gungnir.engine.v1.EngineResponse.rollback_zapret:type_name -> gungnir.engine.v1.RollbackZapretResponse
+	107, // 71: gungnir.engine.v1.EngineResponse.read_zapret_user_list:type_name -> gungnir.engine.v1.ReadZapretUserListResponse
+	109, // 72: gungnir.engine.v1.EngineResponse.write_zapret_user_list:type_name -> gungnir.engine.v1.WriteZapretUserListResponse
+	111, // 73: gungnir.engine.v1.EngineResponse.start_zapret_auto_probe:type_name -> gungnir.engine.v1.StartZapretAutoProbeResponse
+	113, // 74: gungnir.engine.v1.EngineResponse.cancel_step_operation:type_name -> gungnir.engine.v1.CancelStepOperationResponse
+	115, // 75: gungnir.engine.v1.EngineResponse.clear_discord_cache:type_name -> gungnir.engine.v1.ClearDiscordCacheResponse
+	117, // 76: gungnir.engine.v1.EngineResponse.start_diagnostics:type_name -> gungnir.engine.v1.StartDiagnosticsResponse
+	119, // 77: gungnir.engine.v1.EngineResponse.get_timeline:type_name -> gungnir.engine.v1.GetTimelineResponse
+	121, // 78: gungnir.engine.v1.EngineResponse.reset_network:type_name -> gungnir.engine.v1.ResetNetworkResponse
+	123, // 79: gungnir.engine.v1.EngineResponse.export_diagnostics:type_name -> gungnir.engine.v1.ExportDiagnosticsResponse
+	125, // 80: gungnir.engine.v1.EngineResponse.check_update:type_name -> gungnir.engine.v1.CheckUpdateResponse
+	127, // 81: gungnir.engine.v1.EngineResponse.download_update:type_name -> gungnir.engine.v1.DownloadUpdateResponse
 	5,   // 82: gungnir.engine.v1.NetworkFingerprint.transport:type_name -> gungnir.engine.v1.NetworkTransportType
 	9,   // 83: gungnir.engine.v1.WatchdogAutoSwitch.kind:type_name -> gungnir.engine.v1.WatchdogAutoSwitchKind
 	2,   // 84: gungnir.engine.v1.WatchdogAutoSwitch.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	6,   // 85: gungnir.engine.v1.WatchdogStatus.effective_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
-	7,   // 86: gungnir.engine.v1.WatchdogStatus.thresholds_source:type_name -> gungnir.engine.v1.WatchdogThresholdsSource
-	8,   // 87: gungnir.engine.v1.WatchdogStatus.standby_unavailable_reason:type_name -> gungnir.engine.v1.WatchdogStandbyUnavailableReason
-	23,  // 88: gungnir.engine.v1.WatchdogStatus.last_auto_switch:type_name -> gungnir.engine.v1.WatchdogAutoSwitch
-	1,   // 89: gungnir.engine.v1.EngineStatus.state:type_name -> gungnir.engine.v1.ConnectionState
-	3,   // 90: gungnir.engine.v1.EngineStatus.mode:type_name -> gungnir.engine.v1.ConnectionMode
-	2,   // 91: gungnir.engine.v1.EngineStatus.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	22,  // 92: gungnir.engine.v1.EngineStatus.network:type_name -> gungnir.engine.v1.NetworkFingerprint
-	24,  // 93: gungnir.engine.v1.EngineStatus.watchdog:type_name -> gungnir.engine.v1.WatchdogStatus
-	10,  // 94: gungnir.engine.v1.SubscriptionInfo.provider_app_mode:type_name -> gungnir.engine.v1.AppRoutingPolicy
-	26,  // 95: gungnir.engine.v1.SubscriptionInfo.hwid:type_name -> gungnir.engine.v1.HwidInfo
-	4,   // 96: gungnir.engine.v1.ServerSummary.server_class:type_name -> gungnir.engine.v1.ServerClass
-	11,  // 97: gungnir.engine.v1.DomainRule.action:type_name -> gungnir.engine.v1.DomainRuleAction
-	12,  // 98: gungnir.engine.v1.RulesConfig.mode:type_name -> gungnir.engine.v1.RulesMode
-	10,  // 99: gungnir.engine.v1.RulesConfig.app_policy:type_name -> gungnir.engine.v1.AppRoutingPolicy
-	29,  // 100: gungnir.engine.v1.RulesConfig.domain_rules:type_name -> gungnir.engine.v1.DomainRule
-	3,   // 101: gungnir.engine.v1.Settings.default_mode:type_name -> gungnir.engine.v1.ConnectionMode
-	6,   // 102: gungnir.engine.v1.Settings.watchdog_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
-	13,  // 103: gungnir.engine.v1.Settings.ipv6_policy:type_name -> gungnir.engine.v1.Ipv6Policy
-	30,  // 104: gungnir.engine.v1.Settings.rules:type_name -> gungnir.engine.v1.RulesConfig
-	32,  // 105: gungnir.engine.v1.ZapretStatus.strategies:type_name -> gungnir.engine.v1.ZapretStrategy
-	14,  // 106: gungnir.engine.v1.ZapretStatus.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
-	15,  // 107: gungnir.engine.v1.ZapretStatus.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
-	1,   // 108: gungnir.engine.v1.TimelineEntry.from_state:type_name -> gungnir.engine.v1.ConnectionState
-	1,   // 109: gungnir.engine.v1.TimelineEntry.to_state:type_name -> gungnir.engine.v1.ConnectionState
-	2,   // 110: gungnir.engine.v1.TimelineEntry.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	25,  // 111: gungnir.engine.v1.GetSnapshotResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	27,  // 112: gungnir.engine.v1.GetSnapshotResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	28,  // 113: gungnir.engine.v1.GetSnapshotResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	31,  // 114: gungnir.engine.v1.GetSnapshotResponse.settings:type_name -> gungnir.engine.v1.Settings
-	33,  // 115: gungnir.engine.v1.GetSnapshotResponse.zapret:type_name -> gungnir.engine.v1.ZapretStatus
-	34,  // 116: gungnir.engine.v1.GetSnapshotResponse.recent_timeline:type_name -> gungnir.engine.v1.TimelineEntry
-	27,  // 117: gungnir.engine.v1.GetSnapshotResponse.subscriptions:type_name -> gungnir.engine.v1.SubscriptionInfo
-	3,   // 118: gungnir.engine.v1.ConnectRequest.mode:type_name -> gungnir.engine.v1.ConnectionMode
-	25,  // 119: gungnir.engine.v1.ConnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	25,  // 120: gungnir.engine.v1.DisconnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	25,  // 121: gungnir.engine.v1.ResetErrorResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	48,  // 122: gungnir.engine.v1.EngineEvent.gap:type_name -> gungnir.engine.v1.EventGap
-	49,  // 123: gungnir.engine.v1.EngineEvent.state_changed:type_name -> gungnir.engine.v1.StateChangedEvent
-	50,  // 124: gungnir.engine.v1.EngineEvent.speed:type_name -> gungnir.engine.v1.SpeedEvent
-	51,  // 125: gungnir.engine.v1.EngineEvent.announce:type_name -> gungnir.engine.v1.AnnounceEvent
-	52,  // 126: gungnir.engine.v1.EngineEvent.user_info:type_name -> gungnir.engine.v1.UserInfoEvent
-	53,  // 127: gungnir.engine.v1.EngineEvent.net_changed:type_name -> gungnir.engine.v1.NetChangedEvent
-	54,  // 128: gungnir.engine.v1.EngineEvent.timeline_event:type_name -> gungnir.engine.v1.TimelineEvent
-	55,  // 129: gungnir.engine.v1.EngineEvent.step_progress:type_name -> gungnir.engine.v1.StepProgressEvent
-	56,  // 130: gungnir.engine.v1.EngineEvent.ping_progress:type_name -> gungnir.engine.v1.PingProgressEvent
-	1,   // 131: gungnir.engine.v1.StateChangedEvent.previous_state:type_name -> gungnir.engine.v1.ConnectionState
-	1,   // 132: gungnir.engine.v1.StateChangedEvent.current_state:type_name -> gungnir.engine.v1.ConnectionState
-	2,   // 133: gungnir.engine.v1.StateChangedEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	25,  // 134: gungnir.engine.v1.StateChangedEvent.status:type_name -> gungnir.engine.v1.EngineStatus
-	27,  // 135: gungnir.engine.v1.UserInfoEvent.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	22,  // 136: gungnir.engine.v1.NetChangedEvent.network:type_name -> gungnir.engine.v1.NetworkFingerprint
-	34,  // 137: gungnir.engine.v1.TimelineEvent.entry:type_name -> gungnir.engine.v1.TimelineEntry
-	16,  // 138: gungnir.engine.v1.StepProgressEvent.task_kind:type_name -> gungnir.engine.v1.StepTaskKind
-	17,  // 139: gungnir.engine.v1.StepProgressEvent.status:type_name -> gungnir.engine.v1.StepStatus
-	2,   // 140: gungnir.engine.v1.StepProgressEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	27,  // 141: gungnir.engine.v1.AddSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	28,  // 142: gungnir.engine.v1.AddSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	2,   // 143: gungnir.engine.v1.AddSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	27,  // 144: gungnir.engine.v1.RefreshSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
-	28,  // 145: gungnir.engine.v1.RefreshSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	2,   // 146: gungnir.engine.v1.RefreshSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
-	28,  // 147: gungnir.engine.v1.AddManualServerResponse.server:type_name -> gungnir.engine.v1.ServerSummary
-	28,  // 148: gungnir.engine.v1.ListServersResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
-	25,  // 149: gungnir.engine.v1.SelectServerResponse.status:type_name -> gungnir.engine.v1.EngineStatus
-	31,  // 150: gungnir.engine.v1.GetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
-	31,  // 151: gungnir.engine.v1.SetSettingsRequest.settings:type_name -> gungnir.engine.v1.Settings
-	31,  // 152: gungnir.engine.v1.SetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
-	26,  // 153: gungnir.engine.v1.ResetHwidResponse.hwid:type_name -> gungnir.engine.v1.HwidInfo
-	33,  // 154: gungnir.engine.v1.GetZapretStatusResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	14,  // 155: gungnir.engine.v1.SetZapretConfigRequest.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
-	15,  // 156: gungnir.engine.v1.SetZapretConfigRequest.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
-	33,  // 157: gungnir.engine.v1.SetZapretConfigResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	33,  // 158: gungnir.engine.v1.InstallOrUpdateZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	33,  // 159: gungnir.engine.v1.RollbackZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
-	34,  // 160: gungnir.engine.v1.GetTimelineResponse.entries:type_name -> gungnir.engine.v1.TimelineEntry
-	161, // [161:161] is the sub-list for method output_type
-	161, // [161:161] is the sub-list for method input_type
-	161, // [161:161] is the sub-list for extension type_name
-	161, // [161:161] is the sub-list for extension extendee
-	0,   // [0:161] is the sub-list for field type_name
+	18,  // 85: gungnir.engine.v1.ZapretSwitchRecord.kind:type_name -> gungnir.engine.v1.ZapretWatchdogEventKind
+	27,  // 86: gungnir.engine.v1.ZapretWatchdogStatus.reserves:type_name -> gungnir.engine.v1.ZapretReserveStrategy
+	17,  // 87: gungnir.engine.v1.ZapretWatchdogStatus.reserve_unavailable_reason:type_name -> gungnir.engine.v1.ZapretReserveUnavailableReason
+	28,  // 88: gungnir.engine.v1.ZapretWatchdogStatus.quarantined:type_name -> gungnir.engine.v1.ZapretQuarantinedStrategy
+	29,  // 89: gungnir.engine.v1.ZapretWatchdogStatus.last_switch:type_name -> gungnir.engine.v1.ZapretSwitchRecord
+	29,  // 90: gungnir.engine.v1.ZapretWatchdogStatus.history:type_name -> gungnir.engine.v1.ZapretSwitchRecord
+	6,   // 91: gungnir.engine.v1.WatchdogStatus.effective_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
+	7,   // 92: gungnir.engine.v1.WatchdogStatus.thresholds_source:type_name -> gungnir.engine.v1.WatchdogThresholdsSource
+	8,   // 93: gungnir.engine.v1.WatchdogStatus.standby_unavailable_reason:type_name -> gungnir.engine.v1.WatchdogStandbyUnavailableReason
+	26,  // 94: gungnir.engine.v1.WatchdogStatus.last_auto_switch:type_name -> gungnir.engine.v1.WatchdogAutoSwitch
+	30,  // 95: gungnir.engine.v1.WatchdogStatus.zapret:type_name -> gungnir.engine.v1.ZapretWatchdogStatus
+	1,   // 96: gungnir.engine.v1.EngineStatus.state:type_name -> gungnir.engine.v1.ConnectionState
+	3,   // 97: gungnir.engine.v1.EngineStatus.mode:type_name -> gungnir.engine.v1.ConnectionMode
+	2,   // 98: gungnir.engine.v1.EngineStatus.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	25,  // 99: gungnir.engine.v1.EngineStatus.network:type_name -> gungnir.engine.v1.NetworkFingerprint
+	31,  // 100: gungnir.engine.v1.EngineStatus.watchdog:type_name -> gungnir.engine.v1.WatchdogStatus
+	10,  // 101: gungnir.engine.v1.SubscriptionInfo.provider_app_mode:type_name -> gungnir.engine.v1.AppRoutingPolicy
+	33,  // 102: gungnir.engine.v1.SubscriptionInfo.hwid:type_name -> gungnir.engine.v1.HwidInfo
+	4,   // 103: gungnir.engine.v1.ServerSummary.server_class:type_name -> gungnir.engine.v1.ServerClass
+	11,  // 104: gungnir.engine.v1.DomainRule.action:type_name -> gungnir.engine.v1.DomainRuleAction
+	12,  // 105: gungnir.engine.v1.RulesConfig.mode:type_name -> gungnir.engine.v1.RulesMode
+	10,  // 106: gungnir.engine.v1.RulesConfig.app_policy:type_name -> gungnir.engine.v1.AppRoutingPolicy
+	36,  // 107: gungnir.engine.v1.RulesConfig.domain_rules:type_name -> gungnir.engine.v1.DomainRule
+	3,   // 108: gungnir.engine.v1.Settings.default_mode:type_name -> gungnir.engine.v1.ConnectionMode
+	6,   // 109: gungnir.engine.v1.Settings.watchdog_profile:type_name -> gungnir.engine.v1.WatchdogPowerProfile
+	13,  // 110: gungnir.engine.v1.Settings.ipv6_policy:type_name -> gungnir.engine.v1.Ipv6Policy
+	37,  // 111: gungnir.engine.v1.Settings.rules:type_name -> gungnir.engine.v1.RulesConfig
+	39,  // 112: gungnir.engine.v1.ZapretStatus.strategies:type_name -> gungnir.engine.v1.ZapretStrategy
+	14,  // 113: gungnir.engine.v1.ZapretStatus.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
+	15,  // 114: gungnir.engine.v1.ZapretStatus.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
+	1,   // 115: gungnir.engine.v1.TimelineEntry.from_state:type_name -> gungnir.engine.v1.ConnectionState
+	1,   // 116: gungnir.engine.v1.TimelineEntry.to_state:type_name -> gungnir.engine.v1.ConnectionState
+	2,   // 117: gungnir.engine.v1.TimelineEntry.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	32,  // 118: gungnir.engine.v1.GetSnapshotResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	34,  // 119: gungnir.engine.v1.GetSnapshotResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	35,  // 120: gungnir.engine.v1.GetSnapshotResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	38,  // 121: gungnir.engine.v1.GetSnapshotResponse.settings:type_name -> gungnir.engine.v1.Settings
+	40,  // 122: gungnir.engine.v1.GetSnapshotResponse.zapret:type_name -> gungnir.engine.v1.ZapretStatus
+	41,  // 123: gungnir.engine.v1.GetSnapshotResponse.recent_timeline:type_name -> gungnir.engine.v1.TimelineEntry
+	34,  // 124: gungnir.engine.v1.GetSnapshotResponse.subscriptions:type_name -> gungnir.engine.v1.SubscriptionInfo
+	3,   // 125: gungnir.engine.v1.ConnectRequest.mode:type_name -> gungnir.engine.v1.ConnectionMode
+	32,  // 126: gungnir.engine.v1.ConnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	32,  // 127: gungnir.engine.v1.DisconnectResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	32,  // 128: gungnir.engine.v1.ResetErrorResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	55,  // 129: gungnir.engine.v1.EngineEvent.gap:type_name -> gungnir.engine.v1.EventGap
+	56,  // 130: gungnir.engine.v1.EngineEvent.state_changed:type_name -> gungnir.engine.v1.StateChangedEvent
+	57,  // 131: gungnir.engine.v1.EngineEvent.speed:type_name -> gungnir.engine.v1.SpeedEvent
+	58,  // 132: gungnir.engine.v1.EngineEvent.announce:type_name -> gungnir.engine.v1.AnnounceEvent
+	59,  // 133: gungnir.engine.v1.EngineEvent.user_info:type_name -> gungnir.engine.v1.UserInfoEvent
+	60,  // 134: gungnir.engine.v1.EngineEvent.net_changed:type_name -> gungnir.engine.v1.NetChangedEvent
+	61,  // 135: gungnir.engine.v1.EngineEvent.timeline_event:type_name -> gungnir.engine.v1.TimelineEvent
+	62,  // 136: gungnir.engine.v1.EngineEvent.step_progress:type_name -> gungnir.engine.v1.StepProgressEvent
+	63,  // 137: gungnir.engine.v1.EngineEvent.ping_progress:type_name -> gungnir.engine.v1.PingProgressEvent
+	1,   // 138: gungnir.engine.v1.StateChangedEvent.previous_state:type_name -> gungnir.engine.v1.ConnectionState
+	1,   // 139: gungnir.engine.v1.StateChangedEvent.current_state:type_name -> gungnir.engine.v1.ConnectionState
+	2,   // 140: gungnir.engine.v1.StateChangedEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	32,  // 141: gungnir.engine.v1.StateChangedEvent.status:type_name -> gungnir.engine.v1.EngineStatus
+	34,  // 142: gungnir.engine.v1.UserInfoEvent.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	25,  // 143: gungnir.engine.v1.NetChangedEvent.network:type_name -> gungnir.engine.v1.NetworkFingerprint
+	41,  // 144: gungnir.engine.v1.TimelineEvent.entry:type_name -> gungnir.engine.v1.TimelineEntry
+	19,  // 145: gungnir.engine.v1.StepProgressEvent.task_kind:type_name -> gungnir.engine.v1.StepTaskKind
+	20,  // 146: gungnir.engine.v1.StepProgressEvent.status:type_name -> gungnir.engine.v1.StepStatus
+	2,   // 147: gungnir.engine.v1.StepProgressEvent.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	34,  // 148: gungnir.engine.v1.AddSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	35,  // 149: gungnir.engine.v1.AddSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	2,   // 150: gungnir.engine.v1.AddSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	34,  // 151: gungnir.engine.v1.RefreshSubscriptionResponse.subscription:type_name -> gungnir.engine.v1.SubscriptionInfo
+	35,  // 152: gungnir.engine.v1.RefreshSubscriptionResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	2,   // 153: gungnir.engine.v1.RefreshSubscriptionResponse.reason_code:type_name -> gungnir.engine.v1.ReasonCode
+	35,  // 154: gungnir.engine.v1.AddManualServerResponse.server:type_name -> gungnir.engine.v1.ServerSummary
+	35,  // 155: gungnir.engine.v1.ListServersResponse.servers:type_name -> gungnir.engine.v1.ServerSummary
+	32,  // 156: gungnir.engine.v1.SelectServerResponse.status:type_name -> gungnir.engine.v1.EngineStatus
+	38,  // 157: gungnir.engine.v1.GetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
+	38,  // 158: gungnir.engine.v1.SetSettingsRequest.settings:type_name -> gungnir.engine.v1.Settings
+	38,  // 159: gungnir.engine.v1.SetSettingsResponse.settings:type_name -> gungnir.engine.v1.Settings
+	33,  // 160: gungnir.engine.v1.ResetHwidResponse.hwid:type_name -> gungnir.engine.v1.HwidInfo
+	40,  // 161: gungnir.engine.v1.GetZapretStatusResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	14,  // 162: gungnir.engine.v1.SetZapretConfigRequest.game_filter_mode:type_name -> gungnir.engine.v1.ZapretGameFilterMode
+	15,  // 163: gungnir.engine.v1.SetZapretConfigRequest.ipset_mode:type_name -> gungnir.engine.v1.ZapretIpsetMode
+	16,  // 164: gungnir.engine.v1.SetZapretConfigRequest.selection_mode:type_name -> gungnir.engine.v1.ZapretSelectionMode
+	40,  // 165: gungnir.engine.v1.SetZapretConfigResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	40,  // 166: gungnir.engine.v1.InstallOrUpdateZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	40,  // 167: gungnir.engine.v1.RollbackZapretResponse.status:type_name -> gungnir.engine.v1.ZapretStatus
+	41,  // 168: gungnir.engine.v1.GetTimelineResponse.entries:type_name -> gungnir.engine.v1.TimelineEntry
+	169, // [169:169] is the sub-list for method output_type
+	169, // [169:169] is the sub-list for method input_type
+	169, // [169:169] is the sub-list for extension type_name
+	169, // [169:169] is the sub-list for extension extendee
+	0,   // [0:169] is the sub-list for field type_name
 }
 
 func init() { file_engine_proto_init() }
@@ -10008,7 +10696,7 @@ func file_engine_proto_init() {
 		(*EngineResponse_CheckUpdate)(nil),
 		(*EngineResponse_DownloadUpdate)(nil),
 	}
-	file_engine_proto_msgTypes[29].OneofWrappers = []any{
+	file_engine_proto_msgTypes[33].OneofWrappers = []any{
 		(*EngineEvent_Gap)(nil),
 		(*EngineEvent_StateChanged)(nil),
 		(*EngineEvent_Speed)(nil),
@@ -10024,8 +10712,8 @@ func file_engine_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_engine_proto_rawDesc), len(file_engine_proto_rawDesc)),
-			NumEnums:      18,
-			NumMessages:   103,
+			NumEnums:      21,
+			NumMessages:   107,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

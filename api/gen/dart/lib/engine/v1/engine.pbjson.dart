@@ -362,6 +362,80 @@ final $typed_data.Uint8List zapretIpsetModeDescriptor = $convert.base64Decode(
     'VaQVBSRVRfSVBTRVRfTU9ERV9BTEwQARIaChZaQVBSRVRfSVBTRVRfTU9ERV9MSVNUEAISGQoV'
     'WkFQUkVUX0lQU0VUX01PREVfT0ZGEAM=');
 
+@$core.Deprecated('Use zapretSelectionModeDescriptor instead')
+const ZapretSelectionMode$json = {
+  '1': 'ZapretSelectionMode',
+  '2': [
+    {'1': 'ZAPRET_SELECTION_MODE_UNSPECIFIED', '2': 0},
+    {'1': 'ZAPRET_SELECTION_MODE_AUTO', '2': 1},
+    {'1': 'ZAPRET_SELECTION_MODE_MANUAL', '2': 2},
+  ],
+};
+
+/// Descriptor for `ZapretSelectionMode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List zapretSelectionModeDescriptor = $convert.base64Decode(
+    'ChNaYXByZXRTZWxlY3Rpb25Nb2RlEiUKIVpBUFJFVF9TRUxFQ1RJT05fTU9ERV9VTlNQRUNJRk'
+    'lFRBAAEh4KGlpBUFJFVF9TRUxFQ1RJT05fTU9ERV9BVVRPEAESIAocWkFQUkVUX1NFTEVDVElP'
+    'Tl9NT0RFX01BTlVBTBAC');
+
+@$core.Deprecated('Use zapretReserveUnavailableReasonDescriptor instead')
+const ZapretReserveUnavailableReason$json = {
+  '1': 'ZapretReserveUnavailableReason',
+  '2': [
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED', '2': 0},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE', '2': 1},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE', '2': 2},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY', '2': 3},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED', '2': 4},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY', '2': 5},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED', '2': 6},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE', '2': 7},
+    {'1': 'ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING', '2': 8},
+  ],
+};
+
+/// Descriptor for `ZapretReserveUnavailableReason`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List zapretReserveUnavailableReasonDescriptor = $convert.base64Decode(
+    'Ch5aYXByZXRSZXNlcnZlVW5hdmFpbGFibGVSZWFzb24SMQotWkFQUkVUX1JFU0VSVkVfVU5BVk'
+    'FJTEFCTEVfUkVBU09OX1VOU1BFQ0lGSUVEEAASLgoqWkFQUkVUX1JFU0VSVkVfVU5BVkFJTEFC'
+    'TEVfUkVBU09OX0lOQUNUSVZFEAESLgoqWkFQUkVUX1JFU0VSVkVfVU5BVkFJTEFCTEVfUkVBU0'
+    '9OX1ZQTl9NT0RFEAISLworWkFQUkVUX1JFU0VSVkVfVU5BVkFJTEFCTEVfUkVBU09OX05PVF9S'
+    'RUFEWRADEi0KKVpBUFJFVF9SRVNFUlZFX1VOQVZBSUxBQkxFX1JFQVNPTl9FWFBJUkVEEAQSKw'
+    'onWkFQUkVUX1JFU0VSVkVfVU5BVkFJTEFCTEVfUkVBU09OX0VNUFRZEAUSMQotWkFQUkVUX1JF'
+    'U0VSVkVfVU5BVkFJTEFCTEVfUkVBU09OX1FVQVJBTlRJTkVEEAYSMQotWkFQUkVUX1JFU0VSVk'
+    'VfVU5BVkFJTEFCTEVfUkVBU09OX01BTlVBTF9NT0RFEAcSLQopWkFQUkVUX1JFU0VSVkVfVU5B'
+    'VkFJTEFCTEVfUkVBU09OX1BST0JJTkcQCA==');
+
+@$core.Deprecated('Use zapretWatchdogEventKindDescriptor instead')
+const ZapretWatchdogEventKind$json = {
+  '1': 'ZapretWatchdogEventKind',
+  '2': [
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED', '2': 0},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED', '2': 1},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED', '2': 2},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED', '2': 3},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED', '2': 4},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK', '2': 5},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED', '2': 6},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED', '2': 7},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET', '2': 8},
+    {'1': 'ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED', '2': 9},
+  ],
+};
+
+/// Descriptor for `ZapretWatchdogEventKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List zapretWatchdogEventKindDescriptor = $convert.base64Decode(
+    'ChdaYXByZXRXYXRjaGRvZ0V2ZW50S2luZBIqCiZaQVBSRVRfV0FUQ0hET0dfRVZFTlRfS0lORF'
+    '9VTlNQRUNJRklFRBAAEjIKLlpBUFJFVF9XQVRDSERPR19FVkVOVF9LSU5EX0FVVE9fUFJPQkVf'
+    'U0VMRUNURUQQARIyCi5aQVBSRVRfV0FUQ0hET0dfRVZFTlRfS0lORF9IRUFMVEhfQ0hFQ0tfRk'
+    'FJTEVEEAISMAosWkFQUkVUX1dBVENIRE9HX0VWRU5UX0tJTkRfUkVTRVJWRV9BQ1RJVkFURUQQ'
+    'AxIvCitaQVBSRVRfV0FUQ0hET0dfRVZFTlRfS0lORF9SRVNFUlZFX1JFSkVDVEVEEAQSMgouWk'
+    'FQUkVUX1dBVENIRE9HX0VWRU5UX0tJTkRfRlVMTF9QUk9CRV9GQUxMQkFDSxAFEioKJlpBUFJF'
+    'VF9XQVRDSERPR19FVkVOVF9LSU5EX1FVQVJBTlRJTkVEEAYSLgoqWkFQUkVUX1dBVENIRE9HX0'
+    'VWRU5UX0tJTkRfTUFOVUFMX1NFTEVDVEVEEAcSMAosWkFQUkVUX1dBVENIRE9HX0VWRU5UX0tJ'
+    'TkRfTkVUX0NIQU5HRURfUkVTRVQQCBIuCipaQVBSRVRfV0FUQ0hET0dfRVZFTlRfS0lORF9QUk'
+    '9CRV9DQU5DRUxMRUQQCQ==');
+
 @$core.Deprecated('Use stepTaskKindDescriptor instead')
 const StepTaskKind$json = {
   '1': 'StepTaskKind',
@@ -1389,6 +1463,210 @@ final $typed_data.Uint8List watchdogAutoSwitchDescriptor = $convert.base64Decode
     'C2Zyb21Ob2RlVGFnEh4KC3RvX25vZGVfdGFnGAYgASgJUgl0b05vZGVUYWcSPgoLcmVhc29uX2'
     'NvZGUYByABKA4yHS5ndW5nbmlyLmVuZ2luZS52MS5SZWFzb25Db2RlUgpyZWFzb25Db2Rl');
 
+@$core.Deprecated('Use zapretReserveStrategyDescriptor instead')
+const ZapretReserveStrategy$json = {
+  '1': 'ZapretReserveStrategy',
+  '2': [
+    {'1': 'strategy_id', '3': 1, '4': 1, '5': 9, '10': 'strategyId'},
+    {'1': 'score', '3': 2, '4': 1, '5': 5, '10': 'score'},
+    {'1': 'latency_ms', '3': 3, '4': 1, '5': 3, '10': 'latencyMs'},
+    {
+      '1': 'verified_at_unix_ms',
+      '3': 4,
+      '4': 1,
+      '5': 3,
+      '10': 'verifiedAtUnixMs'
+    },
+    {
+      '1': 'expires_at_unix_ms',
+      '3': 5,
+      '4': 1,
+      '5': 3,
+      '10': 'expiresAtUnixMs'
+    },
+  ],
+};
+
+/// Descriptor for `ZapretReserveStrategy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List zapretReserveStrategyDescriptor = $convert.base64Decode(
+    'ChVaYXByZXRSZXNlcnZlU3RyYXRlZ3kSHwoLc3RyYXRlZ3lfaWQYASABKAlSCnN0cmF0ZWd5SW'
+    'QSFAoFc2NvcmUYAiABKAVSBXNjb3JlEh0KCmxhdGVuY3lfbXMYAyABKANSCWxhdGVuY3lNcxIt'
+    'ChN2ZXJpZmllZF9hdF91bml4X21zGAQgASgDUhB2ZXJpZmllZEF0VW5peE1zEisKEmV4cGlyZX'
+    'NfYXRfdW5peF9tcxgFIAEoA1IPZXhwaXJlc0F0VW5peE1z');
+
+@$core.Deprecated('Use zapretQuarantinedStrategyDescriptor instead')
+const ZapretQuarantinedStrategy$json = {
+  '1': 'ZapretQuarantinedStrategy',
+  '2': [
+    {'1': 'strategy_id', '3': 1, '4': 1, '5': 9, '10': 'strategyId'},
+    {'1': 'until_unix_ms', '3': 2, '4': 1, '5': 3, '10': 'untilUnixMs'},
+    {'1': 'strikes', '3': 3, '4': 1, '5': 13, '10': 'strikes'},
+    {'1': 'reason', '3': 4, '4': 1, '5': 9, '10': 'reason'},
+  ],
+};
+
+/// Descriptor for `ZapretQuarantinedStrategy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List zapretQuarantinedStrategyDescriptor = $convert.base64Decode(
+    'ChlaYXByZXRRdWFyYW50aW5lZFN0cmF0ZWd5Eh8KC3N0cmF0ZWd5X2lkGAEgASgJUgpzdHJhdG'
+    'VneUlkEiIKDXVudGlsX3VuaXhfbXMYAiABKANSC3VudGlsVW5peE1zEhgKB3N0cmlrZXMYAyAB'
+    'KA1SB3N0cmlrZXMSFgoGcmVhc29uGAQgASgJUgZyZWFzb24=');
+
+@$core.Deprecated('Use zapretSwitchRecordDescriptor instead')
+const ZapretSwitchRecord$json = {
+  '1': 'ZapretSwitchRecord',
+  '2': [
+    {'1': 'timestamp_unix_ms', '3': 1, '4': 1, '5': 3, '10': 'timestampUnixMs'},
+    {
+      '1': 'kind',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.ZapretWatchdogEventKind',
+      '10': 'kind'
+    },
+    {'1': 'from_strategy_id', '3': 3, '4': 1, '5': 9, '10': 'fromStrategyId'},
+    {'1': 'to_strategy_id', '3': 4, '4': 1, '5': 9, '10': 'toStrategyId'},
+    {'1': 'reason', '3': 5, '4': 1, '5': 9, '10': 'reason'},
+    {'1': 'latency_ms', '3': 6, '4': 1, '5': 3, '10': 'latencyMs'},
+  ],
+};
+
+/// Descriptor for `ZapretSwitchRecord`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List zapretSwitchRecordDescriptor = $convert.base64Decode(
+    'ChJaYXByZXRTd2l0Y2hSZWNvcmQSKgoRdGltZXN0YW1wX3VuaXhfbXMYASABKANSD3RpbWVzdG'
+    'FtcFVuaXhNcxI+CgRraW5kGAIgASgOMiouZ3VuZ25pci5lbmdpbmUudjEuWmFwcmV0V2F0Y2hk'
+    'b2dFdmVudEtpbmRSBGtpbmQSKAoQZnJvbV9zdHJhdGVneV9pZBgDIAEoCVIOZnJvbVN0cmF0ZW'
+    'd5SWQSJAoOdG9fc3RyYXRlZ3lfaWQYBCABKAlSDHRvU3RyYXRlZ3lJZBIWCgZyZWFzb24YBSAB'
+    'KAlSBnJlYXNvbhIdCgpsYXRlbmN5X21zGAYgASgDUglsYXRlbmN5TXM=');
+
+@$core.Deprecated('Use zapretWatchdogStatusDescriptor instead')
+const ZapretWatchdogStatus$json = {
+  '1': 'ZapretWatchdogStatus',
+  '2': [
+    {'1': 'active', '3': 1, '4': 1, '5': 8, '10': 'active'},
+    {
+      '1': 'active_strategy_id',
+      '3': 2,
+      '4': 1,
+      '5': 9,
+      '10': 'activeStrategyId'
+    },
+    {'1': 'manual_mode', '3': 3, '4': 1, '5': 8, '10': 'manualMode'},
+    {
+      '1': 'reserves',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ZapretReserveStrategy',
+      '10': 'reserves'
+    },
+    {'1': 'reserve_ttl_ms', '3': 5, '4': 1, '5': 3, '10': 'reserveTtlMs'},
+    {
+      '1': 'reserve_updated_at_unix_ms',
+      '3': 6,
+      '4': 1,
+      '5': 3,
+      '10': 'reserveUpdatedAtUnixMs'
+    },
+    {
+      '1': 'reserve_expires_at_unix_ms',
+      '3': 7,
+      '4': 1,
+      '5': 3,
+      '10': 'reserveExpiresAtUnixMs'
+    },
+    {
+      '1': 'reserve_unavailable_reason',
+      '3': 8,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.ZapretReserveUnavailableReason',
+      '10': 'reserveUnavailableReason'
+    },
+    {
+      '1': 'last_health_check_unix_ms',
+      '3': 9,
+      '4': 1,
+      '5': 3,
+      '10': 'lastHealthCheckUnixMs'
+    },
+    {
+      '1': 'last_health_check_passed',
+      '3': 10,
+      '4': 1,
+      '5': 8,
+      '10': 'lastHealthCheckPassed'
+    },
+    {
+      '1': 'last_auto_probe_at_unix_ms',
+      '3': 11,
+      '4': 1,
+      '5': 3,
+      '10': 'lastAutoProbeAtUnixMs'
+    },
+    {
+      '1': 'next_health_check_unix_ms',
+      '3': 12,
+      '4': 1,
+      '5': 3,
+      '10': 'nextHealthCheckUnixMs'
+    },
+    {
+      '1': 'quarantined_count',
+      '3': 13,
+      '4': 1,
+      '5': 13,
+      '10': 'quarantinedCount'
+    },
+    {
+      '1': 'quarantined',
+      '3': 14,
+      '4': 3,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ZapretQuarantinedStrategy',
+      '10': 'quarantined'
+    },
+    {
+      '1': 'last_switch',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ZapretSwitchRecord',
+      '10': 'lastSwitch'
+    },
+    {
+      '1': 'history',
+      '3': 16,
+      '4': 3,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ZapretSwitchRecord',
+      '10': 'history'
+    },
+    {'1': 'last_reason', '3': 17, '4': 1, '5': 9, '10': 'lastReason'},
+  ],
+};
+
+/// Descriptor for `ZapretWatchdogStatus`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List zapretWatchdogStatusDescriptor = $convert.base64Decode(
+    'ChRaYXByZXRXYXRjaGRvZ1N0YXR1cxIWCgZhY3RpdmUYASABKAhSBmFjdGl2ZRIsChJhY3Rpdm'
+    'Vfc3RyYXRlZ3lfaWQYAiABKAlSEGFjdGl2ZVN0cmF0ZWd5SWQSHwoLbWFudWFsX21vZGUYAyAB'
+    'KAhSCm1hbnVhbE1vZGUSRAoIcmVzZXJ2ZXMYBCADKAsyKC5ndW5nbmlyLmVuZ2luZS52MS5aYX'
+    'ByZXRSZXNlcnZlU3RyYXRlZ3lSCHJlc2VydmVzEiQKDnJlc2VydmVfdHRsX21zGAUgASgDUgxy'
+    'ZXNlcnZlVHRsTXMSOgoacmVzZXJ2ZV91cGRhdGVkX2F0X3VuaXhfbXMYBiABKANSFnJlc2Vydm'
+    'VVcGRhdGVkQXRVbml4TXMSOgoacmVzZXJ2ZV9leHBpcmVzX2F0X3VuaXhfbXMYByABKANSFnJl'
+    'c2VydmVFeHBpcmVzQXRVbml4TXMSbwoacmVzZXJ2ZV91bmF2YWlsYWJsZV9yZWFzb24YCCABKA'
+    '4yMS5ndW5nbmlyLmVuZ2luZS52MS5aYXByZXRSZXNlcnZlVW5hdmFpbGFibGVSZWFzb25SGHJl'
+    'c2VydmVVbmF2YWlsYWJsZVJlYXNvbhI4ChlsYXN0X2hlYWx0aF9jaGVja191bml4X21zGAkgAS'
+    'gDUhVsYXN0SGVhbHRoQ2hlY2tVbml4TXMSNwoYbGFzdF9oZWFsdGhfY2hlY2tfcGFzc2VkGAog'
+    'ASgIUhVsYXN0SGVhbHRoQ2hlY2tQYXNzZWQSOQoabGFzdF9hdXRvX3Byb2JlX2F0X3VuaXhfbX'
+    'MYCyABKANSFWxhc3RBdXRvUHJvYmVBdFVuaXhNcxI4ChluZXh0X2hlYWx0aF9jaGVja191bml4'
+    'X21zGAwgASgDUhVuZXh0SGVhbHRoQ2hlY2tVbml4TXMSKwoRcXVhcmFudGluZWRfY291bnQYDS'
+    'ABKA1SEHF1YXJhbnRpbmVkQ291bnQSTgoLcXVhcmFudGluZWQYDiADKAsyLC5ndW5nbmlyLmVu'
+    'Z2luZS52MS5aYXByZXRRdWFyYW50aW5lZFN0cmF0ZWd5UgtxdWFyYW50aW5lZBJGCgtsYXN0X3'
+    'N3aXRjaBgPIAEoCzIlLmd1bmduaXIuZW5naW5lLnYxLlphcHJldFN3aXRjaFJlY29yZFIKbGFz'
+    'dFN3aXRjaBI/CgdoaXN0b3J5GBAgAygLMiUuZ3VuZ25pci5lbmdpbmUudjEuWmFwcmV0U3dpdG'
+    'NoUmVjb3JkUgdoaXN0b3J5Eh8KC2xhc3RfcmVhc29uGBEgASgJUgpsYXN0UmVhc29u');
+
 @$core.Deprecated('Use watchdogStatusDescriptor instead')
 const WatchdogStatus$json = {
   '1': 'WatchdogStatus',
@@ -1451,6 +1729,14 @@ const WatchdogStatus$json = {
       '6': '.gungnir.engine.v1.WatchdogAutoSwitch',
       '10': 'lastAutoSwitch'
     },
+    {
+      '1': 'zapret',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.gungnir.engine.v1.ZapretWatchdogStatus',
+      '10': 'zapret'
+    },
   ],
 };
 
@@ -1469,7 +1755,8 @@ final $typed_data.Uint8List watchdogStatusDescriptor = $convert.base64Decode(
     'djEuV2F0Y2hkb2dTdGFuZGJ5VW5hdmFpbGFibGVSZWFzb25SGHN0YW5kYnlVbmF2YWlsYWJsZV'
     'JlYXNvbhI2ChdxdWFyYW50aW5lZF9ub2Rlc19jb3VudBgLIAEoDVIVcXVhcmFudGluZWROb2Rl'
     'c0NvdW50Ek8KEGxhc3RfYXV0b19zd2l0Y2gYDCABKAsyJS5ndW5nbmlyLmVuZ2luZS52MS5XYX'
-    'RjaGRvZ0F1dG9Td2l0Y2hSDmxhc3RBdXRvU3dpdGNo');
+    'RjaGRvZ0F1dG9Td2l0Y2hSDmxhc3RBdXRvU3dpdGNoEj8KBnphcHJldBgNIAEoCzInLmd1bmdu'
+    'aXIuZW5naW5lLnYxLlphcHJldFdhdGNoZG9nU3RhdHVzUgZ6YXByZXQ=');
 
 @$core.Deprecated('Use engineStatusDescriptor instead')
 const EngineStatus$json = {
@@ -3395,6 +3682,14 @@ const SetZapretConfigRequest$json = {
       '6': '.gungnir.engine.v1.ZapretIpsetMode',
       '10': 'ipsetMode'
     },
+    {
+      '1': 'selection_mode',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.ZapretSelectionMode',
+      '10': 'selectionMode'
+    },
   ],
 };
 
@@ -3403,7 +3698,9 @@ final $typed_data.Uint8List setZapretConfigRequestDescriptor = $convert.base64De
     'ChZTZXRaYXByZXRDb25maWdSZXF1ZXN0Eh8KC3N0cmF0ZWd5X2lkGAEgASgJUgpzdHJhdGVneU'
     'lkElEKEGdhbWVfZmlsdGVyX21vZGUYAiABKA4yJy5ndW5nbmlyLmVuZ2luZS52MS5aYXByZXRH'
     'YW1lRmlsdGVyTW9kZVIOZ2FtZUZpbHRlck1vZGUSQQoKaXBzZXRfbW9kZRgDIAEoDjIiLmd1bm'
-    'duaXIuZW5naW5lLnYxLlphcHJldElwc2V0TW9kZVIJaXBzZXRNb2Rl');
+    'duaXIuZW5naW5lLnYxLlphcHJldElwc2V0TW9kZVIJaXBzZXRNb2RlEk0KDnNlbGVjdGlvbl9t'
+    'b2RlGAQgASgOMiYuZ3VuZ25pci5lbmdpbmUudjEuWmFwcmV0U2VsZWN0aW9uTW9kZVINc2VsZW'
+    'N0aW9uTW9kZQ==');
 
 @$core.Deprecated('Use setZapretConfigResponseDescriptor instead')
 const SetZapretConfigResponse$json = {

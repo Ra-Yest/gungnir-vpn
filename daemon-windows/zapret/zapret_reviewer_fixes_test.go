@@ -225,6 +225,18 @@ func TestStartForModeHybridRestartsRunningWinwsOnServerSwitch(t *testing.T) {
 }
 
 func TestConcurrentInstallOrUpdateAndRollbackSerializedAndClearsSHA256(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []string
+	}{
+		{"append", []string{"keep-concurrent.example", "more.example"}},
+		{"replace", []string{"replacement.example"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkConcurrentUpdateAndRollback(t, tc.lines) })
+	}
+}
+
+func checkConcurrentUpdateAndRollback(t *testing.T, lines []string) {
 	zipV1, shaV1 := buildTestZapretZip(t, baseFlowsealArchiveFiles("1.10.4"))
 	zipV2, shaV2 := buildTestZapretZip(t, baseFlowsealArchiveFiles("1.10.5"))
 
@@ -279,8 +291,29 @@ func TestConcurrentInstallOrUpdateAndRollbackSerializedAndClearsSHA256(t *testin
 	activeSHA = shaV2
 	mu.Unlock()
 
-	if _, err := mgr.InstallOrUpdate(context.Background(), InstallOptions{ConsentGranted: true}); err != nil {
-		t.Fatalf("Install v1.10.5: %v", err)
+	// Let a writer win the slot between probe cancellation and the installer's retry.
+	ctx := context.Background()
+	{
+		done := make(chan struct{})
+		mgr.probeMu.Lock()
+		mgr.activeDone = done
+		mgr.activeStop = func() {
+			mgr.probeMu.Lock()
+			mgr.activeStop, mgr.activeDone = nil, nil
+			mgr.probeMu.Unlock()
+			defer close(done)
+			if _, err := mgr.WriteUserList(ctx, lines); err != nil {
+				t.Fatalf("WriteUserList: %v", err)
+			}
+		}
+		mgr.probeMu.Unlock()
+		if _, err := mgr.InstallOrUpdate(ctx, InstallOptions{ConsentGranted: true}); err != nil {
+			t.Fatalf("Install v1.10.5: %v", err)
+		}
+		got, err := mgr.ReadUserList(ctx)
+		if err != nil || !slices.Equal(got.GetLines(), lines) {
+			t.Fatalf("confirmed edit lost after update: %v", err)
+		}
 	}
 
 	// Rollback MUST clear InstalledSHA256 so state doesn't retain the rolled-back v1.10.5 digest.
@@ -320,7 +353,7 @@ func TestConcurrentInstallOrUpdateAndRollbackSerializedAndClearsSHA256(t *testin
 		t.Fatalf("winws.exe missing after concurrent InstallOrUpdate/Rollback: %v", err)
 	}
 	ul, err := mgr.ReadUserList(context.Background())
-	if err != nil || !slices.Contains(ul.GetLines(), "keep-concurrent.example") {
+	if err != nil || !slices.Equal(ul.GetLines(), lines) {
 		t.Fatalf("user list corrupted after concurrent InstallOrUpdate/Rollback: %+v err=%v", ul, err)
 	}
 }

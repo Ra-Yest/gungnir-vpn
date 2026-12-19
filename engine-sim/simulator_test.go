@@ -571,3 +571,161 @@ func TestSimulatorIdempotencyAndRepeatedOperations(t *testing.T) {
 		t.Fatalf("expected ErrFrameTooLarge, got %v", err)
 	}
 }
+
+func TestSimulatorZapretAndHybridWatchdogStatus(t *testing.T) {
+	sc, err := enginesim.LoadScenario("happy-path")
+	if err != nil {
+		t.Fatalf("LoadScenario: %v", err)
+	}
+	sc.Zapret.Strategies = []enginesim.ScenarioZapretStrat{
+		{ID: "general_alt", DisplayName: "General ALT", Recommended: true},
+		{ID: "general_mgts", DisplayName: "General MGTS"},
+		{ID: "general_alt2", DisplayName: "General ALT2"},
+		{ID: "general_alt3", DisplayName: "General ALT3"},
+		{ID: "general_fake", DisplayName: "General FAKE"},
+	}
+
+	tests := []struct {
+		name            string
+		mode            enginev1.ConnectionMode
+		wantZapret      bool
+		wantVPNActive   bool
+		wantStandbyReas enginev1.WatchdogStandbyUnavailableReason
+	}{
+		{
+			name:            "vpn",
+			mode:            enginev1.ConnectionMode_CONNECTION_MODE_VPN,
+			wantZapret:      false,
+			wantVPNActive:   true,
+			wantStandbyReas: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+		},
+		{
+			name:            "zapret",
+			mode:            enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET,
+			wantZapret:      true,
+			wantVPNActive:   false,
+			wantStandbyReas: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+		},
+		{
+			name:            "hybrid",
+			mode:            enginev1.ConnectionMode_CONNECTION_MODE_HYBRID,
+			wantZapret:      true,
+			wantVPNActive:   true,
+			wantStandbyReas: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_UNSPECIFIED,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sim, err := enginesim.NewSimulator(sc, enginesim.WithStepScale(0))
+			if err != nil {
+				t.Fatalf("NewSimulator: %v", err)
+			}
+			defer sim.Close()
+
+			sub, _, _ := sim.Bus().Subscribe(0, 64)
+			defer sim.Bus().Unsubscribe(sub)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+
+			probeResp := sim.HandleEnvelope(ctx, &enginev1.EngineEnvelope{
+				RequestId: "probe",
+				Body: &enginev1.EngineEnvelope_Request{
+					Request: &enginev1.EngineRequest{
+						Method: &enginev1.EngineRequest_StartZapretAutoProbe{
+							StartZapretAutoProbe: &enginev1.StartZapretAutoProbeRequest{},
+						},
+					},
+				},
+			}).GetResponse().GetStartZapretAutoProbe()
+			if probeResp.GetTotalSteps() != 5 {
+				t.Fatalf("TotalSteps=%d, want 5", probeResp.GetTotalSteps())
+			}
+
+			deadline := time.After(3 * time.Second)
+			for done := false; !done; {
+				if ev, ok := sub.TryNext(); ok {
+					if sp := ev.GetStepProgress(); sp != nil && sp.GetOperationId() == probeResp.GetOperationId() && sp.GetFinished() {
+						done = true
+					}
+					continue
+				}
+				select {
+				case <-sub.Notify():
+				case <-deadline:
+					t.Fatal("timed out waiting for StartZapretAutoProbe")
+				}
+			}
+
+			cResp := sim.HandleEnvelope(ctx, &enginev1.EngineEnvelope{
+				RequestId: "conn",
+				Body: &enginev1.EngineEnvelope_Request{
+					Request: &enginev1.EngineRequest{
+						Method: &enginev1.EngineRequest_Connect{
+							Connect: &enginev1.ConnectRequest{Mode: tc.mode},
+						},
+					},
+				},
+			})
+			if cResp.GetResponse().GetError() != nil {
+				t.Fatalf("Connect error: %+v", cResp.GetResponse().GetError())
+			}
+			if err := sim.WaitForState(ctx, orchestrator.StateConnectedVerified); err != nil {
+				t.Fatalf("WaitForState: %v", err)
+			}
+
+			snap := sim.HandleEnvelope(ctx, &enginev1.EngineEnvelope{
+				RequestId: "snap",
+				Body: &enginev1.EngineEnvelope_Request{
+					Request: &enginev1.EngineRequest{
+						Method: &enginev1.EngineRequest_GetSnapshot{GetSnapshot: &enginev1.GetSnapshotRequest{}},
+					},
+				},
+			}).GetResponse().GetGetSnapshot()
+			wd := snap.GetStatus().GetWatchdog()
+			if wd.GetActive() != tc.wantVPNActive || wd.GetStandbyUnavailableReason() != tc.wantStandbyReas {
+				t.Fatalf("unexpected VPN Watchdog fields: %+v", wd)
+			}
+			zw := wd.GetZapret()
+			if !tc.wantZapret {
+				if zw != nil {
+					t.Fatalf("expected nil Watchdog.Zapret in VPN mode, got %+v", zw)
+				}
+				return
+			}
+			if zw == nil || !zw.GetActive() || zw.GetActiveStrategyId() != "general_alt" || len(zw.GetReserves()) != 3 {
+				t.Fatalf("expected active ZapretWatchdogStatus with 3 reserves, got %+v", zw)
+			}
+
+			// Manual selection via SetZapretConfig sets ManualMode and records history.
+			mResp := sim.HandleEnvelope(ctx, &enginev1.EngineEnvelope{
+				RequestId: "manual",
+				Body: &enginev1.EngineEnvelope_Request{
+					Request: &enginev1.EngineRequest{
+						Method: &enginev1.EngineRequest_SetZapretConfig{
+							SetZapretConfig: &enginev1.SetZapretConfigRequest{
+								StrategyId: "general_mgts",
+							},
+						},
+					},
+				},
+			})
+			if mResp.GetResponse().GetError() != nil {
+				t.Fatalf("SetZapretConfig error: %+v", mResp.GetResponse().GetError())
+			}
+			snapAfter := sim.HandleEnvelope(ctx, &enginev1.EngineEnvelope{
+				RequestId: "snap2",
+				Body: &enginev1.EngineEnvelope_Request{
+					Request: &enginev1.EngineRequest{
+						Method: &enginev1.EngineRequest_GetSnapshot{GetSnapshot: &enginev1.GetSnapshotRequest{}},
+					},
+				},
+			}).GetResponse().GetGetSnapshot()
+			zwAfter := snapAfter.GetStatus().GetWatchdog().GetZapret()
+			if !zwAfter.GetManualMode() || zwAfter.GetActiveStrategyId() != "general_mgts" || zwAfter.GetLastSwitch().GetKind() != enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED {
+				t.Fatalf("expected manual mode and switch record, got %+v", zwAfter)
+			}
+		})
+	}
+}

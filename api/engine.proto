@@ -297,6 +297,37 @@ enum ZapretIpsetMode {
   ZAPRET_IPSET_MODE_OFF = 3;
 }
 
+enum ZapretSelectionMode {
+  ZAPRET_SELECTION_MODE_UNSPECIFIED = 0;
+  ZAPRET_SELECTION_MODE_AUTO = 1;
+  ZAPRET_SELECTION_MODE_MANUAL = 2;
+}
+
+enum ZapretReserveUnavailableReason {
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED = 0;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE = 1;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_VPN_MODE = 2;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY = 3;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED = 4;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY = 5;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED = 6;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE = 7;
+  ZAPRET_RESERVE_UNAVAILABLE_REASON_PROBING = 8;
+}
+
+enum ZapretWatchdogEventKind {
+  ZAPRET_WATCHDOG_EVENT_KIND_UNSPECIFIED = 0;
+  ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED = 1;
+  ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED = 2;
+  ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED = 3;
+  ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED = 4;
+  ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK = 5;
+  ZAPRET_WATCHDOG_EVENT_KIND_QUARANTINED = 6;
+  ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED = 7;
+  ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET = 8;
+  ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED = 9;
+}
+
 enum StepTaskKind {
   STEP_TASK_KIND_UNSPECIFIED = 0;
   STEP_TASK_KIND_DIAGNOSTICS = 1;
@@ -336,6 +367,50 @@ message WatchdogAutoSwitch {
   ReasonCode reason_code = 7;
 }
 
+message ZapretReserveStrategy {
+  string strategy_id = 1;
+  int32 score = 2;
+  int64 latency_ms = 3;
+  int64 verified_at_unix_ms = 4;
+  int64 expires_at_unix_ms = 5;
+}
+
+message ZapretQuarantinedStrategy {
+  string strategy_id = 1;
+  int64 until_unix_ms = 2;
+  uint32 strikes = 3;
+  string reason = 4;
+}
+
+message ZapretSwitchRecord {
+  int64 timestamp_unix_ms = 1;
+  ZapretWatchdogEventKind kind = 2;
+  string from_strategy_id = 3;
+  string to_strategy_id = 4;
+  string reason = 5;
+  int64 latency_ms = 6;
+}
+
+message ZapretWatchdogStatus {
+  bool active = 1;
+  string active_strategy_id = 2;
+  bool manual_mode = 3;
+  repeated ZapretReserveStrategy reserves = 4;
+  int64 reserve_ttl_ms = 5;
+  int64 reserve_updated_at_unix_ms = 6;
+  int64 reserve_expires_at_unix_ms = 7;
+  ZapretReserveUnavailableReason reserve_unavailable_reason = 8;
+  int64 last_health_check_unix_ms = 9;
+  bool last_health_check_passed = 10;
+  int64 last_auto_probe_at_unix_ms = 11;
+  int64 next_health_check_unix_ms = 12;
+  uint32 quarantined_count = 13;
+  repeated ZapretQuarantinedStrategy quarantined = 14;
+  ZapretSwitchRecord last_switch = 15;
+  repeated ZapretSwitchRecord history = 16;
+  string last_reason = 17;
+}
+
 message WatchdogStatus {
   bool active = 1;
   string current_node_tag = 2;
@@ -349,6 +424,7 @@ message WatchdogStatus {
   WatchdogStandbyUnavailableReason standby_unavailable_reason = 10;
   uint32 quarantined_nodes_count = 11;
   WatchdogAutoSwitch last_auto_switch = 12;
+  ZapretWatchdogStatus zapret = 13;
 }
 
 message EngineStatus {
@@ -807,6 +883,7 @@ message SetZapretConfigRequest {
   string strategy_id = 1;
   ZapretGameFilterMode game_filter_mode = 2;
   ZapretIpsetMode ipset_mode = 3;
+  ZapretSelectionMode selection_mode = 4;
 }
 
 message SetZapretConfigResponse {

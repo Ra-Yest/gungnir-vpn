@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -118,6 +119,8 @@ func (m *Manager) launchProbeLocked(catalog *StrategyCatalog, strategies []Strat
 		prefix = "zapret-watchdog-"
 	}
 	id := fmt.Sprintf("%s%d-%d", prefix, m.cfg.Now().UnixNano(), m.opSeq)
+	startNetEpoch := m.netEpoch.Load()
+	startConfigGen := m.configGen.Load()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	m.activeOpID, m.activeStop, m.activeDone = id, cancel, done
@@ -125,44 +128,141 @@ func (m *Manager) launchProbeLocked(catalog *StrategyCatalog, strategies []Strat
 	go func() {
 		defer m.probeWG.Done()
 		defer cancel()
-		m.runAutoProbe(ctx, id, catalog, strategies, done, checkFirst)
+		m.runAutoProbe(ctx, id, catalog, strategies, done, checkFirst, startNetEpoch, startConfigGen)
 	}()
 	return id
 }
 
-// Probe the live process in place: launching a second winws would interfere
-// with traffic and invalidate the result. Ignore stale results after a restart.
-func (m *Manager) needsSelection(ctx context.Context, catalog *StrategyCatalog) bool {
+func (m *Manager) probeLiveOnce(ctx context.Context, id string, args []string) (StrategyProbeResult, error, bool) {
+	step, cancel := context.WithTimeout(ctx, defaultProbeStepTimeout)
+	defer cancel()
+	switch {
+	case m.cfg.StrategyProber != nil:
+		res, err := m.cfg.StrategyProber(step, id, args)
+		return res, err, true
+	case m.cfg.TargetsProber != nil:
+		res, err := m.cfg.TargetsProber.ProbeTargets(step, m.cfg.ZapretDir)
+		return res, err, true
+	case m.cfg.DirectProber != nil:
+		ok, err := m.cfg.DirectProber.ProbeDirectInternet(step)
+		return StrategyProbeResult{Passed: ok}, err, true
+	default:
+		return StrategyProbeResult{}, nil, false
+	}
+}
+
+// Probe the live process in place without launching a parallel winws.
+// Requires confirmation before interrupting a healthy session, and respects manual mode,
+// cancellations, process restarts, and network epoch changes.
+func (m *Manager) confirmLiveFailure(ctx context.Context, catalog *StrategyCatalog, startNetEpoch, startConfigGen uint64) (confirmed bool, aborted bool, activeID string, reason string) {
 	m.mu.Lock()
 	cmd, id := m.cmd, m.state.ActiveStrategyID
 	args := append([]string(nil), m.lastArgs...)
+	manual := m.state.ManualMode
 	m.mu.Unlock()
+
+	if m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen || ctx.Err() != nil {
+		return false, true, id, ""
+	}
 	if cmd == nil {
-		return true
+		now := m.cfg.Now()
+		m.mu.Lock()
+		if m.catalog != catalog || m.state.ActiveStrategyID != id || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.mu.Unlock()
+			return false, true, id, ""
+		}
+		b := false
+		m.state.LastHealthCheckMs = now.UnixMilli()
+		m.state.LastHealthPassed = &b
+		m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED, id, "", "winws_not_running", 0, now)
+		_ = m.saveStateLocked()
+		manual = m.state.ManualMode
+		m.mu.Unlock()
+		m.notifyWatchdogUpdate()
+		return !manual, false, id, "winws_not_running"
 	}
-	step, cancel := context.WithTimeout(ctx, defaultProbeStepTimeout)
-	defer cancel()
-	var res StrategyProbeResult
-	var err error
-	switch {
-	case m.cfg.StrategyProber != nil:
-		res, err = m.cfg.StrategyProber(step, id, args)
-	case m.cfg.TargetsProber != nil:
-		res, err = m.cfg.TargetsProber.ProbeTargets(step, m.cfg.ZapretDir)
-	case m.cfg.DirectProber != nil:
-		res.Passed, err = m.cfg.DirectProber.ProbeDirectInternet(step)
-	default:
-		return false
+
+	confirmations := m.effectiveConfirmations()
+	retryDelay := m.effectiveConfirmRetryDelay()
+	var lastReason string
+
+	for attempt := 0; attempt < confirmations; attempt++ {
+		if attempt > 0 && retryDelay > 0 {
+			timer := time.NewTimer(retryDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return false, true, id, ""
+			case <-timer.C:
+			}
+		}
+		if m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen || ctx.Err() != nil {
+			return false, true, id, ""
+		}
+
+		res, err, configured := m.probeLiveOnce(ctx, id, args)
+		if !configured {
+			return false, true, id, ""
+		}
+		if m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen || ctx.Err() != nil {
+			return false, true, id, ""
+		}
+
+		now := m.cfg.Now()
+		m.mu.Lock()
+		if m.catalog != catalog || m.state.ActiveStrategyID != id || (m.cmd != nil && m.cmd != cmd) || m.stopping || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.mu.Unlock()
+			return false, true, id, ""
+		}
+		if m.cmd == nil {
+			b := false
+			m.state.LastHealthCheckMs = now.UnixMilli()
+			m.state.LastHealthPassed = &b
+			m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED, id, "", "winws_not_running", 0, now)
+			_ = m.saveStateLocked()
+			manual = m.state.ManualMode
+			m.mu.Unlock()
+			m.notifyWatchdogUpdate()
+			return !manual, false, id, "winws_not_running"
+		}
+		if err == nil && res.Passed {
+			b := true
+			m.state.LastHealthCheckMs = now.UnixMilli()
+			m.state.LastHealthPassed = &b
+			_ = m.saveStateLocked()
+			m.mu.Unlock()
+			m.notifyWatchdogUpdate()
+			return false, false, id, ""
+		}
+		m.mu.Unlock()
+		lastReason = sanitizeZapretProbeReason(err, res, "health_check_failed")
 	}
+
+	now := m.cfg.Now()
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.catalog != catalog || m.state.ActiveStrategyID != id || (m.cmd != nil && m.cmd != cmd) || m.stopping {
-		return false
+	if m.catalog != catalog || m.state.ActiveStrategyID != id || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+		m.mu.Unlock()
+		return false, true, id, ""
 	}
-	return m.cmd == nil || err != nil || !res.Passed
+	b := false
+	m.state.LastHealthCheckMs = now.UnixMilli()
+	m.state.LastHealthPassed = &b
+	m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_HEALTH_CHECK_FAILED, id, "", lastReason, 0, now)
+	_ = m.saveStateLocked()
+	manual = m.state.ManualMode
+	m.mu.Unlock()
+	m.notifyWatchdogUpdate()
+	return !manual, false, id, lastReason
 }
 
-func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}, checkFirst bool) {
+type probedCandidate struct {
+	id        string
+	score     int
+	latencyMs int64
+	orderIdx  int
+}
+
+func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}, checkFirst bool, startNetEpoch, startConfigGen uint64) {
 	defer close(done)
 	defer func() {
 		m.probeMu.Lock()
@@ -174,26 +274,251 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 		m.probeMu.Unlock()
 	}()
 
-	if checkFirst && (!m.needsSelection(ctx, startCatalog) || ctx.Err() != nil) {
-		return
-	}
-	if checkFirst || m.IsRunning() {
+	var failedID string
+	var restored bool
+	if checkFirst {
+		confirmedFail, aborted, activeID, failReason := m.confirmLiveFailure(ctx, startCatalog, startNetEpoch, startConfigGen)
+		if aborted || !confirmedFail || ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			return
+		}
+		failedID = activeID
+
 		_ = m.stopProcess(context.Background())
 		defer func() {
+			if restored {
+				return
+			}
+			if m.isMonitoring() {
+				_ = m.startWinwsForStrategy(context.Background(), "", m.isMonitoring)
+			}
+		}()
+
+		now := m.cfg.Now()
+		m.mu.Lock()
+		if m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.mu.Unlock()
+			return
+		}
+		m.quarantineStrategyLocked(failedID, failReason, now)
+		m.removeReserveLocked(failedID)
+		eligible, hadExpired, _ := m.eligibleReservesLocked(now)
+		_ = m.saveStateLocked()
+		m.mu.Unlock()
+		m.notifyWatchdogUpdate()
+
+		if m.tryReservesWithReprobe(ctx, startCatalog, startNetEpoch, startConfigGen, failedID, eligible, &restored) {
+			return
+		}
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.recordProbeCancelled(failedID, startNetEpoch, startConfigGen)
+			return
+		}
+
+		fallbackReason := "no_reserves"
+		if len(eligible) > 0 {
+			fallbackReason = "reserves_exhausted"
+		} else if hadExpired {
+			fallbackReason = "reserves_expired"
+		}
+
+		now = m.cfg.Now()
+		m.mu.Lock()
+		if m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.mu.Unlock()
+			return
+		}
+		candidates := make([]StrategySpec, 0, len(strategies))
+		for _, spec := range strategies {
+			if !m.isQuarantinedLocked(spec.ID, now) {
+				candidates = append(candidates, spec)
+			}
+		}
+		m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK, failedID, "", fallbackReason, 0, now)
+		if len(candidates) == 0 {
+			m.state.ReserveReason = int32(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_QUARANTINED)
+			m.state.LastError = "all zapret strategies are quarantined"
+			m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_FULL_PROBE_FALLBACK, failedID, "", "all_strategies_quarantined", 0, now)
+			_ = m.saveStateLocked()
+			m.mu.Unlock()
+			m.notifyWatchdogUpdate()
+			return
+		}
+		_ = m.saveStateLocked()
+		m.mu.Unlock()
+		m.notifyWatchdogUpdate()
+
+		m.probeCandidatesLoop(ctx, opID, startCatalog, startNetEpoch, startConfigGen, candidates, true, failedID, &restored)
+		return
+	}
+
+	if m.IsRunning() {
+		_ = m.stopProcess(context.Background())
+		defer func() {
+			if restored {
+				return
+			}
 			// A user cancellation restores the session, a disconnect must not.
-			m.probeMu.Lock()
-			restore := m.monitoring && !m.closed
-			m.probeMu.Unlock()
-			if restore {
-				_ = m.startWinws(context.Background())
+			if m.isMonitoring() {
+				_ = m.startWinwsForStrategy(context.Background(), "", m.isMonitoring)
 			}
 		}()
 	}
 
+	m.mu.Lock()
+	prevActive := m.state.ActiveStrategyID
+	m.mu.Unlock()
+	m.probeCandidatesLoop(ctx, opID, startCatalog, startNetEpoch, startConfigGen, strategies, false, prevActive, &restored)
+}
+
+func (m *Manager) tryReservesWithReprobe(
+	ctx context.Context,
+	startCatalog *StrategyCatalog,
+	startNetEpoch uint64,
+	startConfigGen uint64,
+	failedID string,
+	eligible []persistedReserve,
+	restored *bool,
+) bool {
+	for idx, resCand := range eligible {
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			return false
+		}
+		if idx > 0 && m.cfg.StrategyProber == nil {
+			if settle := m.probeSettleDelay(); settle > 0 {
+				timer := time.NewTimer(settle)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return false
+				case <-timer.C:
+				}
+			}
+		}
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			return false
+		}
+		spec, ok := startCatalog.Lookup(resCand.StrategyID)
+		if !ok {
+			continue
+		}
+
+		started := m.cfg.Now()
+		stepCtx, stepCancel := context.WithTimeout(ctx, defaultProbeStepTimeout)
+		pRes, pErr := m.probeSingleStrategy(stepCtx, spec)
+		stepCancel()
+
+		elapsedMs := pRes.LatencyMs
+		if elapsedMs <= 0 {
+			elapsedMs = max(int64(1), m.cfg.Now().Sub(started).Milliseconds())
+		}
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			return false
+		}
+
+		if pErr == nil && pRes.Passed {
+			isStillValid := func() bool {
+				return ctx.Err() == nil &&
+					m.netEpoch.Load() == startNetEpoch &&
+					m.configGen.Load() == startConfigGen
+			}
+			canActivate := func() bool {
+				return isStillValid() && m.isMonitoring()
+			}
+			if !canActivate() {
+				return false
+			}
+			launchErr := m.startWinwsForStrategy(ctx, spec.ID, canActivate)
+			if launchErr == nil {
+				if !canActivate() {
+					_ = m.stopProcess(context.Background())
+					return false
+				}
+				now := m.cfg.Now()
+				m.probeMu.Lock()
+				m.mu.Lock()
+				monitoring := m.monitoring && !m.closed
+				if !monitoring || !m.running || m.catalog != startCatalog || !isStillValid() {
+					m.mu.Unlock()
+					m.probeMu.Unlock()
+					_ = m.stopProcess(context.Background())
+					return false
+				}
+				m.removeReserveLocked(spec.ID)
+				m.state.ActiveStrategyID = spec.ID
+				m.state.LastError = ""
+				b := true
+				m.state.LastHealthCheckMs = now.UnixMilli()
+				m.state.LastHealthPassed = &b
+				if len(m.state.Reserves) == 0 {
+					m.state.ReserveReason = int32(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY)
+				}
+				m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED, failedID, spec.ID, "reserve_reprobe_passed", elapsedMs, now)
+				_ = m.saveStateLocked()
+				m.mu.Unlock()
+				m.probeMu.Unlock()
+				if restored != nil {
+					*restored = true
+				}
+				m.notifyWatchdogUpdate()
+				return true
+			}
+			if !canActivate() {
+				return false
+			}
+
+			now := m.cfg.Now()
+			rejectReason := "reserve_launch_failed"
+			m.mu.Lock()
+			if m.catalog == startCatalog && m.netEpoch.Load() == startNetEpoch && m.configGen.Load() == startConfigGen {
+				m.removeReserveLocked(spec.ID)
+				m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED, failedID, spec.ID, rejectReason, elapsedMs, now)
+				m.quarantineStrategyLocked(spec.ID, rejectReason, now)
+				_ = m.saveStateLocked()
+			}
+			m.mu.Unlock()
+			m.notifyWatchdogUpdate()
+			continue
+		}
+
+		now := m.cfg.Now()
+		rejectReason := sanitizeZapretProbeReason(pErr, pRes, "reserve_reprobe_failed")
+		m.mu.Lock()
+		if m.catalog == startCatalog && m.netEpoch.Load() == startNetEpoch && m.configGen.Load() == startConfigGen {
+			m.removeReserveLocked(spec.ID)
+			m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_REJECTED, failedID, spec.ID, rejectReason, elapsedMs, now)
+			m.quarantineStrategyLocked(spec.ID, rejectReason, now)
+			_ = m.saveStateLocked()
+		}
+		m.mu.Unlock()
+		m.notifyWatchdogUpdate()
+	}
+	return false
+}
+
+func (m *Manager) recordProbeCancelled(fromID string, startNetEpoch, startConfigGen uint64) {
+	now := m.cfg.Now()
+	m.mu.Lock()
+	if m.netEpoch.Load() == startNetEpoch && m.configGen.Load() == startConfigGen {
+		m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_PROBE_CANCELLED, fromID, "", "probe_cancelled", 0, now)
+		_ = m.saveStateLocked()
+	}
+	m.mu.Unlock()
+	m.notifyWatchdogUpdate()
+}
+
+func (m *Manager) probeCandidatesLoop(
+	ctx context.Context,
+	opID string,
+	startCatalog *StrategyCatalog,
+	startNetEpoch uint64,
+	startConfigGen uint64,
+	strategies []StrategySpec,
+	isFallback bool,
+	prevActiveID string,
+	restored *bool,
+) {
 	total := uint32(len(strategies))
-	var bestID string
-	bestScore := -1
-	bestLatency := int64(1<<62 - 1)
+	passed := make([]probedCandidate, 0, len(strategies))
 
 	for idx, spec := range strategies {
 		if idx > 0 && m.cfg.StrategyProber == nil {
@@ -202,6 +527,7 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 				select {
 				case <-ctx.Done():
 					timer.Stop()
+					m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
 					m.publishProbeCancelled(opID, uint32(idx+1), total, spec, 0)
 					return
 				case <-timer.C:
@@ -210,7 +536,8 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 		}
 
 		stepIndex := uint32(idx + 1)
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
 			m.publishProbeCancelled(opID, stepIndex, total, spec, 0)
 			return
 		}
@@ -227,7 +554,8 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 			elapsedMs = max(int64(1), m.cfg.Now().Sub(started).Milliseconds())
 		}
 
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
 			m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
 			return
 		}
@@ -243,11 +571,12 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 			if score <= 0 {
 				score = 1
 			}
-			if score > bestScore || (score == bestScore && elapsedMs < bestLatency) {
-				bestScore = score
-				bestLatency = elapsedMs
-				bestID = spec.ID
-			}
+			passed = append(passed, probedCandidate{
+				id:        spec.ID,
+				score:     score,
+				latencyMs: elapsedMs,
+				orderIdx:  idx,
+			})
 		} else if detail == "" {
 			if probeErr != nil {
 				detail = probeErr.Error()
@@ -261,35 +590,135 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 			isLast = true
 		}
 
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+			m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
 			m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
 			return
 		}
 
-		// Commit winning strategy to state and disk BEFORE publishing the terminal
-		// finished=true event so subscribers immediately reading GetZapretStatus see it (WIRE-3).
-		// Skip publishing a stale bestID if the catalog changed or was rotated mid-probe.
+		// Commit winning strategy, verified reserves, and restart winws BEFORE clearing
+		// active operation ownership and publishing finished=true (WIRE-3), so Stop/
+		// StartAutoProbe wait for process restoration and callers immediately observe steady state.
 		if isLast {
-			m.syncCatalogIfNeeded()
-			if bestID != "" && ctx.Err() == nil {
-				m.mu.Lock()
-				if m.catalog == startCatalog {
-					if _, ok := m.catalog.Lookup(bestID); ok {
-						m.state.ActiveStrategyID = bestID
-						m.state.LastError = ""
-						_ = m.saveStateLocked()
-					}
-				}
-				m.mu.Unlock()
+			if !m.commitProbeResults(startCatalog, startNetEpoch, startConfigGen, passed, isFallback, prevActiveID) {
+				m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
+				m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
+				return
 			}
+			restore := m.isMonitoring()
+			if restore && restored != nil && !*restored {
+				*restored = true
+				_ = m.startWinwsForStrategy(context.Background(), "", m.isMonitoring)
+			}
+			m.probeMu.Lock()
+			if m.activeOpID == opID {
+				m.activeOpID = ""
+				m.activeStop = nil
+				m.activeDone = nil
+			}
+			m.probeMu.Unlock()
 		}
 
 		m.publishProbeStep(opID, stepIndex, total, spec, status, detail, elapsedMs, isLast, false)
 
 		if isLast {
+			m.notifyWatchdogUpdate()
 			break
 		}
 	}
+}
+
+func (m *Manager) commitProbeResults(
+	startCatalog *StrategyCatalog,
+	startNetEpoch uint64,
+	startConfigGen uint64,
+	passed []probedCandidate,
+	isFallback bool,
+	prevActiveID string,
+) bool {
+	m.syncCatalogIfNeeded()
+	now := m.cfg.Now()
+	nowMs := now.UnixMilli()
+	ttl := m.effectiveReserveTTL()
+	expiresMs := now.Add(ttl).UnixMilli()
+
+	sort.Slice(passed, func(i, j int) bool {
+		if passed[i].score != passed[j].score {
+			return passed[i].score > passed[j].score
+		}
+		if passed[i].latencyMs != passed[j].latencyMs {
+			return passed[i].latencyMs < passed[j].latencyMs
+		}
+		return passed[i].orderIdx < passed[j].orderIdx
+	})
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.catalog != startCatalog || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+		return false
+	}
+
+	m.state.LastAutoProbeMs = nowMs
+	m.state.ReserveTTLMs = ttl.Milliseconds()
+	m.state.ReserveUpdatedMs = nowMs
+
+	if len(passed) == 0 {
+		m.state.Reserves = nil
+		m.state.ReserveReason = int32(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY)
+		m.state.LastError = "no zapret strategy passed auto-probe"
+		_ = m.saveStateLocked()
+		return true
+	}
+
+	best := passed[0]
+	if _, ok := m.catalog.Lookup(best.id); !ok {
+		return false
+	}
+
+	m.state.ActiveStrategyID = best.id
+	m.state.ManualMode = false
+	m.state.LastError = ""
+	m.clearQuarantineLocked(best.id)
+	b := true
+	m.state.LastHealthCheckMs = nowMs
+	m.state.LastHealthPassed = &b
+
+	reserves := make([]persistedReserve, 0, maxZapretReserves)
+	seen := map[string]bool{best.id: true}
+	for _, cand := range passed[1:] {
+		if seen[cand.id] {
+			continue
+		}
+		if _, ok := m.catalog.Lookup(cand.id); !ok {
+			continue
+		}
+		seen[cand.id] = true
+		m.clearQuarantineLocked(cand.id)
+		reserves = append(reserves, persistedReserve{
+			StrategyID:       cand.id,
+			Score:            int32(cand.score),
+			LatencyMs:        cand.latencyMs,
+			VerifiedAtUnixMs: nowMs,
+			ExpiresAtUnixMs:  expiresMs,
+		})
+		if len(reserves) >= maxZapretReserves {
+			break
+		}
+	}
+	m.state.Reserves = reserves
+	if len(reserves) > 0 {
+		m.state.ReserveReason = int32(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED)
+	} else {
+		m.state.ReserveReason = int32(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY)
+	}
+
+	reason := "auto_probe_selected"
+	if isFallback {
+		reason = "full_probe_fallback"
+	}
+	m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED, prevActiveID, best.id, reason, best.latencyMs, now)
+	_ = m.saveStateLocked()
+	return true
 }
 
 func (m *Manager) probeSingleStrategy(ctx context.Context, spec StrategySpec) (StrategyProbeResult, error) {

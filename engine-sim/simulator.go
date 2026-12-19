@@ -96,9 +96,21 @@ type Simulator struct {
 	stepOpID            string
 	stateCh             chan struct{}
 	closed              bool
-	pendingAutoSwitch   *enginev1.WatchdogAutoSwitch
-	lastAutoSwitch      *enginev1.WatchdogAutoSwitch
-	quarantinedNodesCnt uint32
+	pendingAutoSwitch      *enginev1.WatchdogAutoSwitch
+	lastAutoSwitch         *enginev1.WatchdogAutoSwitch
+	quarantinedNodesCnt    uint32
+	zapretManualMode       bool
+	zapretReserves         []*enginev1.ZapretReserveStrategy
+	zapretReserveTTL       time.Duration
+	zapretReserveUpdatedMs int64
+	zapretReserveReason    enginev1.ZapretReserveUnavailableReason
+	zapretLastAutoProbeMs  int64
+	zapretLastHealthMs     int64
+	zapretLastHealthPassed bool
+	zapretQuarantined      []*enginev1.ZapretQuarantinedStrategy
+	zapretLastSwitch       *enginev1.ZapretSwitchRecord
+	zapretHistory          []*enginev1.ZapretSwitchRecord
+	zapretLastReason       string
 }
 
 // NewSimulator constructs a Simulator initialized from sc.
@@ -172,6 +184,18 @@ func (s *Simulator) initFromScenario(sc *Scenario) {
 	s.settings = orchestrator.DefaultSettings()
 	s.settings.DefaultMode = mode
 	s.zapret = buildProtoZapret(sc.Zapret)
+	s.zapretManualMode = false
+	s.zapretReserves = nil
+	s.zapretReserveTTL = 2 * time.Hour
+	s.zapretReserveUpdatedMs = 0
+	s.zapretReserveReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY
+	s.zapretLastAutoProbeMs = 0
+	s.zapretLastHealthMs = 0
+	s.zapretLastHealthPassed = false
+	s.zapretQuarantined = nil
+	s.zapretLastSwitch = nil
+	s.zapretHistory = nil
+	s.zapretLastReason = ""
 	s.syncWatchdogStatusLocked()
 }
 
@@ -1195,9 +1219,41 @@ func (s *Simulator) handleSetZapretConfig(_ context.Context, req *enginev1.Engin
 	if err := validateZapretStrategyID(stratID, s.zapret.GetStrategies()); err != nil {
 		return simErrResp(enginev1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, err.Error(), enginev1.ReasonCode_REASON_CODE_UNSPECIFIED)
 	}
+	prevStrat := s.zapret.GetActiveStrategyId()
+	prevGF := s.zapret.GetGameFilterMode()
+	prevIM := s.zapret.GetIpsetMode()
 	s.zapret.ActiveStrategyId = stratID
-	s.zapret.GameFilterMode = normalizeEnum(cfg.GetGameFilterMode(), enginev1.ZapretGameFilterMode_name, enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED)
-	s.zapret.IpsetMode = normalizeEnum(cfg.GetIpsetMode(), enginev1.ZapretIpsetMode_name, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED)
+	if gf := cfg.GetGameFilterMode(); gf != enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED {
+		s.zapret.GameFilterMode = normalizeEnum(gf, enginev1.ZapretGameFilterMode_name, enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_UNSPECIFIED)
+	}
+	if im := cfg.GetIpsetMode(); im != enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED {
+		s.zapret.IpsetMode = normalizeEnum(im, enginev1.ZapretIpsetMode_name, enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_UNSPECIFIED)
+	}
+	switch cfg.GetSelectionMode() {
+	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL:
+		s.zapretManualMode = true
+	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO:
+		s.zapretManualMode = false
+	default:
+		if stratID != prevStrat || (s.zapret.GetGameFilterMode() == prevGF && s.zapret.GetIpsetMode() == prevIM) {
+			s.zapretManualMode = true
+		}
+	}
+	if s.zapret.GetGameFilterMode() != prevGF || s.zapret.GetIpsetMode() != prevIM {
+		s.zapretReserves = nil
+		s.zapretReserveUpdatedMs = 0
+		s.zapretReserveReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY
+	} else if stratID != prevStrat {
+		filtered := s.zapretReserves[:0]
+		for _, r := range s.zapretReserves {
+			if r.GetStrategyId() != stratID {
+				filtered = append(filtered, r)
+			}
+		}
+		s.zapretReserves = filtered
+	}
+	s.appendZapretHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED, prevStrat, stratID, "manual_set_config", 0)
+	s.syncWatchdogStatusLocked()
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_SetZapretConfig{
 			SetZapretConfig: &enginev1.SetZapretConfigResponse{
@@ -1273,6 +1329,10 @@ func (s *Simulator) handleWriteZapretUserList(_ context.Context, req *enginev1.E
 	}
 	s.mu.Lock()
 	s.zapretUserList = cleaned
+	s.zapretReserves = nil
+	s.zapretReserveUpdatedMs = 0
+	s.zapretReserveReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY
+	s.syncWatchdogStatusLocked()
 	s.mu.Unlock()
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_WriteZapretUserList{
@@ -1284,12 +1344,23 @@ func (s *Simulator) handleWriteZapretUserList(_ context.Context, req *enginev1.E
 }
 
 func (s *Simulator) handleStartZapretAutoProbe(_ context.Context, _ *enginev1.EngineRequest) *enginev1.EngineResponse {
-	opID := s.startStepOperation(enginev1.StepTaskKind_STEP_TASK_KIND_ZAPRET_AUTO_PROBE, []string{"general_alt", "general_mgts"})
+	s.mu.Lock()
+	var stepIDs []string
+	for _, st := range s.zapret.GetStrategies() {
+		if id := strings.TrimSpace(st.GetId()); id != "" {
+			stepIDs = append(stepIDs, id)
+		}
+	}
+	if len(stepIDs) == 0 {
+		stepIDs = []string{"general_alt", "general_mgts"}
+	}
+	s.mu.Unlock()
+	opID := s.startStepOperation(enginev1.StepTaskKind_STEP_TASK_KIND_ZAPRET_AUTO_PROBE, stepIDs)
 	return &enginev1.EngineResponse{
 		Result: &enginev1.EngineResponse_StartZapretAutoProbe{
 			StartZapretAutoProbe: &enginev1.StartZapretAutoProbeResponse{
 				OperationId: opID,
-				TotalSteps:  2,
+				TotalSteps:  uint32(len(stepIDs)),
 			},
 		},
 	}
@@ -1340,6 +1411,10 @@ func (s *Simulator) startStepOperation(kind enginev1.StepTaskKind, stepIDs []str
 				})
 				return
 			}
+			isLast := i+1 == len(stepIDs)
+			if isLast && kind == enginev1.StepTaskKind_STEP_TASK_KIND_ZAPRET_AUTO_PROBE {
+				s.commitSimZapretAutoProbe(stepIDs)
+			}
 			s.bus.Publish(&enginev1.EngineEvent{
 				Payload: &enginev1.EngineEvent_StepProgress{
 					StepProgress: &enginev1.StepProgressEvent{
@@ -1351,7 +1426,7 @@ func (s *Simulator) startStepOperation(kind enginev1.StepTaskKind, stepIDs []str
 						Title:       id,
 						Status:      enginev1.StepStatus_STEP_STATUS_PASSED,
 						ElapsedMs:   15,
-						Finished:    i+1 == len(stepIDs),
+						Finished:    isLast,
 					},
 				},
 			})
@@ -1671,14 +1746,172 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	return nil
 }
 
-func (s *Simulator) syncWatchdogStatusLocked() {
-	if s.status == nil {
+func (s *Simulator) commitSimZapretAutoProbe(stepIDs []string) {
+	if len(stepIDs) == 0 {
 		return
 	}
-	if s.status.GetMode() == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
-		s.status.Watchdog = &enginev1.WatchdogStatus{
-			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	nowMs := now.UnixMilli()
+	ttl := s.zapretReserveTTL
+	if ttl <= 0 {
+		ttl = 2 * time.Hour
+	}
+	expiresMs := now.Add(ttl).UnixMilli()
+	prevStrat := s.zapret.GetActiveStrategyId()
+	bestID := stepIDs[0]
+	s.zapret.ActiveStrategyId = bestID
+	s.zapretManualMode = false
+	s.zapretQuarantined = nil
+	s.zapretLastAutoProbeMs = nowMs
+	s.zapretLastHealthMs = nowMs
+	s.zapretLastHealthPassed = true
+	s.zapretReserveUpdatedMs = nowMs
+
+	reserves := make([]*enginev1.ZapretReserveStrategy, 0, 3)
+	for i, id := range stepIDs[1:] {
+		if id == bestID {
+			continue
 		}
+		reserves = append(reserves, &enginev1.ZapretReserveStrategy{
+			StrategyId:       id,
+			Score:            int32(90 - i*5),
+			LatencyMs:        int64(20 + i*5),
+			VerifiedAtUnixMs: nowMs,
+			ExpiresAtUnixMs:  expiresMs,
+		})
+		if len(reserves) >= 3 {
+			break
+		}
+	}
+	s.zapretReserves = reserves
+	if len(reserves) > 0 {
+		s.zapretReserveReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED
+	} else {
+		s.zapretReserveReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EMPTY
+	}
+	s.appendZapretHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED, prevStrat, bestID, "auto_probe_selected", 15)
+	s.syncWatchdogStatusLocked()
+}
+
+func (s *Simulator) appendZapretHistoryLocked(kind enginev1.ZapretWatchdogEventKind, fromID, toID, reason string, latencyMs int64) {
+	rec := &enginev1.ZapretSwitchRecord{
+		TimestampUnixMs: s.now().UnixMilli(),
+		Kind:            kind,
+		FromStrategyId:  fromID,
+		ToStrategyId:    toID,
+		Reason:          reason,
+		LatencyMs:       latencyMs,
+	}
+	s.zapretHistory = append(s.zapretHistory, rec)
+	if len(s.zapretHistory) > 16 {
+		s.zapretHistory = append([]*enginev1.ZapretSwitchRecord(nil), s.zapretHistory[len(s.zapretHistory)-16:]...)
+	}
+	if reason != "" {
+		s.zapretLastReason = reason
+	}
+	switch kind {
+	case enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_AUTO_PROBE_SELECTED,
+		enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_RESERVE_ACTIVATED,
+		enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_MANUAL_SELECTED:
+		s.zapretLastSwitch = proto.Clone(rec).(*enginev1.ZapretSwitchRecord)
+	}
+}
+
+func (s *Simulator) buildZapretWatchdogStatusLocked(active bool) *enginev1.ZapretWatchdogStatus {
+	mode := s.status.GetMode()
+	if mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && mode != enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
+		return nil
+	}
+	nowMs := s.now().UnixMilli()
+	ttlMs := s.zapretReserveTTL.Milliseconds()
+	if ttlMs <= 0 {
+		ttlMs = (2 * time.Hour).Milliseconds()
+	}
+
+	reserves := make([]*enginev1.ZapretReserveStrategy, 0, len(s.zapretReserves))
+	hadExpired := false
+	for _, r := range s.zapretReserves {
+		if r.GetExpiresAtUnixMs() > 0 && nowMs >= r.GetExpiresAtUnixMs() {
+			hadExpired = true
+			continue
+		}
+		reserves = append(reserves, proto.Clone(r).(*enginev1.ZapretReserveStrategy))
+	}
+
+	var expiresAtMs int64
+	if len(reserves) > 0 {
+		expiresAtMs = reserves[0].GetExpiresAtUnixMs()
+	} else if s.zapretReserveUpdatedMs > 0 {
+		expiresAtMs = s.zapretReserveUpdatedMs + ttlMs
+	}
+
+	unavailReason := enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED
+	if len(reserves) == 0 {
+		switch {
+		case !active:
+			unavailReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_INACTIVE
+		case s.zapretManualMode:
+			unavailReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_MANUAL_MODE
+		case hadExpired:
+			unavailReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_EXPIRED
+		case s.zapretReserveReason != enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_UNSPECIFIED:
+			unavailReason = s.zapretReserveReason
+		default:
+			unavailReason = enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY
+		}
+	}
+
+	quars := make([]*enginev1.ZapretQuarantinedStrategy, 0, len(s.zapretQuarantined))
+	for _, q := range s.zapretQuarantined {
+		if q.GetUntilUnixMs() > nowMs {
+			quars = append(quars, proto.Clone(q).(*enginev1.ZapretQuarantinedStrategy))
+		}
+	}
+
+	hist := make([]*enginev1.ZapretSwitchRecord, 0, len(s.zapretHistory))
+	for _, h := range s.zapretHistory {
+		hist = append(hist, proto.Clone(h).(*enginev1.ZapretSwitchRecord))
+	}
+
+	var lastSwitch *enginev1.ZapretSwitchRecord
+	if s.zapretLastSwitch != nil {
+		lastSwitch = proto.Clone(s.zapretLastSwitch).(*enginev1.ZapretSwitchRecord)
+	}
+
+	var nextCheckMs int64
+	if active {
+		intervalMs := int64(45000)
+		if s.settings.GetWatchdogProfile() == enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_ECO {
+			intervalMs = 120000
+		}
+		nextCheckMs = nowMs + intervalMs
+	}
+
+	return &enginev1.ZapretWatchdogStatus{
+		Active:                   active,
+		ActiveStrategyId:         s.zapret.GetActiveStrategyId(),
+		ManualMode:               s.zapretManualMode,
+		Reserves:                 reserves,
+		ReserveTtlMs:             ttlMs,
+		ReserveUpdatedAtUnixMs:   s.zapretReserveUpdatedMs,
+		ReserveExpiresAtUnixMs:   expiresAtMs,
+		ReserveUnavailableReason: unavailReason,
+		LastHealthCheckUnixMs:    s.zapretLastHealthMs,
+		LastHealthCheckPassed:    s.zapretLastHealthPassed,
+		LastAutoProbeAtUnixMs:    s.zapretLastAutoProbeMs,
+		NextHealthCheckUnixMs:    nextCheckMs,
+		QuarantinedCount:         uint32(len(quars)),
+		Quarantined:              quars,
+		LastSwitch:               lastSwitch,
+		History:                  hist,
+		LastReason:               s.zapretLastReason,
+	}
+}
+
+func (s *Simulator) syncWatchdogStatusLocked() {
+	if s.status == nil {
 		return
 	}
 	active := s.state == orchestrator.StateConnectedUnverified ||
@@ -1688,9 +1921,19 @@ func (s *Simulator) syncWatchdogStatusLocked() {
 		s.state == orchestrator.StateRollback ||
 		s.state == orchestrator.StateVerifying ||
 		s.state == orchestrator.StateSwitching
+	zapretWD := s.buildZapretWatchdogStatusLocked(active)
+
+	if s.status.GetMode() == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		s.status.Watchdog = &enginev1.WatchdogStatus{
+			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_ZAPRET_MODE,
+			Zapret:                   zapretWD,
+		}
+		return
+	}
 	if !active {
 		s.status.Watchdog = &enginev1.WatchdogStatus{
 			StandbyUnavailableReason: enginev1.WatchdogStandbyUnavailableReason_WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+			Zapret:                   zapretWD,
 		}
 		return
 	}
@@ -1704,6 +1947,7 @@ func (s *Simulator) syncWatchdogStatusLocked() {
 		EffectiveProfile:      effProfile,
 		ThresholdsSource:      enginev1.WatchdogThresholdsSource_WATCHDOG_THRESHOLDS_SOURCE_BUILTIN,
 		QuarantinedNodesCount: s.quarantinedNodesCnt,
+		Zapret:                zapretWD,
 	}
 	if s.lastAutoSwitch != nil {
 		wd.LastAutoSwitch = proto.Clone(s.lastAutoSwitch).(*enginev1.WatchdogAutoSwitch)
@@ -1763,7 +2007,7 @@ func validateZapretStrategyID(id string, manifest []*enginev1.ZapretStrategy) er
 	}
 	if strings.HasPrefix(id, "-") ||
 		strings.Contains(id, "..") ||
-		strings.ContainsAny(id, `/\ ;&|$`+"`"+`"'\n\r\t`) {
+		strings.ContainsAny(id, `/\ ;&|$`+"`\"'\n\r\t") {
 		return fmt.Errorf("invalid strategy_id %q: raw CLI flags or path traversal forbidden", id)
 	}
 	for _, st := range manifest {
