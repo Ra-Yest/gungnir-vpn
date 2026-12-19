@@ -30,7 +30,7 @@ const (
 	defaultDownloadTimeout = 10 * time.Minute
 	maxMetadataBytes       = 2 * 1024 * 1024
 	maxInstallerBytes      = 512 * 1024 * 1024
-	defaultCurrentVersion  = "0.1.0"
+	defaultCurrentVersion  = "0.2.0"
 )
 
 var (
