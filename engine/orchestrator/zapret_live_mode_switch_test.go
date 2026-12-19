@@ -26,12 +26,23 @@ func (z *failingZapretHooks) Status(context.Context) *enginev1.ZapretStatus {
 	return &enginev1.ZapretStatus{Installed: true}
 }
 
+type healthRecordingHooks struct {
+	recordingZapretHooks
+	checks int
+}
+
+func (z *healthRecordingHooks) CheckStrategy() {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.checks++
+}
+
 func TestActorLiveModeSwitchingBetweenZapretHybridAndVPN(t *testing.T) {
 	st, ss, vault := openTestActorStore(t)
 	fake := libxray.NewFakeAdapter()
 	_, _ = seedTwoServers(t, ss, fake)
 	runner := orchestrator.NewInProcRunner(fake)
-	zapretHooks := &recordingZapretHooks{}
+	zapretHooks := &healthRecordingHooks{}
 
 	actor, err := orchestrator.NewActor(
 		orchestrator.WithStore(st),
@@ -99,7 +110,11 @@ func TestActorLiveModeSwitchingBetweenZapretHybridAndVPN(t *testing.T) {
 	zapretHooks.mu.Lock()
 	modes := append([]enginev1.ConnectionMode(nil), zapretHooks.startModes...)
 	stops := zapretHooks.stopCount
+	checks := zapretHooks.checks
 	zapretHooks.mu.Unlock()
+	if checks != 3 {
+		t.Fatalf("expected checks for Zapret -> Hybrid -> Zapret, not VPN; got %d", checks)
+	}
 
 	if len(modes) < 3 ||
 		modes[0] != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET ||

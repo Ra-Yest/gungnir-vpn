@@ -48,18 +48,7 @@ func (m *Manager) StartAutoProbe(ctx context.Context) (*enginev1.StartZapretAuto
 		prevStop := m.activeStop
 		prevDone := m.activeDone
 		if prevStop == nil && prevDone == nil {
-			m.opSeq++
-			opID := fmt.Sprintf("zapret-probe-%d-%d", m.cfg.Now().UnixNano(), m.opSeq)
-			opCtx, cancel := context.WithCancel(context.Background())
-			done := make(chan struct{})
-			m.activeOpID = opID
-			m.activeStop = cancel
-			m.activeDone = done
-			m.probeWG.Add(1)
-			go func() {
-				defer m.probeWG.Done()
-				m.runAutoProbe(opCtx, opID, catalog, strategies, done)
-			}()
+			opID := m.launchProbeLocked(catalog, strategies, false)
 			m.probeMu.Unlock()
 
 			return &enginev1.StartZapretAutoProbeResponse{
@@ -107,7 +96,73 @@ func (m *Manager) CancelAutoProbe(_ context.Context, operationID string) (*engin
 	return &enginev1.CancelStepOperationResponse{Cancelled: true}, nil
 }
 
-func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}) {
+// CheckStrategy never preempts a manual selection or another watchdog check.
+func (m *Manager) CheckStrategy() {
+	m.probeMu.Lock()
+	defer m.probeMu.Unlock()
+	if m.closed || !m.monitoring || m.activeDone != nil {
+		return
+	}
+	m.mu.Lock()
+	catalog := m.catalog
+	m.mu.Unlock()
+	if catalog != nil && len(catalog.ordered) > 0 {
+		m.launchProbeLocked(catalog, catalog.ordered, true)
+	}
+}
+
+func (m *Manager) launchProbeLocked(catalog *StrategyCatalog, strategies []StrategySpec, checkFirst bool) string {
+	m.opSeq++
+	prefix := "zapret-probe-"
+	if checkFirst {
+		prefix = "zapret-watchdog-"
+	}
+	id := fmt.Sprintf("%s%d-%d", prefix, m.cfg.Now().UnixNano(), m.opSeq)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	m.activeOpID, m.activeStop, m.activeDone = id, cancel, done
+	m.probeWG.Add(1)
+	go func() {
+		defer m.probeWG.Done()
+		defer cancel()
+		m.runAutoProbe(ctx, id, catalog, strategies, done, checkFirst)
+	}()
+	return id
+}
+
+// Probe the live process in place: launching a second winws would interfere
+// with traffic and invalidate the result. Ignore stale results after a restart.
+func (m *Manager) needsSelection(ctx context.Context, catalog *StrategyCatalog) bool {
+	m.mu.Lock()
+	cmd, id := m.cmd, m.state.ActiveStrategyID
+	args := append([]string(nil), m.lastArgs...)
+	m.mu.Unlock()
+	if cmd == nil {
+		return true
+	}
+	step, cancel := context.WithTimeout(ctx, defaultProbeStepTimeout)
+	defer cancel()
+	var res StrategyProbeResult
+	var err error
+	switch {
+	case m.cfg.StrategyProber != nil:
+		res, err = m.cfg.StrategyProber(step, id, args)
+	case m.cfg.TargetsProber != nil:
+		res, err = m.cfg.TargetsProber.ProbeTargets(step, m.cfg.ZapretDir)
+	case m.cfg.DirectProber != nil:
+		res.Passed, err = m.cfg.DirectProber.ProbeDirectInternet(step)
+	default:
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.catalog != catalog || m.state.ActiveStrategyID != id || (m.cmd != nil && m.cmd != cmd) || m.stopping {
+		return false
+	}
+	return m.cmd == nil || err != nil || !res.Passed
+}
+
+func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}, checkFirst bool) {
 	defer close(done)
 	defer func() {
 		m.probeMu.Lock()
@@ -119,9 +174,20 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 		m.probeMu.Unlock()
 	}()
 
-	wasRunning := m.IsRunning()
-	if wasRunning {
+	if checkFirst && (!m.needsSelection(ctx, startCatalog) || ctx.Err() != nil) {
+		return
+	}
+	if checkFirst || m.IsRunning() {
 		_ = m.stopProcess(context.Background())
+		defer func() {
+			// A user cancellation restores the session, a disconnect must not.
+			m.probeMu.Lock()
+			restore := m.monitoring && !m.closed
+			m.probeMu.Unlock()
+			if restore {
+				_ = m.startWinws(context.Background())
+			}
+		}()
 	}
 
 	total := uint32(len(strategies))
@@ -137,9 +203,6 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 				case <-ctx.Done():
 					timer.Stop()
 					m.publishProbeCancelled(opID, uint32(idx+1), total, spec, 0)
-					if wasRunning {
-						_ = m.startWinws(context.Background())
-					}
 					return
 				case <-timer.C:
 				}
@@ -149,9 +212,6 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 		stepIndex := uint32(idx + 1)
 		if ctx.Err() != nil {
 			m.publishProbeCancelled(opID, stepIndex, total, spec, 0)
-			if wasRunning {
-				_ = m.startWinws(context.Background())
-			}
 			return
 		}
 
@@ -169,9 +229,6 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 
 		if ctx.Err() != nil {
 			m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
-			if wasRunning {
-				_ = m.startWinws(context.Background())
-			}
 			return
 		}
 
@@ -206,9 +263,6 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 
 		if ctx.Err() != nil {
 			m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
-			if wasRunning {
-				_ = m.startWinws(context.Background())
-			}
 			return
 		}
 
@@ -235,10 +289,6 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 		if isLast {
 			break
 		}
-	}
-
-	if wasRunning {
-		_ = m.startWinws(context.Background())
 	}
 }
 

@@ -198,11 +198,21 @@ class ZapretNotifier extends Notifier<ZapretState> {
     if (step.taskKind != pb.StepTaskKind.STEP_TASK_KIND_ZAPRET_AUTO_PROBE) {
       return;
     }
-    if (!state.isProbing) {
+    if (_ignoredProbeOpIds.contains(step.operationId) ||
+        _completedProbeOpIds.contains(step.operationId)) {
       return;
     }
-    if (_ignoredProbeOpIds.contains(step.operationId)) {
-      return;
+    // Watchdog selections have no matching startAutoProbe() call in the UI.
+    if (!state.isProbing) {
+      if (!step.operationId.startsWith('zapret-watchdog-')) {
+        return;
+      }
+      _completedProbeOpIds.clear();
+      state = state.copyWith(
+        autoProbeSteps: const <pb.StepProgressEvent>[],
+        activeProbeOperationId: step.operationId,
+        isProbing: true,
+      );
     }
     final String? activeOpId = state.activeProbeOperationId;
     if (activeOpId != null &&

@@ -865,6 +865,7 @@ func (a *Actor) beginPhase2(st *actorState, gen uint64, isAfterApply, isAfterNet
 	}
 	a.resolvePendingConnect(st, nil)
 
+	a.checkZapretStrategy(st)
 	verifier := a.cfg.phase2
 	if verifier == nil || (st.mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.activePatch == nil) {
 		a.post(func(cur *actorState) {

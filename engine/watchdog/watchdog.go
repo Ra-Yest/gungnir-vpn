@@ -508,6 +508,12 @@ func (w *Watchdog) NotifyNetChanged(softStart time.Duration) {
 	}
 }
 
+// ResolveCanaryInterval also works without a tunnel session (Zapret-only).
+func (w *Watchdog) ResolveCanaryInterval(profile enginev1.WatchdogPowerProfile) time.Duration {
+	detCfg, _ := w.resolveSessionConfig(SessionConfig{Profile: profile})
+	return detCfg.CanaryInterval()
+}
+
 // ResolveNetChangedSoftStart returns the resolved NetChanged soft-start duration
 // for the active session, or for profile when no session is active.
 func (w *Watchdog) ResolveNetChangedSoftStart(profile enginev1.WatchdogPowerProfile) time.Duration {

@@ -263,6 +263,8 @@ type actorState struct {
 	lastStandbyEmitAt        time.Time
 	lastTimelineStandbyTag   string
 
+	zapretTimer   *time.Timer
+	zapretC       <-chan time.Time
 	phase2Timer   *time.Timer
 	phase2C       <-chan time.Time
 	rollbackTimer *time.Timer
@@ -545,6 +547,7 @@ func (a *Actor) runLoop(st *actorState) {
 		stopTimer(&st.offlineTimer, &st.offlineC)
 		stopTimer(&st.failoverTimer, &st.failoverC)
 		stopTimer(&st.driftTimer, &st.driftC)
+		stopTimer(&st.zapretTimer, &st.zapretC)
 		cancelFn(&st.opCancel)
 		cancelFn(&st.phase2Cancel)
 		cancelFn(&st.pingCancel)
@@ -570,6 +573,12 @@ func (a *Actor) runLoop(st *actorState) {
 			st.coreExited = nil
 			a.handleCoreExited(st, exitInfo)
 
+		case <-st.zapretC:
+			st.zapretTimer, st.zapretC = nil, nil
+			switch st.state {
+			case StateConnectedVerified, StateConnectedUnverified, StateVerifying, StateDegraded:
+				a.checkZapretStrategy(st)
+			}
 		case <-st.phase2C:
 			st.phase2Timer = nil
 			st.phase2C = nil
@@ -1004,6 +1013,26 @@ func (a *Actor) ResetError(ctx context.Context) (*enginev1.EngineStatus, error) 
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// Zapret-only has no SOCKS watchdog session. Schedule the same independent
+// target check in both modes, using the watchdog profile's canary interval.
+func (a *Actor) checkZapretStrategy(st *actorState) {
+	stopTimer(&st.zapretTimer, &st.zapretC)
+	if st.mode != enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET && st.mode != enginev1.ConnectionMode_CONNECTION_MODE_HYBRID {
+		return
+	}
+	checker, ok := a.cfg.zapret.(interface{ CheckStrategy() })
+	if !ok {
+		return
+	}
+	checker.CheckStrategy()
+	profile := st.settings.GetWatchdogProfile()
+	interval := (watchdog.DetectorConfig{Profile: profile}).CanaryInterval()
+	if a.cfg.wd != nil {
+		interval = a.cfg.wd.ResolveCanaryInterval(profile)
+	}
+	resetTimer(&st.zapretTimer, &st.zapretC, interval)
 }
 
 func stopTimer(t **time.Timer, ch *<-chan time.Time) {

@@ -129,6 +129,40 @@ class _ZapretT18bSimClient extends SimEngineClient {
 
 void main() {
   group('ZapretNotifier T-18b fixes', () {
+    test('Watchdog selection shows progress and refreshes the winner', () async {
+      final _ZapretT18bSimClient client = _ZapretT18bSimClient();
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[engineClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await client.dispose();
+      });
+      await container.read(zapretProvider.notifier).load();
+      const String id = 'zapret-watchdog-123-1';
+      final pb.StepProgressEvent step = pb.StepProgressEvent(
+        operationId: id,
+        taskKind: pb.StepTaskKind.STEP_TASK_KIND_ZAPRET_AUTO_PROBE,
+        stepId: 'general_alt',
+        status: pb.StepStatus.STEP_STATUS_RUNNING,
+      );
+      client.emitEvent(pb.EngineEvent(stepProgress: step));
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(zapretProvider).activeProbeOperationId, id);
+      expect(container.read(zapretProvider).isProbing, isTrue);
+      client.mutableStatus.activeStrategyId = 'general_alt';
+      client.emitEvent(
+        pb.EngineEvent(
+          stepProgress: step.deepCopy()
+            ..status = pb.StepStatus.STEP_STATUS_PASSED
+            ..finished = true,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(zapretProvider).isProbing, isFalse);
+      expect(container.read(zapretProvider).status.activeStrategyId, 'general_alt');
+    });
+
     test(
       'C-IPC-WIRE: EventGap drops terminal StepProgressEvent -> cancelAutoProbe(cancelled: false) exits isProbing and refreshes ZapretStatus',
       () async {

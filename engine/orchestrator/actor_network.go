@@ -57,6 +57,7 @@ func (a *Actor) ReportChannelDegraded(ctx context.Context, reason enginev1.Reaso
 }
 
 func stopTransientTimersAndWorkers(st *actorState) {
+	stopTimer(&st.zapretTimer, &st.zapretC)
 	stopTimer(&st.phase2Timer, &st.phase2C)
 	stopTimer(&st.rollbackTimer, &st.rollbackC)
 	stopTimer(&st.offlineTimer, &st.offlineC)

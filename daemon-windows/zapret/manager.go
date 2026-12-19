@@ -103,6 +103,7 @@ type Manager struct {
 	lastPID  int
 	lastArgs []string
 
+	monitoring bool // guarded by probeMu; true only during a Zapret/Hybrid session
 	probeMu    sync.Mutex
 	probeWG    sync.WaitGroup
 	opSeq      uint64
@@ -285,6 +286,9 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 		return err
 	}
 
+	if mode == enginev1.ConnectionMode_CONNECTION_MODE_HYBRID || mode == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET {
+		m.stopMonitoring()
+	}
 	switch mode {
 	case enginev1.ConnectionMode_CONNECTION_MODE_VPN:
 		return m.Stop(ctx)
@@ -308,7 +312,6 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 				return err
 			}
 		}
-		return m.startWinws(ctx)
 	case enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET:
 		m.mu.Lock()
 		wasHybrid := m.hybridTunCIDR != ""
@@ -320,14 +323,34 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 				return err
 			}
 		}
-		return m.startWinws(ctx)
 	default:
 		return nil
+	}
+	if err := m.startWinws(ctx); err != nil {
+		return err
+	}
+	m.probeMu.Lock()
+	m.monitoring = true
+	m.probeMu.Unlock()
+	return nil
+}
+
+func (m *Manager) stopMonitoring() {
+	m.probeMu.Lock()
+	m.monitoring = false
+	stop, done := m.activeStop, m.activeDone
+	m.probeMu.Unlock()
+	if stop != nil {
+		stop()
+	}
+	if done != nil {
+		<-done
 	}
 }
 
 // Stop implements orchestrator.ZapretHooks and idempotently terminates winws.exe.
 func (m *Manager) Stop(ctx context.Context) error {
+	m.stopMonitoring()
 	m.mu.Lock()
 	m.hybridTunCIDR = ""
 	m.mu.Unlock()
