@@ -827,11 +827,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   // Compact Watchdog hot standby strip (node name or reason)
                   HomeWatchdogStrip(
                     key: HomeScreen.watchdogStandbyKey,
-                    onTap: () => _navigateTo(
-                      context,
-                      AppRoutes.diagnostics,
-                      widget.onOpenDiagnostics,
-                    ),
+                    onTap: widget.onOpenDiagnostics ??
+                        () => showWatchdogDialog(context),
                   ),
                 ],
 

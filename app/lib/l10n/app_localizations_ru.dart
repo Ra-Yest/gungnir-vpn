@@ -1730,6 +1730,72 @@ class AppLocalizationsRu extends AppLocalizations {
   String get watchdogCardTitle => 'Watchdog и горячий резерв';
 
   @override
+  String get wdStrategy => 'Активная стратегия';
+
+  @override
+  String get wdManual => 'Ручной выбор';
+
+  @override
+  String get wdAuto => 'Автоподбор';
+
+  @override
+  String get wdCheck => 'Последняя проверка';
+
+  @override
+  String get wdNext => 'Следующая проверка';
+
+  @override
+  String get wdPass => 'Успешно';
+
+  @override
+  String get wdFail => 'Сбой проверки';
+
+  @override
+  String get wdEmpty => 'Нет резервных стратегий';
+
+  @override
+  String get wdProbing => 'Идёт подбор';
+
+  @override
+  String get wdHistory => 'История событий';
+
+  @override
+  String get wdReason => 'Последняя причина';
+
+  @override
+  String get wdUntil => 'До';
+
+  @override
+  String get wdVerified => 'Проверено';
+
+  @override
+  String get wdStrikes => 'Сбоев';
+
+  @override
+  String get wdMs => 'мс';
+
+  @override
+  String get wdSelected => 'Выбрано автоматически';
+
+  @override
+  String get wdActivated => 'Резерв активирован';
+
+  @override
+  String get wdRejected => 'Резерв отклонён';
+
+  @override
+  String get wdFallback => 'Полный перебор стратегий';
+
+  @override
+  String get wdIsolated => 'В карантине';
+
+  @override
+  String get wdReset => 'Смена сети';
+
+  @override
+  String get wdCancelled => 'Подбор отменён';
+
+  @override
   String get watchdogStandbyLabel => 'Горячий резерв';
 
   @override

@@ -12,6 +12,8 @@ import '../../l10n/app_localizations.dart';
 import '../../state/providers.dart';
 import 'section_card.dart';
 
+part 'watchdog_zapret.dart';
+
 pb.ConnectionMode _resolveEffectiveMode(
   pb.EngineStatus status,
   pb.ConnectionMode settingsMode,
@@ -47,7 +49,8 @@ class HomeWatchdogStrip extends ConsumerStatefulWidget {
   ConsumerState<HomeWatchdogStrip> createState() => _HomeWatchdogStripState();
 }
 
-class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip> {
+class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip>
+    with _ZapretExpiry {
   Timer? _expiryTimer;
   String _timerSignature = '';
   bool _expiredByTimer = false;
@@ -145,11 +148,19 @@ class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip> {
       expiredByTimer: _expiredByTimer,
     );
 
+    final zap = watchZapret(connState, effectiveMode, now, l10n);
+    final hybrid = effectiveMode == pb.ConnectionMode.CONNECTION_MODE_HYBRID;
+    final summary = zap == null ? info.standbyLabel : zap.summary;
+    final tone = zap == null
+        ? info.tone
+        : hybrid && info.tone != zap.tone
+            ? WatchdogTone.warn
+            : zap.tone;
     final Color borderColor;
     final Color iconColor;
     final Color valueColor;
     final IconData icon;
-    switch (info.tone) {
+    switch (tone) {
       case WatchdogTone.ready:
         borderColor = palette.accent;
         iconColor = palette.accent;
@@ -172,7 +183,14 @@ class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip> {
         break;
     }
 
-    final String semanticText = '${l10n.watchdogStandbyLabel}: ${info.standbyLabel}';
+    final lines = hybrid && zap != null
+        ? [
+            '${l10n.modeVpn}: ${info.standbyLabel}',
+            '${l10n.modeZapret}: $summary'
+          ]
+        : [summary];
+    final String semanticText =
+        '${l10n.watchdogStandbyLabel}: ${lines.join(', ')}';
 
     return Semantics(
       button: widget.onTap != null,
@@ -213,16 +231,24 @@ class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip> {
                         color: palette.textDim,
                       ),
                     );
-                    final Widget valueWidget = Text(
-                      info.standbyLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: AppTokens.tabularFigures(
-                        (textTheme.labelLarge ?? const TextStyle()).copyWith(
-                          color: valueColor,
-                        ),
-                      ),
+                    final Widget valueWidget = Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final line in lines)
+                          Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: AppTokens.tabularFigures(
+                              (textTheme.labelLarge ?? const TextStyle())
+                                  .copyWith(
+                                color: valueColor,
+                              ),
+                            ),
+                          )
+                      ],
                     );
                     return Row(
                       children: <Widget>[
@@ -255,6 +281,22 @@ class _HomeWatchdogStripState extends ConsumerState<HomeWatchdogStrip> {
   }
 }
 
+Future<void> showWatchdogDialog(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.all(AppTokens.space16),
+        constraints:
+            const BoxConstraints(maxWidth: AppTokens.wideSplitPanelWidth * 1.5),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Flexible(
+              child: SingleChildScrollView(child: WatchdogStatusCard())),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(AppLocalizations.of(context).actionClose)),
+        ]),
+      ),
+    );
+
 /// Detailed Watchdog telemetry card displayed in the Diagnostics tab.
 class WatchdogStatusCard extends ConsumerStatefulWidget {
   const WatchdogStatusCard({super.key});
@@ -263,7 +305,8 @@ class WatchdogStatusCard extends ConsumerStatefulWidget {
   ConsumerState<WatchdogStatusCard> createState() => _WatchdogStatusCardState();
 }
 
-class _WatchdogStatusCardState extends ConsumerState<WatchdogStatusCard> {
+class _WatchdogStatusCardState extends ConsumerState<WatchdogStatusCard>
+    with _ZapretExpiry {
   Timer? _tickerTimer;
   Timer? _expiryTimer;
   String _expirySignature = '';
@@ -402,66 +445,81 @@ class _WatchdogStatusCardState extends ConsumerState<WatchdogStatusCard> {
         ? connState.status.watchdog.quarantinedNodesCount
         : 0;
 
+    final zap = watchZapret(connState, effectiveMode, now, l10n);
     return SectionCard(
       title: l10n.watchdogCardTitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldActivity,
-            value: info.activityLabel,
-            valueColor: activityColor,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldProfile,
-            value: info.profileLabel,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldThresholdsSource,
-            value: info.thresholdsSourceLabel,
-            valueColor: info.hasThresholdsError ? palette.warnText : null,
-          ),
-          if (info.thresholdsError != null)
+          if (effectiveMode == pb.ConnectionMode.CONNECTION_MODE_ZAPRET &&
+              connState.isIpcLost)
+            Text(l10n.watchdogStatusIpcLost,
+                style: textTheme.bodyMedium?.copyWith(color: palette.warnText)),
+          if (effectiveMode != pb.ConnectionMode.CONNECTION_MODE_ZAPRET) ...[
+            _WatchdogHeading(l10n.modeVpn, Icons.vpn_lock_outlined),
             _WatchdogMetricRow(
-              label: l10n.watchdogFieldThresholdsError,
-              value: info.thresholdsError!,
-              valueColor: palette.danger,
-              maxLines: 3,
+              label: l10n.watchdogFieldActivity,
+              value: info.activityLabel,
+              valueColor: activityColor,
             ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldCurrentNode,
-            value: info.currentNodeLabel,
-            valueColor: info.isActive == true ? palette.text : palette.textDim,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldStandby,
-            value: info.standbyLabel,
-            valueColor: standbyColor,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldStaleness,
-            value: info.stalenessLabel,
-            valueColor: info.isStandbyExpired ? palette.warnText : palette.textDim,
-            tabular: true,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldQuarantine,
-            value: info.quarantineLabel,
-            valueColor: !connState.isIpcLost &&
-                    info.isActive == true &&
-                    quarantinedCount > 0
-                ? palette.warnText
-                : palette.textDim,
-            tabular: true,
-          ),
-          _WatchdogMetricRow(
-            label: l10n.watchdogFieldLastAutoSwitch,
-            value: info.lastAutoSwitchLabel,
-            maxLines: 3,
-            tabular: true,
-            isLast: !info.showOldDaemonHint,
-          ),
-          if (info.showOldDaemonHint) ...<Widget>[
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldProfile,
+              value: info.profileLabel,
+            ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldThresholdsSource,
+              value: info.thresholdsSourceLabel,
+              valueColor: info.hasThresholdsError ? palette.warnText : null,
+            ),
+            if (info.thresholdsError != null)
+              _WatchdogMetricRow(
+                label: l10n.watchdogFieldThresholdsError,
+                value: info.thresholdsError!,
+                valueColor: palette.danger,
+                maxLines: 3,
+              ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldCurrentNode,
+              value: info.currentNodeLabel,
+              valueColor:
+                  info.isActive == true ? palette.text : palette.textDim,
+            ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldStandby,
+              value: info.standbyLabel,
+              valueColor: standbyColor,
+            ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldStaleness,
+              value: info.stalenessLabel,
+              valueColor:
+                  info.isStandbyExpired ? palette.warnText : palette.textDim,
+              tabular: true,
+            ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldQuarantine,
+              value: info.quarantineLabel,
+              valueColor: !connState.isIpcLost &&
+                      info.isActive == true &&
+                      quarantinedCount > 0
+                  ? palette.warnText
+                  : palette.textDim,
+              tabular: true,
+            ),
+            _WatchdogMetricRow(
+              label: l10n.watchdogFieldLastAutoSwitch,
+              value: info.lastAutoSwitchLabel,
+              tabular: true,
+              isLast: !info.showOldDaemonHint,
+            ),
+          ],
+          if (zap != null) ...[
+            if (effectiveMode == pb.ConnectionMode.CONNECTION_MODE_HYBRID)
+              const Divider(height: AppTokens.space24),
+            _WatchdogHeading(l10n.modeZapret, Icons.shield_outlined),
+            _ZapretDetails(zap),
+          ],
+          if (info.showOldDaemonHint && zap == null) ...<Widget>[
             const SizedBox(height: AppTokens.space4),
             Text(
               l10n.watchdogStatusOldDaemonHint,
@@ -479,7 +537,7 @@ class _WatchdogMetricRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.valueColor,
-    this.maxLines = 2,
+    this.maxLines,
     this.tabular = false,
     this.isLast = false,
   });
@@ -487,7 +545,7 @@ class _WatchdogMetricRow extends StatelessWidget {
   final String label;
   final String value;
   final Color? valueColor;
-  final int maxLines;
+  final int? maxLines;
   final bool tabular;
   final bool isLast;
 
@@ -503,6 +561,7 @@ class _WatchdogMetricRow extends StatelessWidget {
       color: palette.textDim,
     );
 
+    final overflow = maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis;
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 0.0 : AppTokens.space8),
       child: LayoutBuilder(
@@ -516,7 +575,7 @@ class _WatchdogMetricRow extends StatelessWidget {
                 Text(
                   value,
                   maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: overflow,
                   style: valueStyle,
                 ),
               ],
@@ -541,7 +600,7 @@ class _WatchdogMetricRow extends StatelessWidget {
                 child: Text(
                   value,
                   maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: overflow,
                   textAlign: TextAlign.end,
                   style: valueStyle,
                 ),

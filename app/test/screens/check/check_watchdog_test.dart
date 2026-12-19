@@ -1,5 +1,6 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:gungnir_vpn/data/engine_client/pipe_engine_client.dart';
 import 'package:gungnir_vpn/data/reasons/reasons_repository.dart';
 import 'package:gungnir_vpn/state/providers.dart';
 import 'package:gungnir_vpn/ui/screens/check/check.dart';
+import 'package:gungnir_vpn/ui/components/watchdog_widgets.dart';
 
 import '../../components/test_harness.dart';
 import '../../helpers/watchdog_test_fixtures.dart';
@@ -22,6 +24,107 @@ void main() {
 
   group('CheckScreen Watchdog telemetry card', () {
     final DateTime fixedNow = DateTime.utc(2026, 12, 16, 12, 0, 0);
+
+    for (final mode in [
+      pb.ConnectionMode.CONNECTION_MODE_VPN,
+      pb.ConnectionMode.CONNECTION_MODE_ZAPRET,
+      pb.ConnectionMode.CONNECTION_MODE_HYBRID
+    ]) {
+      testWidgets('live watchdog surfaces: $mode', (tester) async {
+        final vpn = mode != pb.ConnectionMode.CONNECTION_MODE_ZAPRET;
+        final zap = mode != pb.ConnectionMode.CONNECTION_MODE_VPN;
+        var now = fixedNow;
+        final container = await pumpWatchdogTestHarness(tester,
+            simClient: WatchdogTestSimClient(),
+            reasonsRepo: reasonsRepo,
+            clock: () => now,
+            viewportSize: const Size(380, 640),
+            child: Scaffold(
+                body: Builder(
+                    builder: (context) => HomeWatchdogStrip(
+                        onTap: () => showWatchdogDialog(context)))));
+        await tester.tap(find.byType(HomeWatchdogStrip));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsOneWidget);
+        final stamp = Int64(fixedNow.millisecondsSinceEpoch);
+        Future<void> update(int seq) async {
+          final wd = makeReadyWatchdog(now: fixedNow, standbyNode: 'vpn-$seq');
+          wd.lastAutoSwitch = pb.WatchdogAutoSwitch(
+            kind: pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+            fromEntryId: 'entry-de-frankfurt-01',
+            toEntryId: 'entry-fi-helsinki-02',
+            reasonCode: pb.ReasonCode.REASON_CODE_DEAD_PIPE,
+          );
+          if (seq > 20) {
+            wd.zapret = pb.ZapretWatchdogStatus(
+                active: true,
+                activeStrategyId: 'active-$seq',
+                lastHealthCheckUnixMs: seq == 22 ? stamp : null,
+                reserves: [
+                  pb.ZapretReserveStrategy(
+                      strategyId: 'reserve-$seq',
+                      verifiedAtUnixMs: stamp,
+                      expiresAtUnixMs: stamp + 1000)
+                ],
+                quarantined: [
+                  pb.ZapretQuarantinedStrategy(
+                      strategyId: 'blocked',
+                      untilUnixMs: stamp + 3000,
+                      reason: 'timeout')
+                ],
+                history: [
+                  pb.ZapretSwitchRecord(
+                      timestampUnixMs: stamp, reason: 'reason' * 50)
+                ]);
+          }
+          container.read(connectionProvider.notifier).applySnapshot(
+              pb.GetSnapshotResponse(
+                  currentSeq: Int64(seq),
+                  status: makeEngineStatus(mode: mode, watchdog: wd)));
+          await tester.pump();
+        }
+
+        await update(20);
+        expect(find.textContaining('Служба не передаёт'),
+            zap ? findsOneWidget : findsNothing);
+        await update(21);
+        expect(find.textContaining('vpn-21'),
+            vpn ? findsNWidgets(2) : findsNothing);
+        expect(find.textContaining('reserve-21'),
+            zap ? findsNWidgets(2) : findsNothing);
+        expect(find.textContaining('Сбой проверки'), findsNothing);
+        await update(22);
+        expect(find.textContaining('reserve-21'), findsNothing);
+        expect(find.text('active-22'), zap ? findsOneWidget : findsNothing);
+        expect(find.textContaining('Сбой проверки'),
+            zap ? findsWidgets : findsNothing);
+        expect(find.textContaining('timeout'),
+            zap ? findsOneWidget : findsNothing);
+        expect(
+            find.textContaining('reason'), zap ? findsOneWidget : findsNothing);
+        for (final marker in [if (vpn) 'Сервер:', if (zap) 'reason']) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byType(Dialog),
+              matching: find.textContaining(marker),
+            ),
+          );
+          final end = paragraph.text.toPlainText().length;
+          final last = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: end - 1, extentOffset: end),
+          ).single;
+          expect(last.top, greaterThan(0), reason: marker);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: marker);
+        }
+        now = now.add(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('reserve-22'), findsNothing);
+        await tester.tap(find.text('Закрыть'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets(
       'renders all Watchdog card fields including thresholds error, quarantine, staleness, and auto-switch',
@@ -48,8 +151,7 @@ void main() {
                     now: fixedNow,
                     ttlMs: 45000,
                     ageMs: 5000,
-                    profile:
-                        pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO,
+                    profile: pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_ECO,
                     source: pb.WatchdogThresholdsSource
                         .WATCHDOG_THRESHOLDS_SOURCE_ERROR,
                     thresholdsError: 'invalid thresholds.json: bad stall_ms',
@@ -181,15 +283,16 @@ void main() {
       },
     );
 
-    final List<({
-      String name,
-      bool dropPipe,
-      bool useLegacySim,
-      bool connectFirst,
-      pb.GetSnapshotResponse Function(DateTime now) buildSnap,
-      List<String> expectedTexts,
-      List<String> forbiddenTexts,
-    })> stateCases = <({
+    final List<
+        ({
+          String name,
+          bool dropPipe,
+          bool useLegacySim,
+          bool connectFirst,
+          pb.GetSnapshotResponse Function(DateTime now) buildSnap,
+          List<String> expectedTexts,
+          List<String> forbiddenTexts,
+        })> stateCases = <({
       String name,
       bool dropPipe,
       bool useLegacySim,
@@ -204,26 +307,28 @@ void main() {
         useLegacySim: false,
         connectFirst: false,
         buildSnap: (DateTime now) => pb.GetSnapshotResponse(
-          currentSeq: Int64(30),
-          servers: <pb.ServerSummary>[
-            pb.ServerSummary(entryId: 'entry-de-01', remarks: 'DE Frankfurt #1'),
-            pb.ServerSummary(entryId: 'entry-fi-02', remarks: 'FI Helsinki #2'),
-          ],
-          status: makeEngineStatus(
-            watchdog: makeReadyWatchdog(
-              now: now,
-              source: pb.WatchdogThresholdsSource
-                  .WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
-              lastAutoSwitch: pb.WatchdogAutoSwitch(
-                kind:
-                    pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
-                fromEntryId: 'entry-de-01',
-                toEntryId: 'entry-fi-02',
-                reasonCode: pb.ReasonCode.REASON_CODE_DEAD_PIPE,
+              currentSeq: Int64(30),
+              servers: <pb.ServerSummary>[
+                pb.ServerSummary(
+                    entryId: 'entry-de-01', remarks: 'DE Frankfurt #1'),
+                pb.ServerSummary(
+                    entryId: 'entry-fi-02', remarks: 'FI Helsinki #2'),
+              ],
+              status: makeEngineStatus(
+                watchdog: makeReadyWatchdog(
+                  now: now,
+                  source: pb.WatchdogThresholdsSource
+                      .WATCHDOG_THRESHOLDS_SOURCE_THRESHOLDS_FILE,
+                  lastAutoSwitch: pb.WatchdogAutoSwitch(
+                    kind: pb
+                        .WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+                    fromEntryId: 'entry-de-01',
+                    toEntryId: 'entry-fi-02',
+                    reasonCode: pb.ReasonCode.REASON_CODE_DEAD_PIPE,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
         expectedTexts: <String>[
           'Файл thresholds.json',
           'Сервер: DE Frankfurt #1 → FI Helsinki #2 (Данные не идут)',
@@ -236,44 +341,45 @@ void main() {
         useLegacySim: false,
         connectFirst: false,
         buildSnap: (DateTime now) => pb.GetSnapshotResponse(
-          currentSeq: Int64(34),
-          servers: <pb.ServerSummary>[
-            pb.ServerSummary(
-              entryId: 'entry-de-01',
-              remarks: '🇩🇪 11111111-2222-4333-8444-555555555555',
-            ),
-            pb.ServerSummary(
-              entryId: 'entry-fi-02',
-              remarks: 'FI Helsinki #2',
-            ),
-          ],
-          status: makeEngineStatus(
-            watchdog: makeReadyWatchdog(
-              now: now,
-              lastAutoSwitch: pb.WatchdogAutoSwitch(
-                kind:
-                    pb.WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
-                fromEntryId: 'entry-de-01',
-                toEntryId: 'entry-fi-02',
-                reasonCode: pb.ReasonCode.REASON_CODE_DEAD_PIPE,
+              currentSeq: Int64(34),
+              servers: <pb.ServerSummary>[
+                pb.ServerSummary(
+                  entryId: 'entry-de-01',
+                  remarks: '🇩🇪 11111111-2222-4333-8444-555555555555',
+                ),
+                pb.ServerSummary(
+                  entryId: 'entry-fi-02',
+                  remarks: 'FI Helsinki #2',
+                ),
+              ],
+              status: makeEngineStatus(
+                watchdog: makeReadyWatchdog(
+                  now: now,
+                  lastAutoSwitch: pb.WatchdogAutoSwitch(
+                    kind: pb
+                        .WatchdogAutoSwitchKind.WATCHDOG_AUTO_SWITCH_KIND_ENTRY,
+                    fromEntryId: 'entry-de-01',
+                    toEntryId: 'entry-fi-02',
+                    reasonCode: pb.ReasonCode.REASON_CODE_DEAD_PIPE,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
         expectedTexts: <String>[
           'Сервер: entry-de-01 → FI Helsinki #2 (Данные не идут)',
         ],
         forbiddenTexts: <String>['11111111-2222-4333-8444-555555555555'],
       ),
       (
-        name: 'old daemon without EngineStatus.watchdog shows hint without false activity',
+        name:
+            'old daemon without EngineStatus.watchdog shows hint without false activity',
         dropPipe: false,
         useLegacySim: false,
         connectFirst: false,
         buildSnap: (DateTime _) => pb.GetSnapshotResponse(
-          currentSeq: Int64(31),
-          status: makeEngineStatus(),
-        ),
+              currentSeq: Int64(31),
+              status: makeEngineStatus(),
+            ),
         expectedTexts: <String>[
           'Нет данных от службы',
           'Служба не передаёт телеметрию Watchdog',
@@ -281,7 +387,8 @@ void main() {
         forbiddenTexts: <String>['Активен'],
       ),
       (
-        name: 'old daemon via LegacyDaemonSimClient in idle explains missing Watchdog telemetry',
+        name:
+            'old daemon via LegacyDaemonSimClient in idle explains missing Watchdog telemetry',
         dropPipe: false,
         useLegacySim: true,
         connectFirst: false,
@@ -293,7 +400,8 @@ void main() {
         forbiddenTexts: <String>['Активен'],
       ),
       (
-        name: 'old daemon via LegacyDaemonSimClient when connected explains missing Watchdog telemetry',
+        name:
+            'old daemon via LegacyDaemonSimClient when connected explains missing Watchdog telemetry',
         dropPipe: false,
         useLegacySim: true,
         connectFirst: true,
@@ -310,15 +418,15 @@ void main() {
         useLegacySim: false,
         connectFirst: false,
         buildSnap: (DateTime _) => pb.GetSnapshotResponse(
-          currentSeq: Int64(32),
-          status: makeEngineStatus(
-            state: pb.ConnectionState.CONNECTION_STATE_IDLE,
-            watchdog: pb.WatchdogStatus(
-              standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
-                  .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+              currentSeq: Int64(32),
+              status: makeEngineStatus(
+                state: pb.ConnectionState.CONNECTION_STATE_IDLE,
+                watchdog: pb.WatchdogStatus(
+                  standbyUnavailableReason: pb.WatchdogStandbyUnavailableReason
+                      .WATCHDOG_STANDBY_UNAVAILABLE_REASON_INACTIVE,
+                ),
+              ),
             ),
-          ),
-        ),
         expectedTexts: <String>[
           'Неактивен',
           'Watchdog неактивен',
@@ -332,14 +440,14 @@ void main() {
         useLegacySim: false,
         connectFirst: false,
         buildSnap: (DateTime now) => pb.GetSnapshotResponse(
-          currentSeq: Int64(33),
-          status: makeEngineStatus(
-            watchdog: makeReadyWatchdog(
-              standbyNode: 'proxy-de-2',
-              now: now,
+              currentSeq: Int64(33),
+              status: makeEngineStatus(
+                watchdog: makeReadyWatchdog(
+                  standbyNode: 'proxy-de-2',
+                  now: now,
+                ),
+              ),
             ),
-          ),
-        ),
         expectedTexts: <String>['Нет связи со службой'],
         forbiddenTexts: <String>['Активен', 'proxy-de-2'],
       ),
@@ -436,8 +544,7 @@ void main() {
           child: const CheckScreen(autoLoadOnInit: true),
         );
 
-        final String longNode =
-            'extremely-long-node-tag-without-spaces-' * 3;
+        final String longNode = 'extremely-long-node-tag-without-spaces-' * 3;
         container.read(connectionProvider.notifier).applySnapshot(
               pb.GetSnapshotResponse(
                 currentSeq: Int64(40),
@@ -463,15 +570,16 @@ void main() {
   });
 
   group('CheckScreen Watchdog timeline localization', () {
-    final List<({
-      String name,
-      pb.TimelineEntry entry,
-      List<pb.ServerSummary>? servers,
-      String expectedTitle,
-      String expectedSummary,
-      String? expectedReasonLabel,
-      List<String> forbiddenTexts,
-    })> timelineCases = <({
+    final List<
+        ({
+          String name,
+          pb.TimelineEntry entry,
+          List<pb.ServerSummary>? servers,
+          String expectedTitle,
+          String expectedSummary,
+          String? expectedReasonLabel,
+          List<String> forbiddenTexts,
+        })> timelineCases = <({
       String name,
       pb.TimelineEntry entry,
       List<pb.ServerSummary>? servers,
@@ -491,9 +599,13 @@ void main() {
         ),
         servers: null,
         expectedTitle: 'Watchdog: резерв готов',
-        expectedSummary: 'Подготовлен резервный узел: Скрытый узел (node:a1b2c3d4e5f6)',
+        expectedSummary:
+            'Подготовлен резервный узел: Скрытый узел (node:a1b2c3d4e5f6)',
         expectedReasonLabel: null,
-        forbiddenTexts: const <String>['watchdog standby ready', 'DE Frankfurt #1'],
+        forbiddenTexts: const <String>[
+          'watchdog standby ready',
+          'DE Frankfurt #1'
+        ],
       ),
       (
         name: 'standby changed with hidden node tags',
@@ -676,19 +788,21 @@ void main() {
   group('CheckScreen masked log & copied summary redaction', () {
     const String uuidFrom = '11111111-2222-4333-8444-555555555555';
     const String uuidTo = '66666666-7777-4888-8999-000000000000';
-    final List<({
-      String name,
-      bool streamerMode,
-      List<String> expectedContains,
-      List<String> forbiddenContains,
-    })> summaryCases = <({
+    final List<
+        ({
+          String name,
+          bool streamerMode,
+          List<String> expectedContains,
+          List<String> forbiddenContains,
+        })> summaryCases = <({
       String name,
       bool streamerMode,
       List<String> expectedContains,
       List<String> forbiddenContains,
     })>[
       (
-        name: 'default mode omits raw remarks and UUID from log and copied summary',
+        name:
+            'default mode omits raw remarks and UUID from log and copied summary',
         streamerMode: false,
         expectedContains: const <String>[
           'exit_ip=198.51.100.10',
@@ -701,7 +815,8 @@ void main() {
         ],
       ),
       (
-        name: 'streamer mode masks IP and omits raw remarks and UUID from log and copied summary',
+        name:
+            'streamer mode masks IP and omits raw remarks and UUID from log and copied summary',
         streamerMode: true,
         expectedContains: const <String>[
           'exit_ip=198.•••.•••.•••',

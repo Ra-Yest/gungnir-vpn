@@ -2968,6 +2968,138 @@ abstract class AppLocalizations {
   /// **'Watchdog и горячий резерв'**
   String get watchdogCardTitle;
 
+  /// No description provided for @wdStrategy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Активная стратегия'**
+  String get wdStrategy;
+
+  /// No description provided for @wdManual.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ручной выбор'**
+  String get wdManual;
+
+  /// No description provided for @wdAuto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автоподбор'**
+  String get wdAuto;
+
+  /// No description provided for @wdCheck.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последняя проверка'**
+  String get wdCheck;
+
+  /// No description provided for @wdNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующая проверка'**
+  String get wdNext;
+
+  /// No description provided for @wdPass.
+  ///
+  /// In ru, this message translates to:
+  /// **'Успешно'**
+  String get wdPass;
+
+  /// No description provided for @wdFail.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбой проверки'**
+  String get wdFail;
+
+  /// No description provided for @wdEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет резервных стратегий'**
+  String get wdEmpty;
+
+  /// No description provided for @wdProbing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Идёт подбор'**
+  String get wdProbing;
+
+  /// No description provided for @wdHistory.
+  ///
+  /// In ru, this message translates to:
+  /// **'История событий'**
+  String get wdHistory;
+
+  /// No description provided for @wdReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последняя причина'**
+  String get wdReason;
+
+  /// No description provided for @wdUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'До'**
+  String get wdUntil;
+
+  /// No description provided for @wdVerified.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверено'**
+  String get wdVerified;
+
+  /// No description provided for @wdStrikes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбоев'**
+  String get wdStrikes;
+
+  /// No description provided for @wdMs.
+  ///
+  /// In ru, this message translates to:
+  /// **'мс'**
+  String get wdMs;
+
+  /// No description provided for @wdSelected.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрано автоматически'**
+  String get wdSelected;
+
+  /// No description provided for @wdActivated.
+  ///
+  /// In ru, this message translates to:
+  /// **'Резерв активирован'**
+  String get wdActivated;
+
+  /// No description provided for @wdRejected.
+  ///
+  /// In ru, this message translates to:
+  /// **'Резерв отклонён'**
+  String get wdRejected;
+
+  /// No description provided for @wdFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'Полный перебор стратегий'**
+  String get wdFallback;
+
+  /// No description provided for @wdIsolated.
+  ///
+  /// In ru, this message translates to:
+  /// **'В карантине'**
+  String get wdIsolated;
+
+  /// No description provided for @wdReset.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смена сети'**
+  String get wdReset;
+
+  /// No description provided for @wdCancelled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подбор отменён'**
+  String get wdCancelled;
+
   /// Compact standby label on Home screen
   ///
   /// In ru, this message translates to:

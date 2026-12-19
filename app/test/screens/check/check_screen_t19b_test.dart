@@ -212,9 +212,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final SelectableText logViewer = tester.widget<SelectableText>(
-          find.byKey(CheckScreen.maskedLogViewerKey),
+        final viewer = find.byKey(CheckScreen.maskedLogViewerKey);
+        await tester.scrollUntilVisible(
+          viewer,
+          200,
+          scrollable: find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          ).first,
         );
+        final SelectableText logViewer = tester.widget<SelectableText>(viewer);
         final String logText = logViewer.data ?? '';
         expect(logText, contains('[step:network] Сеть -> STEP_STATUS_PASSED'));
         expect(logText, contains('[step:dns] DNS -> STEP_STATUS_WARNING'));

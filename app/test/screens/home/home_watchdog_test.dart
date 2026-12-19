@@ -74,7 +74,7 @@ void main() {
           mode: pb.ConnectionMode.CONNECTION_MODE_ZAPRET,
           watchdog: makeReadyWatchdog(standbyNode: 'proxy-de-2', now: now),
         ),
-        expectedText: 'Не используется в режиме Zapret',
+        expectedText: 'Нет данных от службы',
         forbiddenTexts: const <String>['proxy-de-2'],
       ),
       (
