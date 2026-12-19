@@ -89,6 +89,23 @@ func waitAutoProbeDone(t *testing.T, sub *rpc.Subscriber, opID string) {
 	}
 }
 
+// Start with only the current strategy passing, then exercise live checks
+// independently of the initial full probe.
+func (h *healthTestHarness) startHealthy(t *testing.T) {
+	t.Helper()
+	m := h.mgr
+	live := m.cfg.StrategyProber
+	current := m.Status(context.Background()).GetActiveStrategyId()
+	m.cfg.StrategyProber = func(_ context.Context, id string, _ []string) (StrategyProbeResult, error) {
+		return StrategyProbeResult{Passed: id == current}, nil
+	}
+	if err := m.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.probeWG.Wait()
+	m.cfg.StrategyProber = live
+}
+
 func TestLiveStrategyHealth(t *testing.T) {
 	var mu sync.Mutex
 	var calls []string
@@ -111,9 +128,7 @@ func TestLiveStrategyHealth(t *testing.T) {
 	m := h.mgr
 	ctx := context.Background()
 
-	if err := m.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-		t.Fatal(err)
-	}
+	h.startHealthy(t)
 	pid := m.LastPID()
 	winner = m.Status(ctx).GetActiveStrategyId()
 	m.CheckStrategy()
@@ -261,6 +276,57 @@ func TestZapretAutoProbeFormsUpTo3RankedReserves(t *testing.T) {
 	}
 }
 
+func TestZapretStartupReserves(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		alternatives bool
+		fromManual   bool
+	}{
+		{"healthy alternatives", true, false},
+		{"only current passes", false, false},
+		{"manual to auto", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			h := newHealthTestHarness(t, nil, func(_ context.Context, id string, _ []string) (StrategyProbeResult, error) {
+				calls.Add(1)
+				return StrategyProbeResult{Passed: tc.alternatives || id == "general", Score: 100}, nil
+			})
+			ctx := context.Background()
+			setMode := func(mode enginev1.ZapretSelectionMode) {
+				t.Helper()
+				if _, err := h.mgr.SetConfig(ctx, &enginev1.SetZapretConfigRequest{StrategyId: "general", SelectionMode: mode}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.fromManual {
+				setMode(enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL)
+			}
+			if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+				t.Fatal(err)
+			}
+			if tc.fromManual {
+				h.mgr.probeWG.Wait()
+				if calls.Load() != 0 {
+					t.Fatal("unexpected probe in manual mode")
+				}
+				setMode(enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO)
+			}
+			h.mgr.probeWG.Wait()
+			wd := h.mgr.WatchdogStatus(time.Time{})
+			if calls.Load() < 2 || (len(wd.GetReserves()) > 0) != tc.alternatives || !h.mgr.IsRunning() {
+				t.Fatalf("startup calls=%d reserves=%d running=%v", calls.Load(), len(wd.GetReserves()), h.mgr.IsRunning())
+			}
+			pid, before := h.mgr.LastPID(), calls.Load()
+			h.mgr.CheckStrategy()
+			h.mgr.probeWG.Wait()
+			if calls.Load() != before+1 || h.mgr.LastPID() != pid {
+				t.Fatal("healthy check repeated startup probe")
+			}
+		})
+	}
+}
+
 func TestZapretWatchdogConfirmationAndHealthyNoInterrupt(t *testing.T) {
 	var mu sync.Mutex
 	var probeSeq []bool
@@ -292,10 +358,7 @@ func TestZapretWatchdogConfirmationAndHealthyNoInterrupt(t *testing.T) {
 		mu.Unlock()
 		return StrategyProbeResult{Passed: pass, Score: 100, LatencyMs: 12}, nil
 	})
-	ctx := context.Background()
-	if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-		t.Fatal(err)
-	}
+	h.startHealthy(t)
 	pid := h.mgr.LastPID()
 
 	// 1. Transient single failure followed by pass on confirmation probe -> healthy session NOT interrupted.
@@ -539,10 +602,7 @@ func TestZapretWatchdogCancellationNetChangeAndManualMode(t *testing.T) {
 			<-ctx.Done()
 			return StrategyProbeResult{}, ctx.Err()
 		})
-		ctx := context.Background()
-		if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-			t.Fatal(err)
-		}
+		h.startHealthy(t)
 		h.mgr.CheckStrategy()
 		<-entered
 
@@ -574,9 +634,7 @@ func TestZapretWatchdogCancellationNetChangeAndManualMode(t *testing.T) {
 			return StrategyProbeResult{}, ctx.Err()
 		})
 		ctx := context.Background()
-		if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-			t.Fatal(err)
-		}
+		h.startHealthy(t)
 		h.mgr.CheckStrategy()
 		<-entered
 
@@ -631,9 +689,7 @@ func TestProbeHoldsOwnershipUntilRestartCompletes(t *testing.T) {
 			})
 
 			ctx := context.Background()
-			if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-				t.Fatal(err)
-			}
+			h.startHealthy(t)
 			blockRestart.Store(true)
 			probeRound.Store(1)
 			if _, err := h.mgr.StartAutoProbe(ctx); err != nil {
@@ -860,10 +916,7 @@ func TestPauseAndResumeWatchdogAbortsLiveCheck(t *testing.T) {
 		return StrategyProbeResult{Passed: false}, ctx.Err()
 	})
 
-	ctx := context.Background()
-	if err := h.mgr.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
-		t.Fatal(err)
-	}
+	h.startHealthy(t)
 	pid := h.mgr.LastPID()
 	h.mgr.CheckStrategy()
 	select {

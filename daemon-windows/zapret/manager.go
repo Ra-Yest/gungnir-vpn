@@ -352,15 +352,40 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 	default:
 		return nil
 	}
+	newSession := !m.IsRunning()
 	if err := m.startWinws(ctx); err != nil {
 		return err
 	}
 	m.probeMu.Lock()
 	m.monitoring = true
 	m.pausedMonitoring = false
+	if newSession {
+		m.prepareReservesLocked(ctx)
+	}
 	m.probeMu.Unlock()
 	m.notifyWatchdogUpdate()
 	return nil
+}
+
+// Called with probeMu on session start or entry into AUTO. Never preempt another probe.
+func (m *Manager) prepareReservesLocked(ctx context.Context) {
+	if m.monitoring && !m.closed && m.activeDone == nil && ctx.Err() == nil {
+		m.mu.Lock()
+		now := m.cfg.Now()
+		eligible, _, _ := m.eligibleReservesLocked(now)
+		if m.running && !m.state.ManualMode && len(eligible) == 0 {
+			var candidates []StrategySpec
+			for _, spec := range m.catalog.ordered {
+				if !m.isQuarantinedLocked(spec.ID, now) {
+					candidates = append(candidates, spec)
+				}
+			}
+			if len(candidates) > 1 {
+				m.launchProbeLocked(m.catalog, candidates, false)
+			}
+		}
+		m.mu.Unlock()
+	}
 }
 
 func (m *Manager) stopMonitoring() {
@@ -481,6 +506,7 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 	nextGF := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	nextIM := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 
+	wasManual := m.state.ManualMode
 	switch req.GetSelectionMode() {
 	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL:
 		m.state.ManualMode = true
@@ -518,6 +544,11 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 			return nil, err
 		}
 		release()
+		if wasManual && req.GetSelectionMode() == enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO {
+			m.probeMu.Lock()
+			m.prepareReservesLocked(ctx)
+			m.probeMu.Unlock()
+		}
 		m.notifyWatchdogUpdate()
 		return m.Status(ctx), nil
 	}
