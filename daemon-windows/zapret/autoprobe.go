@@ -101,7 +101,7 @@ func (m *Manager) CancelAutoProbe(_ context.Context, operationID string) (*engin
 func (m *Manager) CheckStrategy() {
 	m.probeMu.Lock()
 	defer m.probeMu.Unlock()
-	if m.closed || !m.monitoring || m.activeDone != nil {
+	if m.closed || !m.monitoring || m.resettingNetwork || m.activeDone != nil {
 		return
 	}
 	m.mu.Lock()
@@ -263,6 +263,7 @@ type probedCandidate struct {
 }
 
 func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *StrategyCatalog, strategies []StrategySpec, done chan struct{}, checkFirst bool, startNetEpoch, startConfigGen uint64) {
+	refreshExpired := false
 	defer close(done)
 	defer func() {
 		m.probeMu.Lock()
@@ -270,6 +271,9 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 			m.activeOpID = ""
 			m.activeStop = nil
 			m.activeDone = nil
+			if refreshExpired && m.netEpoch.Load() == startNetEpoch && m.configGen.Load() == startConfigGen {
+				m.prepareReservesLocked(ctx)
+			}
 		}
 		m.probeMu.Unlock()
 	}()
@@ -278,6 +282,12 @@ func (m *Manager) runAutoProbe(ctx context.Context, opID string, startCatalog *S
 	var restored bool
 	if checkFirst {
 		confirmedFail, aborted, activeID, failReason := m.confirmLiveFailure(ctx, startCatalog, startNetEpoch, startConfigGen)
+		if !aborted && !confirmedFail {
+			m.mu.Lock()
+			eligible, expired, _ := m.eligibleReservesLocked(m.cfg.Now())
+			refreshExpired = expired && len(eligible) == 0 && !m.state.ManualMode
+			m.mu.Unlock()
+		}
 		if aborted || !confirmedFail || ctx.Err() != nil || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
 			return
 		}
@@ -600,7 +610,7 @@ func (m *Manager) probeCandidatesLoop(
 		// active operation ownership and publishing finished=true (WIRE-3), so Stop/
 		// StartAutoProbe wait for process restoration and callers immediately observe steady state.
 		if isLast {
-			if !m.commitProbeResults(startCatalog, startNetEpoch, startConfigGen, passed, isFallback, prevActiveID) {
+			if !m.commitProbeResults(ctx, startCatalog, startNetEpoch, startConfigGen, passed, isFallback, prevActiveID) {
 				m.recordProbeCancelled(prevActiveID, startNetEpoch, startConfigGen)
 				m.publishProbeCancelled(opID, stepIndex, total, spec, elapsedMs)
 				return
@@ -629,6 +639,7 @@ func (m *Manager) probeCandidatesLoop(
 }
 
 func (m *Manager) commitProbeResults(
+	ctx context.Context,
 	startCatalog *StrategyCatalog,
 	startNetEpoch uint64,
 	startConfigGen uint64,
@@ -652,9 +663,12 @@ func (m *Manager) commitProbeResults(
 		return passed[i].orderIdx < passed[j].orderIdx
 	})
 
+	// Serialize final validation and publication with pause and stop.
+	m.probeMu.Lock()
+	defer m.probeMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.catalog != startCatalog || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
+	if ctx.Err() != nil || m.catalog != startCatalog || m.netEpoch.Load() != startNetEpoch || m.configGen.Load() != startConfigGen {
 		return false
 	}
 

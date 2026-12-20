@@ -4,6 +4,7 @@ package zapret
 
 import (
 	"context"
+	"strings"
 	"errors"
 	"slices"
 	"sort"
@@ -413,17 +414,23 @@ func (m *Manager) eligibleReservesLocked(now time.Time) (eligible []persistedRes
 // NotifyNetChanged cancels any in-flight Zapret probe from the previous network
 // and resets strategy quarantine and reserve caches so the new network is probed cleanly.
 func (m *Manager) NotifyNetChanged() {
-	m.netEpoch.Add(1)
-
 	m.probeMu.Lock()
-	stop, done := m.activeStop, m.activeDone
-	m.probeMu.Unlock()
-	if stop != nil {
-		stop()
-	}
-	if done != nil {
+	epoch := m.netEpoch.Add(1)
+	m.resettingNetwork = true
+	for m.activeDone != nil {
+		stop, done := m.activeStop, m.activeDone
+		m.probeMu.Unlock()
+		if stop != nil {
+			stop()
+		}
 		<-done
+		m.probeMu.Lock()
+		if m.netEpoch.Load() != epoch {
+			m.probeMu.Unlock()
+			return
+		}
 	}
+	m.resettingNetwork = false
 
 	now := m.cfg.Now()
 	m.mu.Lock()
@@ -434,7 +441,9 @@ func (m *Manager) NotifyNetChanged() {
 	m.appendHistoryLocked(enginev1.ZapretWatchdogEventKind_ZAPRET_WATCHDOG_EVENT_KIND_NET_CHANGED_RESET, m.state.ActiveStrategyID, "", "network_changed", 0, now)
 	_ = m.saveStateLocked()
 	m.mu.Unlock()
-
+	m.reservePending = m.monitoring || m.pausedMonitoring
+	m.prepareReservesLocked(context.Background())
+	m.probeMu.Unlock()
 	m.notifyWatchdogUpdate()
 }
 
@@ -451,12 +460,15 @@ func (m *Manager) PauseWatchdog() {
 	if m.monitoring {
 		m.monitoring = false
 		m.pausedMonitoring = true
+		if m.activeOpID != "" && (!m.IsRunning() || strings.HasPrefix(m.activeOpID, "zapret-probe-")) {
+			m.reservePending = true
+		}
 	}
 	stop, done := m.activeStop, m.activeDone
-	m.probeMu.Unlock()
 	if stop != nil {
 		stop()
 	}
+	m.probeMu.Unlock()
 	if done != nil {
 		<-done
 	}
@@ -473,6 +485,10 @@ func (m *Manager) ResumeWatchdog() {
 	}
 	m.pausedMonitoring = false
 	m.monitoring = true
+	m.mu.Lock()
+	eligible, expired, _ := m.eligibleReservesLocked(m.cfg.Now())
+	m.reservePending = m.reservePending || (expired && len(eligible) == 0)
+	m.mu.Unlock()
 	m.probeMu.Unlock()
 	m.restoreAfterResume(false)
 }
@@ -482,7 +498,7 @@ func (m *Manager) ResumeWatchdog() {
 func (m *Manager) restoreAfterResume(background bool) {
 	for {
 		m.probeMu.Lock()
-		if m.closed || !m.monitoring || m.IsRunning() {
+		if m.closed || !m.monitoring || (m.IsRunning() && !m.reservePending) {
 			m.probeMu.Unlock()
 			break
 		}
@@ -495,6 +511,11 @@ func (m *Manager) restoreAfterResume(background bool) {
 			<-prevDone
 			continue
 		}
+		if m.IsRunning() {
+			m.prepareReservesLocked(context.Background())
+			m.probeMu.Unlock()
+			break
+		}
 		done := make(chan struct{})
 		m.activeDone = done
 		m.probeMu.Unlock()
@@ -505,6 +526,9 @@ func (m *Manager) restoreAfterResume(background bool) {
 		m.probeMu.Lock()
 		if m.activeDone == done {
 			m.activeDone = nil
+			if m.reservePending {
+				m.prepareReservesLocked(context.Background())
+			}
 		}
 		m.probeMu.Unlock()
 		close(done)

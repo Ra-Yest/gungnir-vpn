@@ -106,6 +106,93 @@ func (h *healthTestHarness) startHealthy(t *testing.T) {
 	m.cfg.StrategyProber = live
 }
 
+func TestResumeInterruptedPreparation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		changed bool
+	}{{"sleep", false}, {"offline_network_changed", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			entered := make(chan struct{})
+			var calls atomic.Int32
+			h := newHealthTestHarness(t, nil, func(ctx context.Context, _ string, _ []string) (StrategyProbeResult, error) {
+				if calls.Add(1) == 1 {
+					close(entered)
+					<-ctx.Done()
+					return StrategyProbeResult{}, ctx.Err()
+				}
+				return StrategyProbeResult{Passed: true}, nil
+			})
+			m := h.mgr
+			if err := m.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("preparation did not start")
+			}
+			m.PauseWatchdog()
+			if tc.changed {
+				m.NotifyNetChanged()
+			}
+			m.ResumeWatchdog()
+			m.ResumeWatchdog()
+			m.probeWG.Wait()
+			if calls.Load() != int32(1+len(m.catalog.ordered)) || len(m.WatchdogStatus(time.Time{}).GetReserves()) == 0 {
+				t.Fatalf("expected one complete retry, calls=%d", calls.Load())
+			}
+		})
+	}
+}
+
+func TestAutoReserveRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pause, manual bool
+	}{
+		{"healthy_ttl", false, false},
+		{"paused_ttl", true, false},
+		{"manual_ttl", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			h := newHealthTestHarness(t, nil, func(context.Context, string, []string) (StrategyProbeResult, error) {
+				calls.Add(1)
+				return StrategyProbeResult{Passed: true}, nil
+			})
+			m := h.mgr
+			if err := m.StartForMode(context.Background(), enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+				t.Fatal(err)
+			}
+			m.probeWG.Wait()
+			full := calls.Swap(0)
+			m.mu.Lock()
+			m.state.ManualMode = tc.manual
+			m.mu.Unlock()
+			if tc.pause {
+				m.PauseWatchdog()
+			}
+			h.nowAtomic.Add(int64(m.effectiveReserveTTL()))
+			want := full + 1
+			if tc.pause {
+				m.ResumeWatchdog()
+				want = full
+			} else {
+				m.CheckStrategy()
+			}
+			if tc.manual {
+				want = 1
+			}
+			m.probeWG.Wait()
+			m.CheckStrategy()
+			m.probeWG.Wait()
+			if got := calls.Load(); got != want+1 {
+				t.Fatalf("calls=%d, want %d", got, want+1)
+			}
+		})
+	}
+}
+
 func TestLiveStrategyHealth(t *testing.T) {
 	var mu sync.Mutex
 	var calls []string
@@ -333,6 +420,45 @@ func TestZapretStartupReserves(t *testing.T) {
 	}
 }
 
+func TestCancelledReserveCommit(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop func(*Manager)
+	}{{"pause", (*Manager).PauseWatchdog}, {"stop", (*Manager).stopMonitoring}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHealthTestHarness(t, nil, nil)
+			m := h.mgr
+			h.startHealthy(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			m.activeStop = cancel
+			ids := m.AllowedStrategyIDs()
+			passed := []probedCandidate{{id: ids[1]}, {id: ids[0]}}
+			entered, release := make(chan struct{}), make(chan struct{})
+			now := m.cfg.Now
+			var armed atomic.Bool
+			armed.Store(true)
+			m.cfg.Now = func() time.Time {
+				if armed.Swap(false) {
+					close(entered)
+					<-release
+				}
+				return now()
+			}
+			result := make(chan bool, 1)
+			go func() {
+				result <- m.commitProbeResults(ctx, m.catalog, m.netEpoch.Load(), m.configGen.Load(), passed, false, ids[0])
+			}()
+			<-entered
+			tc.stop(m)
+			close(release)
+			if <-result || ctx.Err() == nil {
+				t.Fatal("cancelled preparation committed")
+			}
+		})
+	}
+}
+
 func TestSetConfigReservesAfterRestart(t *testing.T) {
 	const (
 		auto   = enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO
@@ -349,6 +475,8 @@ func TestSetConfigReservesAfterRestart(t *testing.T) {
 		reserved bool
 	}{
 		{"auto filter", auto, full, 0, true, true},
+		{"paused filter", auto, full, 0, true, true},
+		{"network retry", auto, 0, 0, true, true},
 		{"auto empty", auto, 0, all, true, false},
 		{"implicit auto ipset", 0, 0, all, true, true},
 		{"manual", manual, full, 0, false, false},
@@ -399,7 +527,19 @@ func TestSetConfigReservesAfterRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			apply()
+			switch tc.name {
+			case "network retry":
+				m.NotifyNetChanged()
+			case "paused filter":
+				m.PauseWatchdog()
+				apply()
+				if !compete.Load() || !m.IsRunning() {
+					t.Fatal("unexpected probe or stopped winws during pause")
+				}
+				m.ResumeWatchdog()
+			default:
+				apply()
+			}
 			if tc.reprobe && tc.mode == auto {
 				select {
 				case <-started:
@@ -691,7 +831,11 @@ func TestZapretWatchdogCancellationNetChangeAndManualMode(t *testing.T) {
 	t.Run("net_changed_cancels_inflight_and_resets_quarantine_and_reserves", func(t *testing.T) {
 		entered := make(chan struct{})
 		var once sync.Once
+		var changed atomic.Bool
 		h := newHealthTestHarness(t, nil, func(ctx context.Context, id string, _ []string) (StrategyProbeResult, error) {
+			if changed.Load() {
+				return StrategyProbeResult{Passed: true}, nil
+			}
 			if id == DefaultStrategyID {
 				return StrategyProbeResult{Passed: false}, nil
 			}
@@ -703,16 +847,13 @@ func TestZapretWatchdogCancellationNetChangeAndManualMode(t *testing.T) {
 		h.mgr.CheckStrategy()
 		<-entered
 
-		// Quarantine was recorded for DefaultStrategyID; NotifyNetChanged must cancel and clear quarantine.
+		changed.Store(true)
 		h.mgr.NotifyNetChanged()
 		h.mgr.probeWG.Wait()
 
 		wd := h.mgr.WatchdogStatus(time.Time{})
-		if wd.GetQuarantinedCount() != 0 || len(wd.GetReserves()) != 0 {
-			t.Fatalf("expected quarantine and reserves cleared on NetChanged, got %+v", wd)
-		}
-		if wd.GetLastReason() != "network_changed" {
-			t.Fatalf("expected LastReason=network_changed, got %q", wd.GetLastReason())
+		if wd.GetQuarantinedCount() != 0 || len(wd.GetReserves()) == 0 {
+			t.Fatalf("expected cleared quarantine and new reserves, got %+v", wd)
 		}
 		if !h.mgr.IsRunning() {
 			t.Fatal("expected winws restored while monitoring remains active after NetChanged")
@@ -1556,6 +1697,9 @@ func TestResumeWatchdogWaitsForSlotOwner(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.mgr.NotifyNetChanged()
+			h.mgr.cfg.StrategyProber = func(_ context.Context, id string, _ []string) (StrategyProbeResult, error) {
+				return StrategyProbeResult{Passed: id == wantStrategy}, nil
+			}
 
 			// Hold the probe slot as SetConfig/WriteUserList would when wasRunning=false.
 			releaseSlot, err := h.mgr.cancelAndClaimProbeSlot(ctx, true)
@@ -1628,6 +1772,7 @@ func TestResumeWatchdogWaitsForSlotOwner(t *testing.T) {
 			h.mgr.probeMu.Lock()
 			gotPaused, gotMonitoring := h.mgr.pausedMonitoring, h.mgr.monitoring
 			h.mgr.probeMu.Unlock()
+			h.mgr.probeWG.Wait()
 			if h.mgr.IsRunning() != tc.wantRunning {
 				t.Fatalf("IsRunning=%v, want %v", h.mgr.IsRunning(), tc.wantRunning)
 			}

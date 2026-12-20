@@ -126,6 +126,8 @@ type Manager struct {
 	configGen        atomic.Uint64
 	monitoring       bool // guarded by probeMu; true only during a Zapret/Hybrid session
 	pausedMonitoring bool // guarded by probeMu; true when paused by Offline/Suspended
+	reservePending   bool // guarded by probeMu; interrupted preparation or network reset
+	resettingNetwork bool // guarded by probeMu
 	probeMu          sync.Mutex
 	probeWG    sync.WaitGroup
 	opSeq      uint64
@@ -373,10 +375,17 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 
 // Called with probeMu on session start, entry into AUTO or reserve invalidation.
 func (m *Manager) prepareReservesLocked(ctx context.Context) {
-	if m.monitoring && !m.closed && m.activeDone == nil && ctx.Err() == nil {
+	if m.pausedMonitoring {
+		m.reservePending = true
+		return
+	}
+	if m.monitoring && !m.closed && !m.resettingNetwork && m.activeDone == nil && ctx.Err() == nil {
 		m.mu.Lock()
 		now := m.cfg.Now()
 		eligible, _, _ := m.eligibleReservesLocked(now)
+		if m.running {
+			m.reservePending = false
+		}
 		if m.running && !m.state.ManualMode && len(eligible) == 0 {
 			var candidates []StrategySpec
 			for _, spec := range m.catalog.ordered {
@@ -386,6 +395,7 @@ func (m *Manager) prepareReservesLocked(ctx context.Context) {
 			}
 			if len(candidates) > 1 {
 				m.launchProbeLocked(m.catalog, candidates, false)
+				m.configProbeDone, m.configProbeID = m.activeDone, m.state.ActiveStrategyID
 			}
 		}
 		m.mu.Unlock()
@@ -394,13 +404,14 @@ func (m *Manager) prepareReservesLocked(ctx context.Context) {
 
 func (m *Manager) stopMonitoring() {
 	m.probeMu.Lock()
+	m.reservePending = false
 	m.monitoring = false
 	m.pausedMonitoring = false
 	stop, done := m.activeStop, m.activeDone
-	m.probeMu.Unlock()
 	if stop != nil {
 		stop()
 	}
+	m.probeMu.Unlock()
 	if done != nil {
 		<-done
 	}
@@ -573,7 +584,6 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 			m.probeMu.Lock()
 			m.activeDone = nil
 			m.prepareReservesLocked(ctx)
-			m.configProbeDone, m.configProbeID = m.activeDone, stratID
 			m.probeMu.Unlock()
 		}
 		release()
