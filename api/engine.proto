@@ -443,6 +443,7 @@ message EngineStatus {
   uint32 probe_total = 13;
   string detail = 14;
   WatchdogStatus watchdog = 15;
+  string system_proxy_address = 16;
 }
 
 message HwidInfo {
@@ -532,6 +533,12 @@ message RulesConfig {
   bool direct_antidpi_enabled = 7;
 }
 
+enum TransportMode {
+  TRANSPORT_MODE_UNSPECIFIED = 0; // Equivalent to TUN for legacy clients.
+  TRANSPORT_MODE_TUN = 1;
+  TRANSPORT_MODE_SYSTEM_PROXY = 2;
+}
+
 message Settings {
   ConnectionMode default_mode = 1;
   bool autoconnect_on_os_boot = 2;
@@ -548,6 +555,7 @@ message Settings {
   string bootstrap_dns = 13;
   bool pin_last_working_ip = 14;
   RulesConfig rules = 15;
+  TransportMode transport_mode = 16;
 }
 
 message ZapretStrategy {

@@ -837,5 +837,27 @@ class StepStatus extends $pb.ProtobufEnum {
   const StepStatus._(super.value, super.name);
 }
 
+class TransportMode extends $pb.ProtobufEnum {
+  static const TransportMode TRANSPORT_MODE_UNSPECIFIED =
+      TransportMode._(0, _omitEnumNames ? '' : 'TRANSPORT_MODE_UNSPECIFIED');
+  static const TransportMode TRANSPORT_MODE_TUN =
+      TransportMode._(1, _omitEnumNames ? '' : 'TRANSPORT_MODE_TUN');
+  static const TransportMode TRANSPORT_MODE_SYSTEM_PROXY =
+      TransportMode._(2, _omitEnumNames ? '' : 'TRANSPORT_MODE_SYSTEM_PROXY');
+
+  static const $core.List<TransportMode> values = <TransportMode>[
+    TRANSPORT_MODE_UNSPECIFIED,
+    TRANSPORT_MODE_TUN,
+    TRANSPORT_MODE_SYSTEM_PROXY,
+  ];
+
+  static final $core.List<TransportMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static TransportMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TransportMode._(super.value, super.name);
+}
+
 const $core.bool _omitEnumNames =
     $core.bool.fromEnvironment('protobuf.omit_enum_names');

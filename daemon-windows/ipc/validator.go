@@ -121,8 +121,11 @@ func (v *Validator) ValidateRequest(req *enginev1.EngineRequest) error {
 		if m.ImportSettingsBackup == nil {
 			return errors.New("import_settings_backup request is required")
 		}
-		doc, _, err := backup.Parse(m.ImportSettingsBackup.GetPayload())
+		doc, settings, err := backup.Parse(m.ImportSettingsBackup.GetPayload())
 		if err != nil {
+			return err
+		}
+		if err := validateTransportMode(settings.GetTransportMode()); err != nil {
 			return err
 		}
 		if doc.Zapret.StrategyID != "" {
@@ -236,11 +239,21 @@ func validateZapretUserList(req *enginev1.WriteZapretUserListRequest) error {
 	return nil
 }
 
+func validateTransportMode(mode enginev1.TransportMode) error {
+	if _, ok := enginev1.TransportMode_name[int32(mode)]; !ok {
+		return fmt.Errorf("unknown settings.transport_mode %d", mode)
+	}
+	return nil
+}
+
 func validateSettings(req *enginev1.SetSettingsRequest) error {
 	if req == nil || req.GetSettings() == nil {
 		return errors.New("settings payload is required")
 	}
 	s := req.GetSettings()
+	if err := validateTransportMode(s.GetTransportMode()); err != nil {
+		return err
+	}
 	if mtu := s.GetMtu(); mtu != 0 && (mtu < 576 || mtu > 9000) {
 		return fmt.Errorf("settings.mtu %d out of range [576, 9000]", mtu)
 	}

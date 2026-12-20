@@ -24,6 +24,7 @@ const defaultTimelineRingCapacity = 256
 func DefaultSettings() *enginev1.Settings {
 	return &enginev1.Settings{
 		DefaultMode:             enginev1.ConnectionMode_CONNECTION_MODE_VPN,
+		TransportMode:           enginev1.TransportMode_TRANSPORT_MODE_TUN,
 		MinimizeToTray:          true,
 		GlobalHotkey:            "Ctrl+Alt+V",
 		WatchdogProfile:         enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_AUTO,
@@ -65,6 +66,9 @@ func cloneSettings(s *enginev1.Settings) *enginev1.Settings {
 	cp, _ := proto.Clone(s).(*enginev1.Settings)
 	if cp == nil {
 		return DefaultSettings()
+	}
+	if cp.TransportMode != enginev1.TransportMode_TRANSPORT_MODE_SYSTEM_PROXY {
+		cp.TransportMode = enginev1.TransportMode_TRANSPORT_MODE_TUN
 	}
 	cp.DefaultMode = normalizeEnum(cp.DefaultMode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED)
 	if cp.DefaultMode == enginev1.ConnectionMode_CONNECTION_MODE_UNSPECIFIED {

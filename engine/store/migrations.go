@@ -150,6 +150,15 @@ ALTER TABLE servers ADD COLUMN sni TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_servers_manual ON servers(is_manual);
 `,
 	},
+	{
+		version: 4,
+		sql: `
+UPDATE session_state SET settings_json = json_insert(settings_json, '$.transport_mode', 'TRANSPORT_MODE_TUN')
+WHERE CASE WHEN json_valid(settings_json) THEN
+    json_type(settings_json) = 'object' AND json_type(settings_json, '$.transportMode') IS NULL
+END;
+`,
+	},
 }
 
 // Migrate applies all pending versioned SQLite migrations idempotently.

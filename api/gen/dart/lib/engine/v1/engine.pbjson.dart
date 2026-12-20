@@ -473,6 +473,21 @@ final $typed_data.Uint8List stepStatusDescriptor = $convert.base64Decode(
     'RUQQAxIXChNTVEVQX1NUQVRVU19XQVJOSU5HEAQSFgoSU1RFUF9TVEFUVVNfRkFJTEVEEAUSGQ'
     'oVU1RFUF9TVEFUVVNfQ0FOQ0VMTEVEEAY=');
 
+@$core.Deprecated('Use transportModeDescriptor instead')
+const TransportMode$json = {
+  '1': 'TransportMode',
+  '2': [
+    {'1': 'TRANSPORT_MODE_UNSPECIFIED', '2': 0},
+    {'1': 'TRANSPORT_MODE_TUN', '2': 1},
+    {'1': 'TRANSPORT_MODE_SYSTEM_PROXY', '2': 2},
+  ],
+};
+
+/// Descriptor for `TransportMode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List transportModeDescriptor = $convert.base64Decode(
+    'Cg1UcmFuc3BvcnRNb2RlEh4KGlRSQU5TUE9SVF9NT0RFX1VOU1BFQ0lGSUVEEAASFgoSVFJBTl'
+    'NQT1JUX01PREVfVFVOEAESHwobVFJBTlNQT1JUX01PREVfU1lTVEVNX1BST1hZEAI=');
+
 @$core.Deprecated('Use engineEnvelopeDescriptor instead')
 const EngineEnvelope$json = {
   '1': 'EngineEnvelope',
@@ -1824,6 +1839,13 @@ const EngineStatus$json = {
       '6': '.gungnir.engine.v1.WatchdogStatus',
       '10': 'watchdog'
     },
+    {
+      '1': 'system_proxy_address',
+      '3': 16,
+      '4': 1,
+      '5': 9,
+      '10': 'systemProxyAddress'
+    },
   ],
 };
 
@@ -1841,7 +1863,8 @@ final $typed_data.Uint8List engineStatusDescriptor = $convert.base64Decode(
     'gLMiUuZ3VuZ25pci5lbmdpbmUudjEuTmV0d29ya0ZpbmdlcnByaW50UgduZXR3b3JrEicKD3By'
     'b2JlX2NvbXBsZXRlZBgMIAEoDVIOcHJvYmVDb21wbGV0ZWQSHwoLcHJvYmVfdG90YWwYDSABKA'
     '1SCnByb2JlVG90YWwSFgoGZGV0YWlsGA4gASgJUgZkZXRhaWwSPQoId2F0Y2hkb2cYDyABKAsy'
-    'IS5ndW5nbmlyLmVuZ2luZS52MS5XYXRjaGRvZ1N0YXR1c1IId2F0Y2hkb2c=');
+    'IS5ndW5nbmlyLmVuZ2luZS52MS5XYXRjaGRvZ1N0YXR1c1IId2F0Y2hkb2cSMAoUc3lzdGVtX3'
+    'Byb3h5X2FkZHJlc3MYECABKAlSEnN5c3RlbVByb3h5QWRkcmVzcw==');
 
 @$core.Deprecated('Use hwidInfoDescriptor instead')
 const HwidInfo$json = {
@@ -2249,6 +2272,14 @@ const Settings$json = {
       '6': '.gungnir.engine.v1.RulesConfig',
       '10': 'rules'
     },
+    {
+      '1': 'transport_mode',
+      '3': 16,
+      '4': 1,
+      '5': 14,
+      '6': '.gungnir.engine.v1.TransportMode',
+      '10': 'transportMode'
+    },
   ],
 };
 
@@ -2267,7 +2298,9 @@ final $typed_data.Uint8List settingsDescriptor = $convert.base64Decode(
     'TW9kZRIyChVjcmFzaF9yZXBvcnRzX2VuYWJsZWQYCyABKAhSE2NyYXNoUmVwb3J0c0VuYWJsZW'
     'QSEAoDbXR1GAwgASgNUgNtdHUSIwoNYm9vdHN0cmFwX2RucxgNIAEoCVIMYm9vdHN0cmFwRG5z'
     'Ei0KE3Bpbl9sYXN0X3dvcmtpbmdfaXAYDiABKAhSEHBpbkxhc3RXb3JraW5nSXASNAoFcnVsZX'
-    'MYDyABKAsyHi5ndW5nbmlyLmVuZ2luZS52MS5SdWxlc0NvbmZpZ1IFcnVsZXM=');
+    'MYDyABKAsyHi5ndW5nbmlyLmVuZ2luZS52MS5SdWxlc0NvbmZpZ1IFcnVsZXMSRwoOdHJhbnNw'
+    'b3J0X21vZGUYECABKA4yIC5ndW5nbmlyLmVuZ2luZS52MS5UcmFuc3BvcnRNb2RlUg10cmFuc3'
+    'BvcnRNb2Rl');
 
 @$core.Deprecated('Use zapretStrategyDescriptor instead')
 const ZapretStrategy$json = {

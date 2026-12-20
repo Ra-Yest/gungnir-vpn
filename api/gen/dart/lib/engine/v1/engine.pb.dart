@@ -3050,6 +3050,7 @@ class EngineStatus extends $pb.GeneratedMessage {
     $core.int? probeTotal,
     $core.String? detail,
     WatchdogStatus? watchdog,
+    $core.String? systemProxyAddress,
   }) {
     final result = EngineStatus._();
     if (state != null) result.state = state;
@@ -3068,6 +3069,8 @@ class EngineStatus extends $pb.GeneratedMessage {
     if (probeTotal != null) result.probeTotal = probeTotal;
     if (detail != null) result.detail = detail;
     if (watchdog != null) result.watchdog = watchdog;
+    if (systemProxyAddress != null)
+      result.systemProxyAddress = systemProxyAddress;
     return result;
   }
 
@@ -3107,6 +3110,7 @@ class EngineStatus extends $pb.GeneratedMessage {
     ..aOS(14, _omitFieldNames ? '' : 'detail')
     ..aOM<WatchdogStatus>(15, _omitFieldNames ? '' : 'watchdog',
         subBuilder: WatchdogStatus.$_createMessage)
+    ..aOS(16, _omitFieldNames ? '' : 'systemProxyAddress')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3269,6 +3273,15 @@ class EngineStatus extends $pb.GeneratedMessage {
   void clearWatchdog() => $_clearField(15);
   @$pb.TagNumber(15)
   WatchdogStatus ensureWatchdog() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  $core.String get systemProxyAddress => $_getSZ(15);
+  @$pb.TagNumber(16)
+  set systemProxyAddress($core.String value) => $_setString(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSystemProxyAddress() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearSystemProxyAddress() => $_clearField(16);
 }
 
 class HwidInfo extends $pb.GeneratedMessage {
@@ -4315,6 +4328,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.String? bootstrapDns,
     $core.bool? pinLastWorkingIp,
     RulesConfig? rules,
+    TransportMode? transportMode,
   }) {
     final result = Settings._();
     if (defaultMode != null) result.defaultMode = defaultMode;
@@ -4336,6 +4350,7 @@ class Settings extends $pb.GeneratedMessage {
     if (bootstrapDns != null) result.bootstrapDns = bootstrapDns;
     if (pinLastWorkingIp != null) result.pinLastWorkingIp = pinLastWorkingIp;
     if (rules != null) result.rules = rules;
+    if (transportMode != null) result.transportMode = transportMode;
     return result;
   }
 
@@ -4373,6 +4388,8 @@ class Settings extends $pb.GeneratedMessage {
     ..aOB(14, _omitFieldNames ? '' : 'pinLastWorkingIp')
     ..aOM<RulesConfig>(15, _omitFieldNames ? '' : 'rules',
         subBuilder: RulesConfig.$_createMessage)
+    ..aE<TransportMode>(16, _omitFieldNames ? '' : 'transportMode',
+        enumValues: TransportMode.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4531,6 +4548,15 @@ class Settings extends $pb.GeneratedMessage {
   void clearRules() => $_clearField(15);
   @$pb.TagNumber(15)
   RulesConfig ensureRules() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  TransportMode get transportMode => $_getN(15);
+  @$pb.TagNumber(16)
+  set transportMode(TransportMode value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasTransportMode() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearTransportMode() => $_clearField(16);
 }
 
 class ZapretStrategy extends $pb.GeneratedMessage {

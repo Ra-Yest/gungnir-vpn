@@ -125,6 +125,7 @@ func (s *Simulator) handleImportSettingsBackup(_ context.Context, req *enginev1.
 		}
 	}
 	s.settings = normalizeSimSettings(settings)
+	s.updateProxyAddressLocked()
 	for _, sub := range doc.Subscriptions {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(sub.URL)))
 		id := "sub-" + hex.EncodeToString(sum[:8])

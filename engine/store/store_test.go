@@ -77,13 +77,26 @@ func TestStoreMigrationsIdempotencyAndVault(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 
-	// Idempotent repeat migration must succeed and keep the latest schema version (3).
+	// Replay v4 over a legacy session, then check idempotency.
+	if _, err := st.DB().ExecContext(ctx, `DELETE FROM schema_migrations WHERE version=4;
+		INSERT INTO session_state(id, settings_json) VALUES(1, '{"mtu":1400}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	var mtu int
+	if err := st.DB().QueryRowContext(ctx, `SELECT json_extract(settings_json,'$.transport_mode'),
+		json_extract(settings_json,'$.mtu') FROM session_state`).Scan(&mode, &mtu); err != nil || mode != "TRANSPORT_MODE_TUN" || mtu != 1400 {
+		t.Fatalf("legacy session: mode=%q mtu=%d err=%v", mode, mtu, err)
+	}
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatalf("repeat Migrate: %v", err)
 	}
 	ver, err := st.SchemaVersion(ctx)
-	if err != nil || ver != 3 {
-		t.Fatalf("SchemaVersion = %d, err=%v, want 3", ver, err)
+	if err != nil || ver != 4 {
+		t.Fatalf("SchemaVersion = %d, err=%v, want 4", ver, err)
 	}
 
 	vault, err := store.NewVault(st)

@@ -383,9 +383,31 @@ class SimEngineClient implements EngineClient {
     ];
   }
 
+  void _applySettings(pb.Settings settings) {
+    if (settings.transportMode == pb.TransportMode.TRANSPORT_MODE_UNSPECIFIED) {
+      settings.transportMode = pb.TransportMode.TRANSPORT_MODE_TUN;
+    }
+    _settings = settings;
+    _updateProxyAddress();
+  }
+
+  void _updateProxyAddress() {
+    final bool connected =
+        _status.state == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED ||
+            _status.state == pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED;
+    if (connected &&
+        _status.mode != pb.ConnectionMode.CONNECTION_MODE_ZAPRET &&
+        _settings.transportMode == pb.TransportMode.TRANSPORT_MODE_SYSTEM_PROXY) {
+      _status.systemProxyAddress = '127.0.0.1:18080';
+    } else {
+      _status.clearSystemProxyAddress();
+    }
+  }
+
   static pb.Settings _defaultSettings() {
     return pb.Settings(
       defaultMode: pb.ConnectionMode.CONNECTION_MODE_VPN,
+      transportMode: pb.TransportMode.TRANSPORT_MODE_TUN,
       minimizeToTray: true,
       globalHotkey: 'Ctrl+Alt+V',
       watchdogProfile: pb.WatchdogPowerProfile.WATCHDOG_POWER_PROFILE_AUTO,
@@ -429,6 +451,7 @@ class SimEngineClient implements EngineClient {
     final String prevEntryId = _status.activeEntryId;
     final String prevOutboundTag = _status.activeOutboundTag;
     _status.state = target;
+    _updateProxyAddress();
     _status.reasonCode = reason;
     if (detail.isNotEmpty) {
       _status.detail = detail;
@@ -1384,7 +1407,7 @@ class SimEngineClient implements EngineClient {
           throw const FormatException();
         }
       }
-      _settings = restoredSettings;
+      _applySettings(restoredSettings);
       for (final dynamic item in subscriptions) {
         await addSubscription(pb.AddSubscriptionRequest(
             url: item['url'] as String,
@@ -1605,7 +1628,7 @@ class SimEngineClient implements EngineClient {
     if (next.mtu == 0) {
       next.mtu = 1420;
     }
-    _settings = next;
+    _applySettings(next);
 
     final bool liveChanged = prev.defaultMode != next.defaultMode ||
         prev.mtu != next.mtu ||
@@ -1628,7 +1651,7 @@ class SimEngineClient implements EngineClient {
         detail: 'Applying live settings change',
       );
       if (_scenario == SimScenario.rollbackApplying) {
-        _settings = prev;
+        _applySettings(prev);
         _transition(
           pb.ConnectionState.CONNECTION_STATE_VERIFYING,
           transitionId: 'TR-13',

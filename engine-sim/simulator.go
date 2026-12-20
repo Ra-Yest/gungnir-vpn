@@ -1073,6 +1073,7 @@ func (s *Simulator) handleSetSettings(_ context.Context, req *enginev1.EngineReq
 	defer s.mu.Unlock()
 	prev := proto.Clone(s.settings).(*enginev1.Settings)
 	s.settings = normalized
+	s.updateProxyAddressLocked()
 
 	liveChanged := prev.GetDefaultMode() != normalized.GetDefaultMode() ||
 		prev.GetMtu() != normalized.GetMtu() ||
@@ -1619,6 +1620,7 @@ func (s *Simulator) applyStepLocked(step ScenarioStep) error {
 	}
 
 	s.status.State = target.ToProto()
+	s.updateProxyAddressLocked()
 	s.status.ReasonCode = reason
 	if step.ActiveEntryID != "" {
 		s.status.ActiveEntryId = step.ActiveEntryID
@@ -2018,9 +2020,24 @@ func validateZapretStrategyID(id string, manifest []*enginev1.ZapretStrategy) er
 	return fmt.Errorf("unknown zapret strategy_id %q", id)
 }
 
+func (s *Simulator) updateProxyAddressLocked() {
+	s.status.SystemProxyAddress = ""
+	if s.status.GetMode() == enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET ||
+		s.settings.GetTransportMode() != enginev1.TransportMode_TRANSPORT_MODE_SYSTEM_PROXY {
+		return
+	}
+	switch s.status.GetState() {
+	case orchestrator.StateConnectedVerified.ToProto(), orchestrator.StateConnectedUnverified.ToProto():
+		s.status.SystemProxyAddress = "127.0.0.1:18080"
+	}
+}
+
 func validateSimSettings(s *enginev1.Settings) error {
 	if s == nil {
 		return errors.New("settings payload is required")
+	}
+	if _, ok := enginev1.TransportMode_name[int32(s.GetTransportMode())]; !ok {
+		return errors.New("invalid transport_mode")
 	}
 	if s.GetMtu() != 0 && (s.GetMtu() < 576 || s.GetMtu() > 9000) {
 		return fmt.Errorf("invalid mtu %d", s.GetMtu())
@@ -2046,6 +2063,9 @@ func validateSimSettings(s *enginev1.Settings) error {
 
 func normalizeSimSettings(s *enginev1.Settings) *enginev1.Settings {
 	cp := proto.Clone(s).(*enginev1.Settings)
+	if cp.TransportMode == enginev1.TransportMode_TRANSPORT_MODE_UNSPECIFIED {
+		cp.TransportMode = enginev1.TransportMode_TRANSPORT_MODE_TUN
+	}
 	cp.DefaultMode = normalizeEnum(cp.DefaultMode, enginev1.ConnectionMode_name, enginev1.ConnectionMode_CONNECTION_MODE_VPN)
 	cp.WatchdogProfile = normalizeEnum(cp.WatchdogProfile, enginev1.WatchdogPowerProfile_name, enginev1.WatchdogPowerProfile_WATCHDOG_POWER_PROFILE_UNSPECIFIED)
 	cp.Ipv6Policy = normalizeEnum(cp.Ipv6Policy, enginev1.Ipv6Policy_name, enginev1.Ipv6Policy_IPV6_POLICY_UNSPECIFIED)
