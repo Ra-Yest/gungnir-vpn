@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/desktop/desktop.dart';
+import 'core/desktop/system_proxy_lifecycle.dart';
+import 'core/desktop/system_proxy_manager.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/engine_client/engine_client.dart';
@@ -91,7 +93,12 @@ Future<void> main([List<String> args = const <String>[]]) async {
 
   DesktopShellCoordinator? desktopShell;
   if (Platform.isWindows) {
-    desktopShell = DesktopShellCoordinator(container: container);
+    desktopShell = DesktopShellCoordinator(
+      container: container,
+      proxy: client is PipeEngineClient
+          ? SystemProxyLifecycle(SystemProxyManager.windows)
+          : null,
+    );
     openMainWindowAction = desktopShell.showMainWindow;
     await desktopShell.initialize(startMinimized: startMinimized);
   }

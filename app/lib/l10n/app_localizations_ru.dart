@@ -978,6 +978,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsSectionConnection => 'Подключение';
 
   @override
+  String get settingsTransport => 'Режим подключения';
+
+  @override
+  String get transportTun => 'TUN';
+
+  @override
+  String get transportProxy => 'Системный прокси';
+
+  @override
+  String get transportProxyFailed => 'Не удалось настроить системный прокси';
+
+  @override
+  String get settingsTransportHint =>
+      'Системный прокси работает только в приложениях, которые учитывают настройки Windows. UDP и правила для отдельных приложений недоступны.';
+
+  @override
   String get settingsWatchdogProfile => 'Профиль энергосбережения Watchdog';
 
   @override

@@ -1720,6 +1720,36 @@ abstract class AppLocalizations {
   /// **'Подключение'**
   String get settingsSectionConnection;
 
+  /// No description provided for @settingsTransport.
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим подключения'**
+  String get settingsTransport;
+
+  /// No description provided for @transportTun.
+  ///
+  /// In ru, this message translates to:
+  /// **'TUN'**
+  String get transportTun;
+
+  /// No description provided for @transportProxy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Системный прокси'**
+  String get transportProxy;
+
+  /// No description provided for @transportProxyFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось настроить системный прокси'**
+  String get transportProxyFailed;
+
+  /// No description provided for @settingsTransportHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Системный прокси работает только в приложениях, которые учитывают настройки Windows. UDP и правила для отдельных приложений недоступны.'**
+  String get settingsTransportHint;
+
   /// Watchdog power profile selector label
   ///
   /// In ru, this message translates to:

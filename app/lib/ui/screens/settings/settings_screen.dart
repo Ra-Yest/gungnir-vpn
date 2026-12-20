@@ -864,6 +864,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
+            l10n.settingsTransport,
+            style: textTheme.labelLarge?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space8,
+            children: [
+              for (final (label, mode) in [
+                (l10n.transportTun, pb.TransportMode.TRANSPORT_MODE_TUN),
+                (l10n.transportProxy, pb.TransportMode.TRANSPORT_MODE_SYSTEM_PROXY),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: settings.transportMode == mode ||
+                      (mode == pb.TransportMode.TRANSPORT_MODE_TUN &&
+                          settings.transportMode == pb.TransportMode.TRANSPORT_MODE_UNSPECIFIED),
+                  onSelected: (selected) {
+                    if (selected) {
+                      unawaited(_updateSettings((c) => c..transportMode = mode));
+                    }
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space8),
+          Text(
+            l10n.settingsTransportHint,
+            style: textTheme.bodySmall?.copyWith(color: palette.text),
+          ),
+          const SizedBox(height: AppTokens.space12),
+          Text(
             l10n.settingsWatchdogProfile,
             style: textTheme.labelLarge?.copyWith(color: palette.text),
           ),

@@ -79,7 +79,33 @@ class PipeEngineClient implements EngineClient {
   /// Broadcast stream of IPC pipe transport connectivity transitions.
   Stream<bool> get connectionStates => _connectionStateController.stream;
 
+  String _peerVersion = '';
+  String get peerVersion => _peerVersion;
+
+  // Unlike the display status, an endpoint must never be inherited from
+  // a previous pipe or reconstructed from a partial FSM event.
+  final _proxyUpdates = StreamController<void>.broadcast();
+  Stream<void> get proxyUpdates => _proxyUpdates.stream;
+  int _statusSeq = 0;
+  String? _proxyAddress;
+  String? get proxyAddress => _proxyAddress;
+
+  void _recordProxy(pb.EngineStatus? status) {
+    _proxyAddress = switch (status?.state) {
+      pb.ConnectionState.CONNECTION_STATE_IDLE ||
+      pb.ConnectionState.CONNECTION_STATE_STOPPING ||
+      pb.ConnectionState.CONNECTION_STATE_OFFLINE ||
+      pb.ConnectionState.CONNECTION_STATE_FAULT => '',
+      _ => status?.systemProxyAddress,
+    };
+    if (!_proxyUpdates.isClosed) _proxyUpdates.add(null);
+  }
+
   void _emitConnectionState(bool connected) {
+    if (!connected) {
+      _peerVersion = '';
+      _proxyAddress = null;
+    }
     if (_lastEmittedConnected == connected ||
         _connectionStateController.isClosed) {
       return;
@@ -150,6 +176,7 @@ class PipeEngineClient implements EngineClient {
       throw StateError('PipeEngineClient has been disposed');
     }
     _transport = transport;
+    _statusSeq = 0; // A restarted service can start numbering from zero.
     _awaitingSnapshotSeqReset = true;
     _eventReceivedOnTransport = false;
     _incomingSub = transport.incomingFrames.listen(
@@ -184,6 +211,7 @@ class PipeEngineClient implements EngineClient {
         await _triggerGapResync();
       }
     }
+    _peerVersion = helloResp.engineVersion;
     _emitConnectionState(true);
     return helloResp;
   }
@@ -287,7 +315,25 @@ class PipeEngineClient implements EngineClient {
           return;
         }
         if (!completer.isCompleted) {
-          completer.complete(env.response);
+          final r = env.response;
+          if (r.getSnapshot.hasStatus()) {
+            final snap = r.getSnapshot;
+            final seq = snap.currentSeq.toInt();
+            if (seq < _statusSeq) {
+              // Keep unrelated snapshot data, but don't roll back the UI.
+              snap.clearStatus();
+            } else {
+              _statusSeq = seq;
+              _recordProxy(snap.status);
+            }
+          } else if (r.connect.hasStatus()) {
+            _recordProxy(r.connect.status);
+          } else if (r.disconnect.hasStatus()) {
+            _recordProxy(r.disconnect.status);
+          } else if (r.resetError.hasStatus()) {
+            _recordProxy(r.resetError.status);
+          }
+          completer.complete(r);
         }
         break;
 
@@ -315,6 +361,18 @@ class PipeEngineClient implements EngineClient {
       }
     }
 
+    if (event.hasStateChanged()) {
+      if (seq > 0 && seq < _statusSeq) return;
+      if (seq > 0) _statusSeq = seq;
+      final change = event.stateChanged;
+      if (change.hasStatus()) {
+        _recordProxy(change.status);
+      } else if (change.currentState != pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED &&
+          change.currentState != pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED &&
+          change.currentState != pb.ConnectionState.CONNECTION_STATE_DEGRADED) {
+        _recordProxy(null);
+      }
+    }
     if (!_eventsController.isClosed) {
       _eventsController.add(event);
     }
@@ -1026,6 +1084,7 @@ class PipeEngineClient implements EngineClient {
     }
     _disposed = true;
     await _closeTransport();
+    await _proxyUpdates.close();
     await _eventsController.close();
     await _resyncController.close();
     await _protocolErrorController.close();

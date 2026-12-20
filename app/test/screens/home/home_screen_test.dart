@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
+import 'package:gungnir_vpn/core/desktop/system_proxy_lifecycle.dart';
 import 'package:gungnir_vpn/core/router/app_router.dart';
 import 'package:gungnir_vpn/core/theme/app_theme.dart';
 import 'package:gungnir_vpn/core/theme/tokens.dart';
@@ -150,6 +151,27 @@ void main() {
 
       expect(find.text('VPN включён'), findsOneWidget);
       expect(find.textContaining('198.51.100.10'), findsOneWidget);
+
+      final scope = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+      const endpoint = '127.0.0.1:18080';
+      for (final (address, outcome, label) in [
+        (endpoint, ProxyOutcome.failed, 'Не удалось настроить системный прокси'),
+        (endpoint, ProxyOutcome.applied, 'Системный прокси'),
+        (endpoint, ProxyOutcome.inactive, null),
+        ('', ProxyOutcome.inactive, 'TUN'),
+      ]) {
+        scope.read(proxyOutcomeProvider.notifier).state = outcome;
+        final status = scope.read(connectionProvider).status.deepCopy()
+          ..systemProxyAddress = address;
+        scope.read(connectionProvider.notifier).applySnapshot(
+          pb.GetSnapshotResponse(status: status),
+        );
+        await tester.pumpAndSettle();
+        if (label != null) expect(find.text(label), findsOneWidget);
+        if (outcome != ProxyOutcome.applied) {
+          expect(find.text('Системный прокси'), findsNothing);
+        }
+      }
 
       // Click exit IP line -> Streamer Mode hides IP
       await tester.tap(find.textContaining('198.51.100.10'));

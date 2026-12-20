@@ -186,6 +186,25 @@ void main() {
   });
 
   group('SettingsScreen', () {
+    testWidgets('transport selection saves both modes', (tester) async {
+      final client = _SettingsTestSimClient();
+      await tester.pumpWidget(_buildSettingsHarness(client: client));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('UDP'), findsWidgets);
+      for (final (label, mode) in [
+        ('Системный прокси', pb.TransportMode.TRANSPORT_MODE_SYSTEM_PROXY),
+        ('TUN', pb.TransportMode.TRANSPORT_MODE_TUN),
+      ]) {
+        final chip = find.widgetWithText(ChoiceChip, label);
+        await tester.ensureVisible(chip);
+        await tester.pumpAndSettle();
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(client.savedSettings.last.transportMode, mode);
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      }
+    });
+
     testWidgets('locks HWID reset when alwaysHwidEnabled is true', (
       WidgetTester tester,
     ) async {

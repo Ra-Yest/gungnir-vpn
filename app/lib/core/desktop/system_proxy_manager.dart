@@ -105,26 +105,27 @@ class SystemProxyManager {
 
   /// Empty address releases ownership. Manual changes suspend repeated events
   /// until the next disconnect. Registry and persistence errors propagate.
-  void apply(String address, {bool allowLanAccess = false}) {
+  /// Returns true only for a confirmed, active target.
+  bool apply(String address, {bool allowLanAccess = false}) {
     if (address.isEmpty) {
       restore();
-      return;
+      return false;
     }
     _validate(address);
-    if (_blocked) return;
+    if (_blocked) return false;
     final saved = _load();
-    if (_blocked) return;
+    if (_blocked) return false;
     final current = _registry.read();
     if (saved != null && !_keys.every((k) => current[k] == saved.target[k]) &&
         !_keys.every((k) => current[k] == saved.previous[k])) {
       _blocked = true;
       recover();
-      return;
+      return false;
     }
     final target = <String, Object?>{
       _server: address, _override: allowLanAccess ? _lan : _local, _enable: 1,
     };
-    if (saved != null && _keys.every((k) => current[k] == target[k])) return;
+    if (saved != null && _keys.every((k) => current[k] == target[k])) return true;
     final temp = File('${_file.path}.tmp');
     _file.parent.createSync(recursive: true);
     void persist(ProxyValues previous) {
@@ -141,10 +142,11 @@ class SystemProxyManager {
       if (!_writeChecked(current, target)) {
         _blocked = true;
         recover();
-        return;
+        return false;
       }
       _registry.notify();
       if (saved != null) persist(target);
+      return true;
     } catch (_) {
       if (!_revoked) recover();
       rethrow;

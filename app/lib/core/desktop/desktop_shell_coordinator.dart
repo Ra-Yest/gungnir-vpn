@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
 import '../../data/engine_client/engine_client.dart';
+import '../../data/engine_client/pipe_engine_client.dart';
 import '../../data/reasons/reasons_repository.dart';
 import '../../domain/reason_entry.dart';
 import '../../l10n/app_localizations.dart';
@@ -15,6 +16,7 @@ import '../../ui/screens/home/home_status_matrix.dart';
 import 'app_lifecycle_bridge.dart';
 import 'autostart_registry.dart';
 import 'global_hotkey.dart';
+import 'system_proxy_lifecycle.dart';
 import 'toast_notifier.dart';
 import 'tray_controller.dart';
 import 'window_bounds_store.dart';
@@ -25,6 +27,7 @@ import 'window_bounds_store.dart';
 class DesktopShellCoordinator {
   DesktopShellCoordinator({
     required this.container,
+    this.proxy,
     AppLocalizations? l10n,
     WindowPlatformAdapter? windowAdapter,
     WindowBoundsStore? boundsStore,
@@ -50,7 +53,10 @@ class DesktopShellCoordinator {
       shouldMinimizeToTray: () => _disposed
           ? true
           : container.read(settingsProvider).settings.minimizeToTray,
-      onExitUi: onExitUi ?? _defaultExitUi,
+      onExitUi: () {
+        proxy?.close();
+        return (onExitUi ?? _defaultExitUi)();
+      },
       onModeChanged: (WindowMode mode) {
         if (!_disposed) {
           container.read(windowModeProvider.notifier).setMode(mode);
@@ -181,7 +187,43 @@ class DesktopShellCoordinator {
     await _lifecycle.initialize();
   }
 
+  final SystemProxyLifecycle? proxy;
+  StreamSubscription<bool>? _pipeSub;
+  StreamSubscription<void>? _proxySub;
+
+  void _syncProxy() {
+    if (_disposed) return;
+    final client = container.read(engineClientProvider);
+    if (proxy == null || client is! PipeEngineClient) return;
+    container.read(proxyOutcomeProvider.notifier).state = proxy!.sync(
+      client.isConnected ? client.peerVersion : '',
+      client.proxyAddress ?? '',
+      container.read(settingsProvider).settings.allowLanAccess,
+    );
+  }
+
+  @visibleForTesting
+  void attachProxy() {
+    final client = container.read(engineClientProvider);
+    if (proxy != null && client is PipeEngineClient) {
+      _proxySub = client.proxyUpdates.listen((_) => _syncProxy());
+      _pipeSub = client.connectionStates.listen((connected) async {
+        if (_disposed) return;
+        _syncProxy();
+        if (connected && client.proxyAddress == null) {
+          try {
+            await container.read(connectionProvider.notifier).refreshSnapshot();
+          } catch (_) {
+            // Keep the proxy disabled until a full status arrives.
+          }
+        }
+      });
+      _syncProxy();
+    }
+  }
+
   void _attachListeners() {
+    attachProxy();
     _subs.add(
       container.listen<ConnectionViewState>(
         connectionProvider,
@@ -202,6 +244,9 @@ class DesktopShellCoordinator {
       container.listen<SettingsState>(
         settingsProvider,
         (SettingsState? prev, SettingsState next) {
+          if (prev?.settings.allowLanAccess != next.settings.allowLanAccess) {
+            _syncProxy();
+          }
           _onSettingsChanged(prev, next);
         },
       ),
@@ -229,6 +274,11 @@ class DesktopShellCoordinator {
   Future<void> onEngineConnected() async {
     if (_disposed) {
       return;
+    }
+    // Bootstrap also calls this when the service is down after a crash.
+    final client = container.read(engineClientProvider);
+    if (client is PipeEngineClient && !client.isConnected) {
+      proxy?.recover();
     }
     try {
       await container.read(connectionProvider.notifier).performHello();
@@ -536,6 +586,9 @@ class DesktopShellCoordinator {
       return;
     }
     _disposed = true;
+    proxy?.close();
+    await _proxySub?.cancel();
+    await _pipeSub?.cancel();
     _lifecycle.dispose();
     _updateCheckTimer?.cancel();
     _updateCheckTimer = null;

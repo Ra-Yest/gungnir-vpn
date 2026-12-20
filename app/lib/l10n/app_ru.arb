@@ -1293,6 +1293,11 @@
   "@settingsSectionConnection": {
     "description": "Settings section heading: Connection"
   },
+  "settingsTransport": "Режим подключения",
+  "transportTun": "TUN",
+  "transportProxy": "Системный прокси",
+  "transportProxyFailed": "Не удалось настроить системный прокси",
+  "settingsTransportHint": "Системный прокси работает только в приложениях, которые учитывают настройки Windows. UDP и правила для отдельных приложений недоступны.",
   "settingsWatchdogProfile": "Профиль энергосбережения Watchdog",
   "@settingsWatchdogProfile": {
     "description": "Watchdog power profile selector label"

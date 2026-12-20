@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gungnir_api/gungnir_api.dart' as pb;
 
+import '../../../core/desktop/system_proxy_lifecycle.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/engine_client/engine_client.dart';
@@ -670,8 +671,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ? activeServer.latencyMs
             : null);
 
+    final proxyOutcome = ref.watch(proxyOutcomeProvider);
+    final proxyFailed = proxyOutcome == ProxyOutcome.failed;
     final bool isVerified =
         status.state == pb.ConnectionState.CONNECTION_STATE_CONNECTED_VERIFIED;
+    final connected = isVerified ||
+        status.state == pb.ConnectionState.CONNECTION_STATE_CONNECTED_UNVERIFIED;
+    String? transportLabel;
+    if (proxyFailed) {
+      transportLabel = l10n.transportProxyFailed;
+    } else if (!connState.isIpcLost &&
+        status.mode != pb.ConnectionMode.CONNECTION_MODE_ZAPRET) {
+      if (proxyOutcome == ProxyOutcome.applied &&
+          status.systemProxyAddress.isNotEmpty &&
+          status.state != pb.ConnectionState.CONNECTION_STATE_IDLE) {
+        transportLabel = l10n.transportProxy;
+      } else if (connected && status.systemProxyAddress.isEmpty) {
+        transportLabel = l10n.transportTun;
+      }
+    }
 
     return ColoredBox(
       color: palette.bg,
@@ -748,6 +766,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       : null,
                   showGeoAttribution: isVerified,
                 ),
+                if (transportLabel != null)
+                  Text(
+                    transportLabel,
+                    textAlign: TextAlign.center,
+                    style: textTheme.labelLarge?.copyWith(
+                      color: proxyFailed ? palette.warnText : palette.text,
+                    ),
+                  ),
                 const SizedBox(height: AppTokens.space12),
 
                 // Primary action button matching the canonical FSM matrix
