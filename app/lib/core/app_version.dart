@@ -1,2 +1,2 @@
 /// Canonical application version, kept in sync with `app/pubspec.yaml`.
-const String kAppVersion = '0.2.1';
+const String kAppVersion = '0.2.2';

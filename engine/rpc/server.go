@@ -18,7 +18,7 @@ import (
 
 const (
 	ProtocolVersion uint32 = 1
-	EngineVersion          = "0.2.1"
+	EngineVersion          = "0.2.2"
 )
 
 // DefaultFeatures lists the capabilities advertised in HelloResponse.
