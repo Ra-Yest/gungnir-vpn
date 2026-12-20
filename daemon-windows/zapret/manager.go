@@ -133,6 +133,10 @@ type Manager struct {
 	activeStop context.CancelFunc
 	activeDone chan struct{}
 	closed     bool
+
+	// Guarded by probeMu. Probing temporarily changes ActiveStrategyID.
+	configProbeDone chan struct{}
+	configProbeID   string
 }
 
 var _ orchestrator.ZapretHooks = (*Manager)(nil)
@@ -367,7 +371,7 @@ func (m *Manager) StartForMode(ctx context.Context, mode enginev1.ConnectionMode
 	return nil
 }
 
-// Called with probeMu on session start or entry into AUTO. Never preempt another probe.
+// Called with probeMu on session start, entry into AUTO or reserve invalidation.
 func (m *Manager) prepareReservesLocked(ctx context.Context) {
 	if m.monitoring && !m.closed && m.activeDone == nil && ctx.Err() == nil {
 		m.mu.Lock()
@@ -475,6 +479,24 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 	}
 	m.mu.Unlock()
 
+	// A retry must not cancel the very preparation its first call started.
+	if req.GetSelectionMode() == enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO {
+		m.probeMu.Lock()
+		if !m.closed && (ctx == nil || ctx.Err() == nil) && m.activeDone != nil &&
+			m.activeDone == m.configProbeDone && stratID == m.configProbeID {
+			m.mu.Lock()
+			gf, im := req.GetGameFilterMode(), req.GetIpsetMode()
+			if !m.state.ManualMode && (gf == 0 || int32(gf) == m.state.GameFilterMode) && (im == 0 || int32(im) == m.state.IpsetMode) {
+				status := m.buildStatusLocked()
+				m.mu.Unlock()
+				m.probeMu.Unlock()
+				return status, nil
+			}
+			m.mu.Unlock()
+		}
+		m.probeMu.Unlock()
+	}
+
 	// Cancel any active watchdog check/selection and hold the slot until manual config/restart finishes.
 	release, err := m.cancelAndClaimProbeSlot(ctx, true)
 	if err != nil {
@@ -488,6 +510,7 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 		return nil, fmt.Errorf("%w: %q", ErrInvalidStrategy, stratID)
 	}
 
+	wasManual := m.state.ManualMode
 	prevStrat := m.state.ActiveStrategyID
 	prevGF := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	prevIM := enginev1.ZapretIpsetMode(m.state.IpsetMode)
@@ -506,7 +529,6 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 	nextGF := enginev1.ZapretGameFilterMode(m.state.GameFilterMode)
 	nextIM := enginev1.ZapretIpsetMode(m.state.IpsetMode)
 
-	wasManual := m.state.ManualMode
 	switch req.GetSelectionMode() {
 	case enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL:
 		m.state.ManualMode = true
@@ -518,7 +540,9 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 		}
 	}
 
-	if nextGF != prevGF || nextIM != prevIM {
+	filtersChanged := nextGF != prevGF || nextIM != prevIM
+	prepare := !m.state.ManualMode && (wasManual || filtersChanged)
+	if filtersChanged {
 		m.invalidateReservesLocked(enginev1.ZapretReserveUnavailableReason_ZAPRET_RESERVE_UNAVAILABLE_REASON_NOT_READY)
 	} else if stratID != prevStrat {
 		m.removeReserveLocked(stratID)
@@ -543,12 +567,16 @@ func (m *Manager) SetConfig(ctx context.Context, req *enginev1.SetZapretConfigRe
 			m.notifyWatchdogUpdate()
 			return nil, err
 		}
-		release()
-		if wasManual && req.GetSelectionMode() == enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO {
+		if prepare {
+			// Transfer our claim before a watchdog can take it. release closes
+			// the old done channel without clearing the replacement claim.
 			m.probeMu.Lock()
+			m.activeDone = nil
 			m.prepareReservesLocked(ctx)
+			m.configProbeDone, m.configProbeID = m.activeDone, stratID
 			m.probeMu.Unlock()
 		}
+		release()
 		m.notifyWatchdogUpdate()
 		return m.Status(ctx), nil
 	}

@@ -317,11 +317,108 @@ func TestZapretStartupReserves(t *testing.T) {
 			if calls.Load() < 2 || (len(wd.GetReserves()) > 0) != tc.alternatives || !h.mgr.IsRunning() {
 				t.Fatalf("startup calls=%d reserves=%d running=%v", calls.Load(), len(wd.GetReserves()), h.mgr.IsRunning())
 			}
-			pid, before := h.mgr.LastPID(), calls.Load()
+			before := calls.Load()
+			setMode(enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO)
+			h.mgr.probeWG.Wait()
+			if calls.Load() != before {
+				t.Fatal("unchanged AUTO repeated startup probe")
+			}
+			pid := h.mgr.LastPID()
 			h.mgr.CheckStrategy()
 			h.mgr.probeWG.Wait()
 			if calls.Load() != before+1 || h.mgr.LastPID() != pid {
 				t.Fatal("healthy check repeated startup probe")
+			}
+		})
+	}
+}
+
+func TestSetConfigReservesAfterRestart(t *testing.T) {
+	const (
+		auto   = enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_AUTO
+		manual = enginev1.ZapretSelectionMode_ZAPRET_SELECTION_MODE_MANUAL
+		full   = enginev1.ZapretGameFilterMode_ZAPRET_GAME_FILTER_MODE_FULL
+		all    = enginev1.ZapretIpsetMode_ZAPRET_IPSET_MODE_ALL
+	)
+	for _, tc := range []struct {
+		name     string
+		mode     enginev1.ZapretSelectionMode
+		filter   enginev1.ZapretGameFilterMode
+		ipset    enginev1.ZapretIpsetMode
+		reprobe  bool
+		reserved bool
+	}{
+		{"auto filter", auto, full, 0, true, true},
+		{"auto empty", auto, 0, all, true, false},
+		{"implicit auto ipset", 0, 0, all, true, true},
+		{"manual", manual, full, 0, false, false},
+		{"existing reserves", auto, 0, 0, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			var compete atomic.Bool
+			var m *Manager
+			started, resume := make(chan struct{}), make(chan struct{})
+			var onlyID string
+			h := newHealthTestHarness(t, nil, func(ctx context.Context, id string, _ []string) (StrategyProbeResult, error) {
+				if compete.Swap(false) {
+					m.CheckStrategy()
+					if tc.mode == auto {
+						close(started)
+						select {
+						case <-resume:
+						case <-ctx.Done():
+							return StrategyProbeResult{}, ctx.Err()
+						}
+					}
+				}
+				calls.Add(1)
+				return StrategyProbeResult{Passed: onlyID == "" || id == onlyID, Score: 100}, nil
+			})
+			ctx := context.Background()
+			m = h.mgr
+			if err := m.StartForMode(ctx, enginev1.ConnectionMode_CONNECTION_MODE_ZAPRET, nil); err != nil {
+				t.Fatal(err)
+			}
+			m.probeWG.Wait()
+			if len(m.WatchdogStatus(time.Time{}).GetReserves()) == 0 {
+				t.Fatal("missing startup reserves")
+			}
+			batch := calls.Swap(0)
+			compete.Store(tc.reprobe)
+			req := &enginev1.SetZapretConfigRequest{
+				StrategyId: m.Status(ctx).GetActiveStrategyId(), SelectionMode: tc.mode,
+				GameFilterMode: tc.filter, IpsetMode: tc.ipset,
+			}
+			if !tc.reserved {
+				onlyID = req.StrategyId
+			}
+			apply := func() {
+				t.Helper()
+				if _, err := m.SetConfig(ctx, req); err != nil {
+					t.Fatal(err)
+				}
+			}
+			apply()
+			if tc.reprobe && tc.mode == auto {
+				select {
+				case <-started:
+					apply()
+				case <-time.After(5 * time.Second):
+					t.Fatal("probe did not start")
+				}
+				close(resume)
+				m.probeWG.Wait()
+				apply()
+			}
+			m.probeWG.Wait()
+			var want int32
+			if tc.reprobe {
+				want = batch
+			}
+			n := len(m.WatchdogStatus(time.Time{}).GetReserves())
+			if calls.Load() != want || (n > 0) != tc.reserved || !m.IsRunning() {
+				t.Fatalf("calls=%d want=%d reserves=%d running=%v", calls.Load(), want, n, m.IsRunning())
 			}
 		})
 	}
