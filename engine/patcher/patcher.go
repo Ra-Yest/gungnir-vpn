@@ -38,9 +38,10 @@ const (
 
 // AllocatedPorts holds the ephemeral loopback ports assigned to a patched config.
 type AllocatedPorts struct {
-	ProbePort   int `json:"probe_port"`
-	MetricsPort int `json:"metrics_port"`
-	APIPort     int `json:"api_port"`
+	SystemProxyPort int `json:"system_proxy_port,omitempty"`
+	ProbePort       int `json:"probe_port"`
+	MetricsPort     int `json:"metrics_port"`
+	APIPort         int `json:"api_port"`
 }
 
 // ProbeAuth holds per-session loopback credentials for the local probe SOCKS inbound.
@@ -51,6 +52,7 @@ type ProbeAuth struct {
 
 // PatchOptions configures how Patcher transforms a provider Xray config.
 type PatchOptions struct {
+	TransportMode          enginev1.TransportMode
 	Mode                   enginev1.ConnectionMode
 	Rules                  *enginev1.RulesConfig
 	MTU                    uint32
@@ -159,35 +161,12 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 	sanitizedDNS, requireFallback := SanitizeDNSWithPolicy(dnsMap, opts.BootstrapDNS, ipv6Policy)
 	cfg["dns"] = sanitizedDNS
 
-	// Rule 1 & Rule 10: Strip provider inbounds (incl. 10808/10809), build TUN + probe inbounds.
-	tunGateway := strings.TrimSpace(opts.TunGateway)
-	if tunGateway == "" {
-		tunGateway = DefaultTunGateway
-	}
-	tunDNS := strings.TrimSpace(opts.TunDNS)
-	if tunDNS == "" {
-		tunDNS = DefaultTunDNS
-	}
-	if err := validateGatewayAndDNS(tunGateway, tunDNS); err != nil {
+	// Never expose the authenticated probe as the user-facing proxy.
+	inbound, err := transportInbound(opts, ports, ipv6Policy)
+	if err != nil {
 		return nil, err
 	}
-	if ipv6Policy == enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN {
-		if err := validateGatewayAndDNS(DefaultTunGatewayV6, DefaultTunDNSV6); err != nil {
-			return nil, err
-		}
-	}
-	mtu := int(opts.MTU)
-	if mtu <= 0 {
-		mtu = DefaultTunMTU
-	}
-	autoIface := strings.TrimSpace(opts.AutoOutboundsInterface)
-	if autoIface == "" {
-		autoIface = DefaultAutoOutboundsIface
-	}
-	cfg["inbounds"] = []any{
-		buildTunInbound(tunGateway, tunDNS, mtu, autoIface, ipv6Policy),
-		buildProbeInbound(ports.ProbePort, auth),
-	}
+	cfg["inbounds"] = []any{inbound, buildProbeInbound(ports.ProbePort, auth)}
 
 	// Rule 0 + IPv6 block + TUN port 53 DNS + Rule 14 (user domains/IPs) + Rule 9 (Hybrid/direct_ru) + process rules + provider rules.
 	if err := patchRouting(cfg, opts, directTag, blockTag, dnsOutTag, primaryTarget, isBalancerTarget); err != nil {
@@ -236,37 +215,84 @@ func (p *Patcher) PatchMap(src map[string]any, opts PatchOptions) (*PatchResult,
 		ProbeConfig:              probeCfg,
 		Ports:                    ports,
 		ProbeAuth:                auth,
-		RequireSystemDNSFallback: requireFallback,
+		RequireSystemDNSFallback: requireFallback && !opts.systemProxy(),
 		ConfigHash:               hex.EncodeToString(sum[:]),
 	}, nil
 }
 
+func (opts PatchOptions) systemProxy() bool {
+	return opts.TransportMode == enginev1.TransportMode_TRANSPORT_MODE_SYSTEM_PROXY
+}
+
+func transportInbound(opts PatchOptions, ports AllocatedPorts, policy enginev1.Ipv6Policy) (map[string]any, error) {
+	if opts.systemProxy() {
+		return map[string]any{
+			"tag": "system-proxy", "protocol": "http", "settings": map[string]any{},
+			"listen": "127.0.0.1", "port": ports.SystemProxyPort,
+		}, nil
+	}
+	gateway := strings.TrimSpace(opts.TunGateway)
+	if gateway == "" {
+		gateway = DefaultTunGateway
+	}
+	dns := strings.TrimSpace(opts.TunDNS)
+	if dns == "" {
+		dns = DefaultTunDNS
+	}
+	if err := validateGatewayAndDNS(gateway, dns); err != nil {
+		return nil, err
+	}
+	if policy == enginev1.Ipv6Policy_IPV6_POLICY_ROUTE_VIA_TUN {
+		if err := validateGatewayAndDNS(DefaultTunGatewayV6, DefaultTunDNSV6); err != nil {
+			return nil, err
+		}
+	}
+	mtu := int(opts.MTU)
+	if mtu <= 0 {
+		mtu = DefaultTunMTU
+	}
+	autoIface := strings.TrimSpace(opts.AutoOutboundsInterface)
+	if autoIface == "" {
+		autoIface = DefaultAutoOutboundsIface
+	}
+	return buildTunInbound(gateway, dns, mtu, autoIface, policy), nil
+}
+
 func (p *Patcher) resolvePorts(opts PatchOptions) (AllocatedPorts, error) {
+	count := 3
+	if opts.systemProxy() {
+		count++
+	}
 	if opts.FixedPorts != nil {
 		fp := *opts.FixedPorts
-		for _, port := range []int{fp.ProbePort, fp.MetricsPort, fp.APIPort} {
+		if !opts.systemProxy() {
+			fp.SystemProxyPort = 0
+		}
+		seen := make(map[int]bool)
+		for _, port := range []int{fp.ProbePort, fp.MetricsPort, fp.APIPort, fp.SystemProxyPort}[:count] {
 			if port <= 0 || port > 65535 || port == libxray.ReservedPortSOCKS || port == libxray.ReservedPortHTTP {
 				return AllocatedPorts{}, newConfigInvalid("invalid fixed port %d", port)
 			}
-		}
-		if fp.ProbePort == fp.MetricsPort || fp.ProbePort == fp.APIPort || fp.MetricsPort == fp.APIPort {
-			return AllocatedPorts{}, newConfigInvalid("fixed ports must be distinct")
+			if seen[port] {
+				return AllocatedPorts{}, newConfigInvalid("fixed ports must be distinct")
+			}
+			seen[port] = true
 		}
 		return fp, nil
 	}
 
-	ports, err := p.adapter.GetFreePorts(3, opts.ExcludePorts)
+	ports, err := p.adapter.GetFreePorts(count, opts.ExcludePorts)
 	if err != nil {
 		return AllocatedPorts{}, fmt.Errorf("patcher: allocate ephemeral ports: %w", err)
 	}
-	if len(ports) != 3 {
-		return AllocatedPorts{}, fmt.Errorf("patcher: expected 3 free ports, got %d", len(ports))
+	if len(ports) != count {
+		return AllocatedPorts{}, fmt.Errorf("patcher: expected %d free ports, got %d", count, len(ports))
 	}
-	return AllocatedPorts{
-		ProbePort:   ports[0],
-		MetricsPort: ports[1],
-		APIPort:     ports[2],
-	}, nil
+	result := AllocatedPorts{ProbePort: ports[0], MetricsPort: ports[1], APIPort: ports[2]}
+	if opts.systemProxy() {
+		result.SystemProxyPort = ports[3]
+	}
+	return result, nil
 }
 
 func resolveProbeAuth(provided *ProbeAuth) (ProbeAuth, error) {
@@ -635,7 +661,9 @@ func patchRouting(
 			"outboundTag": blockTag,
 		})
 	}
-	addManaged(tunDNSRule)
+	if !opts.systemProxy() {
+		addManaged(tunDNSRule)
+	}
 	if primaryTarget != "" {
 		addManaged(appendRoutingRuleTarget(map[string]any{
 			"type":       "field",
@@ -940,9 +968,13 @@ func buildModeRules(opts PatchOptions, directTag, primaryTarget string, isBalanc
 					"type":    "field",
 					"process": procs,
 				}, primaryTarget, isBalancerTarget))
+				inboundTag := DefaultTunTag
+				if opts.systemProxy() {
+					inboundTag = "system-proxy"
+				}
 				out = append(out, map[string]any{
 					"type":        "field",
-					"inboundTag":  []any{DefaultTunTag},
+					"inboundTag":  []any{inboundTag},
 					"outboundTag": directTag,
 				})
 			}
@@ -1103,7 +1135,10 @@ func StripEphemeralFields(cfg map[string]any) map[string]any {
 			if !ok {
 				continue
 			}
-			if strings.EqualFold(strVal(inb, "tag"), DefaultProbeTag) {
+			tag := strVal(inb, "tag")
+			if strings.EqualFold(tag, "system-proxy") {
+				inb["port"] = 0
+			} else if strings.EqualFold(tag, DefaultProbeTag) {
 				inb["port"] = 0
 				if s, ok := inb["settings"].(map[string]any); ok {
 					s["accounts"] = []any{map[string]any{"user": "ephemeral", "pass": "ephemeral"}}

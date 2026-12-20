@@ -241,6 +241,7 @@ func (a *Actor) prewarmServers(servers []store.StoredServer, settings *enginev1.
 		}
 		patchRes, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
 			Mode:           mode,
+			TransportMode:  settings.GetTransportMode(),
 			Rules:          settings.GetRules(),
 			MTU:            settings.GetMtu(),
 			BootstrapDNS:   settings.GetBootstrapDns(),
@@ -282,6 +283,7 @@ func (a *Actor) preparePatchedConfig(
 	}
 	patchRes, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
 		Mode:           mode,
+		TransportMode:  settings.GetTransportMode(),
 		Rules:          settings.GetRules(),
 		MTU:            settings.GetMtu(),
 		BootstrapDNS:   settings.GetBootstrapDns(),
@@ -840,8 +842,9 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 				return nil, err
 			}
 			if res, err := a.cfg.patcher.Patch(srv.RawJSON, patcher.PatchOptions{
-				Mode:         snap.mode,
-				Rules:        snap.settings.GetRules(),
+				Mode:          snap.mode,
+				TransportMode: snap.settings.GetTransportMode(),
+				Rules:         snap.settings.GetRules(),
 				MTU:          snap.settings.GetMtu(),
 				BootstrapDNS: snap.settings.GetBootstrapDns(),
 				Ipv6Policy:   snap.settings.GetIpv6Policy(),
@@ -855,13 +858,14 @@ func (a *Actor) TestRoute(ctx context.Context, req *enginev1.TestRouteRequest) (
 	if cfg == nil {
 		const syntheticProxyJSON = `{"outbounds":[{"tag":"proxy","protocol":"socks","settings":{"servers":[{"address":"198.51.100.1","port":443}]}}]}`
 		if res, pErr := a.cfg.patcher.Patch([]byte(syntheticProxyJSON), patcher.PatchOptions{
-			Mode:         snap.mode,
-			Rules:        snap.settings.GetRules(),
+			Mode:          snap.mode,
+			TransportMode: snap.settings.GetTransportMode(),
+			Rules:         snap.settings.GetRules(),
 			MTU:          snap.settings.GetMtu(),
 			BootstrapDNS: snap.settings.GetBootstrapDns(),
 			Ipv6Policy:   snap.settings.GetIpv6Policy(),
 			ZapretDir:    a.cfg.zapretDir,
-			FixedPorts:   &patcher.AllocatedPorts{ProbePort: 28001, MetricsPort: 28002, APIPort: 28003},
+			FixedPorts:   &patcher.AllocatedPorts{ProbePort: 28001, MetricsPort: 28002, APIPort: 28003, SystemProxyPort: 28004},
 			ProbeAuth:    &patcher.ProbeAuth{Username: "test", Password: "test"},
 		}); pErr == nil {
 			cfg = res.Config

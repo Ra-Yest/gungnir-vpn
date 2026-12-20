@@ -205,7 +205,8 @@ func validateInbounds(cfg map[string]any) error {
 		return newConfigInvalid("inbounds must be a non-empty array")
 	}
 
-	var foundTun bool
+	var foundTun, foundProxy bool
+	ports := make(map[int]bool)
 	for i, item := range inbounds {
 		inb, ok := item.(map[string]any)
 		if !ok {
@@ -215,6 +216,18 @@ func validateInbounds(cfg map[string]any) error {
 		if port == libxray.ReservedPortSOCKS || port == libxray.ReservedPortHTTP {
 			return newConfigInvalid("inbounds[%d] uses forbidden port %d", i, port)
 		}
+		if port > 0 && ports[port] {
+			return newConfigInvalid("duplicate inbound port %d", port)
+		}
+		ports[port] = true
+		if inb["tag"] == "system-proxy" {
+			settings, ok := inb["settings"].(map[string]any)
+			if foundProxy || inb["protocol"] != "http" || inb["listen"] != "127.0.0.1" ||
+				port < 1 || port > 65535 || !ok || len(settings) != 0 {
+				return newConfigInvalid("invalid system proxy inbound")
+			}
+			foundProxy = true
+		}
 		if strings.EqualFold(strVal(inb, "protocol"), "tun") {
 			foundTun = true
 			if err := validateTunInbound(inb); err != nil {
@@ -222,8 +235,8 @@ func validateInbounds(cfg map[string]any) error {
 			}
 		}
 	}
-	if !foundTun {
-		return newConfigInvalid("missing tun inbound")
+	if foundTun == foundProxy {
+		return newConfigInvalid("expected either tun or system proxy inbound")
 	}
 	return nil
 }

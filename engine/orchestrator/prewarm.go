@@ -56,6 +56,10 @@ func NewPrewarmCache() *PrewarmCache {
 	}
 }
 
+func systemProxyEnabled(s *enginev1.Settings) bool {
+	return s.GetTransportMode() == enginev1.TransportMode_TRANSPORT_MODE_SYSTEM_PROXY
+}
+
 // ComputePrewarmKey derives a deterministic SHA-256 cache key from
 // (rawJSON, settings, mode, targetTag, ipv6Policy, PatcherVersion).
 func ComputePrewarmKey(
@@ -77,6 +81,11 @@ func ComputePrewarmKey(
 	}
 	h.Write([]byte(ipv6Policy.String()))
 	h.Write([]byte{0})
+	// Canonicalize explicit TUN to the legacy wire default before hashing.
+	if settings.GetTransportMode() == enginev1.TransportMode_TRANSPORT_MODE_TUN {
+		settings = proto.Clone(settings).(*enginev1.Settings)
+		settings.TransportMode = enginev1.TransportMode_TRANSPORT_MODE_UNSPECIFIED
+	}
 	if settings != nil {
 		b, err := (proto.MarshalOptions{Deterministic: true}).Marshal(settings)
 		if err == nil {

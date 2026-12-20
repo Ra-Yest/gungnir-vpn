@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	enginev1 "github.com/gungnir-vpn/gungnir-vpn/api/gen/go/engine/v1"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator"
 	"github.com/gungnir-vpn/gungnir-vpn/engine/orchestrator/runnertest"
+	"github.com/gungnir-vpn/gungnir-vpn/engine/patcher"
 	"golang.org/x/sys/windows"
 )
 
@@ -89,8 +91,14 @@ func TestProcRunnerCoreRunnerContract(t *testing.T) {
 
 func TestBuildXrayArgsSetDNSAndErrorFile(t *testing.T) {
 	t.Run("DefaultSetDNSFalseWithEquals", func(t *testing.T) {
+		patched, err := patcher.New(nil).Patch([]byte(`{"dns":{"servers":["localhost"]},"outbounds":[{"tag":"proxy","protocol":"socks","settings":{"servers":[{"address":"192.0.2.1","port":8888}]}}]}`), patcher.PatchOptions{
+			TransportMode: enginev1.TransportMode_TRANSPORT_MODE_SYSTEM_PROXY,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		args := BuildXrayArgs(orchestrator.CoreStartConfig{
-			RequireSystemDNSFallback: false,
+			RequireSystemDNSFallback: patched.RequireSystemDNSFallback,
 			DNSListenAddr:            "127.0.0.1:1053",
 			InterfaceName:            "Ethernet",
 		}, `C:\temp\cfg.json`, `C:\temp\err.log`)

@@ -1956,6 +1956,7 @@ func settingsRequireLiveApply(oldS, newS *enginev1.Settings) bool {
 		return true
 	}
 	if oldS.GetDefaultMode() != newS.GetDefaultMode() ||
+		systemProxyEnabled(oldS) != systemProxyEnabled(newS) ||
 		oldS.GetMtu() != newS.GetMtu() ||
 		oldS.GetIpv6Policy() != newS.GetIpv6Policy() ||
 		oldS.GetBootstrapDns() != newS.GetBootstrapDns() {

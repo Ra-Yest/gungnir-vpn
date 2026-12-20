@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"sync"
@@ -777,7 +778,15 @@ func (a *Actor) buildStatus(st *actorState) *enginev1.EngineStatus {
 }
 
 func (a *Actor) buildStatusWithNow(st *actorState, now time.Time) *enginev1.EngineStatus {
+	var address string
+	switch st.state {
+	case StateConnectedVerified, StateConnectedUnverified, StateVerifying, StateDegraded:
+		if st.activePatch != nil && st.activePatch.Ports.SystemProxyPort > 0 && a.cfg.runner != nil && a.cfg.runner.IsRunning() {
+			address = fmt.Sprintf("127.0.0.1:%d", st.activePatch.Ports.SystemProxyPort)
+		}
+	}
 	return &enginev1.EngineStatus{
+		SystemProxyAddress: address,
 		State:              st.state.ToProto(),
 		Mode:               st.mode,
 		ReasonCode:         st.reason,

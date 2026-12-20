@@ -2425,6 +2425,7 @@ func settingsCanHotApplyViaAddRule(oldS, newS *enginev1.Settings) bool {
 		return false
 	}
 	return oldS.GetDefaultMode() == newS.GetDefaultMode() &&
+		systemProxyEnabled(oldS) == systemProxyEnabled(newS) &&
 		oldS.GetMtu() == newS.GetMtu() &&
 		oldS.GetIpv6Policy() == newS.GetIpv6Policy() &&
 		oldS.GetBootstrapDns() == newS.GetBootstrapDns() &&
@@ -2469,7 +2470,10 @@ func (a *Actor) launchApplyRulesWorker(
 	go func() {
 		var patchRes *patcher.PatchResult
 		var addErr error
-		if err := a.materializeServer(opCtx, &srv); err != nil {
+		if systemProxyEnabled(settings) != (prevPatch.Ports.SystemProxyPort != 0) {
+			// Settings may have changed during verification; AddRule cannot replace inbounds.
+			addErr = fmt.Errorf("active transport changed; hot AddRule rejected")
+		} else if err := a.materializeServer(opCtx, &srv); err != nil {
 			addErr = err
 		} else {
 			var pErr error
@@ -2478,6 +2482,7 @@ func (a *Actor) launchApplyRulesWorker(
 				Rules:          settings.GetRules(),
 				MTU:            settings.GetMtu(),
 				BootstrapDNS:   settings.GetBootstrapDns(),
+				TransportMode:  settings.GetTransportMode(),
 				Ipv6Policy:     settings.GetIpv6Policy(),
 				ZapretDir:      zapretDir,
 				TargetProbeTag: pickProbeTargetTag(srv, targetTag),
