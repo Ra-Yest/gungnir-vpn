@@ -9,7 +9,7 @@
   #define MyAppName "Gungnir VPN"
 #endif
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.2"
+  #define MyAppVersion "0.3.0"
 #endif
 #ifndef MyAppPublisher
   #define MyAppPublisher "Gungnir VPN"
