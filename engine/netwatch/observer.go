@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -98,6 +99,7 @@ type ObserverConfig struct {
 
 type signalMsg struct {
 	reason   string
+	watcher  bool
 	override *NetworkSnapshot
 }
 
@@ -118,6 +120,7 @@ type Observer struct {
 	powerCh chan PowerBroadcastType
 
 	mu      sync.Mutex
+	startup *startupBaseline
 	running bool
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -189,13 +192,22 @@ func (o *Observer) Start(ctx context.Context) error {
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	o.startup = nil
 	o.running = true
 	o.cancel = cancel
 	o.done = done
 	o.mu.Unlock()
 
+	// Capture before registration so a change during Start is not swallowed.
+	var st actorState
+	if snap, err := o.probe.Snapshot(runCtx); err == nil && snap.HasConnectivity {
+		st.baseline = &startupBaseline{fp: physicalFingerprint(snap)}
+		o.mu.Lock()
+		o.startup = st.baseline
+		o.mu.Unlock()
+	}
 	if err := o.watcher.Start(runCtx, func(reason string) {
-		o.NotifySignal(reason)
+		o.enqueueSignal(reason, true)
 	}); err != nil {
 		cancel()
 		o.mu.Lock()
@@ -207,7 +219,18 @@ func (o *Observer) Start(ctx context.Context) error {
 		return fmt.Errorf("netwatch: start platform watcher: %w", err)
 	}
 
-	go o.run(runCtx, done)
+	// Registration does not replay changes since the initial snapshot.
+	if st.baseline != nil {
+		if snap, err := o.readSnapshot(runCtx, nil); err == nil {
+			// Current can expose this network before the first debounce flush.
+			if !snap.HasConnectivity || !st.matchesBaseline(snap) {
+				st.baseline = nil
+			}
+			st.pendingReason = "startup_recheck"
+			o.scheduleDebounce(&st, snap)
+		}
+	}
+	go o.run(runCtx, done, st)
 	return nil
 }
 
@@ -234,11 +257,15 @@ func (o *Observer) Stop() error {
 
 // NotifySignal injects an interface/route change signal into the debounce loop.
 func (o *Observer) NotifySignal(reason string) {
+	o.enqueueSignal(reason, false)
+}
+
+func (o *Observer) enqueueSignal(reason string, watcher bool) {
 	if reason == "" {
 		reason = "platform_signal"
 	}
 	select {
-	case o.sigCh <- signalMsg{reason: reason}:
+	case o.sigCh <- signalMsg{reason: reason, watcher: watcher}:
 	default:
 		// Signal queue saturated; existing pending signal will still trigger a fresh probe.
 	}
@@ -267,11 +294,18 @@ func (o *Observer) NotifyPowerBroadcast(kind PowerBroadcastType) {
 
 // Current synchronously probes the active physical network and returns its NetworkFingerprint.
 func (o *Observer) Current(ctx context.Context) (NetworkSnapshot, Fingerprint, error) {
+	o.mu.Lock()
+	startup := o.startup
+	o.mu.Unlock()
 	snap, err := o.probe.Snapshot(ctx)
 	if err != nil {
 		return NetworkSnapshot{}, Fingerprint{}, err
 	}
 	fp := o.fingerprintForSnapshot(snap)
+	// The daemon can observe a transient network that the actor never samples.
+	if startup != nil && (!snap.HasConnectivity || !startup.matches(snap)) {
+		startup.invalid.Store(true)
+	}
 	return snap, fp, nil
 }
 
@@ -288,7 +322,22 @@ func (o *Observer) fingerprintForSnapshot(snap NetworkSnapshot) Fingerprint {
 	})
 }
 
+// Geo hints may arrive after startup without a physical network change.
+func physicalFingerprint(s NetworkSnapshot) Fingerprint {
+	return ComputeFingerprint(FingerprintInput{
+		Transport: s.Transport, InterfaceName: s.IfName,
+		GatewayIPs: s.GatewayIPs, DNSServers: s.DNSServers,
+	})
+}
+
+// Shared only within one Start; invalidation is irreversible.
+type startupBaseline struct {
+	fp      Fingerprint
+	invalid atomic.Bool
+}
+
 type actorState struct {
+	baseline              *startupBaseline
 	epoch                 uint64
 	suspended             bool
 	offline               bool
@@ -343,10 +392,9 @@ func (s *actorState) ensureOfflineTimer(d time.Duration) {
 	s.offlineC = s.offlineTimer.C
 }
 
-func (o *Observer) run(ctx context.Context, done chan struct{}) {
+func (o *Observer) run(ctx context.Context, done chan struct{}, st actorState) {
 	defer close(done)
 
-	var st actorState
 	defer func() {
 		st.stopDebounce()
 		st.stopOffline()
@@ -403,6 +451,9 @@ func (o *Observer) handleSignal(ctx context.Context, st *actorState, sig signalM
 	if st.suspended {
 		return
 	}
+	if !sig.watcher {
+		st.baseline = nil
+	}
 	st.pendingReason = sig.reason
 	if sig.override != nil {
 		cp := cloneSnapshot(*sig.override)
@@ -416,6 +467,19 @@ func (o *Observer) handleSignal(ctx context.Context, st *actorState, sig signalM
 		return
 	}
 
+	o.scheduleDebounce(st, snap)
+}
+
+func (st *actorState) matchesBaseline(snap NetworkSnapshot) bool {
+	return st.baseline != nil && st.baseline.matches(snap) && !st.baseline.invalid.Load()
+}
+
+func (b *startupBaseline) matches(snap NetworkSnapshot) bool {
+	current := physicalFingerprint(snap)
+	return b.fp.InterfaceName == current.InterfaceName && b.fp.FingerprintID == current.FingerprintID
+}
+
+func (o *Observer) scheduleDebounce(st *actorState, snap NetworkSnapshot) {
 	if snap.HasConnectivity {
 		st.stopOffline()
 		st.resetDebounce(o.cfg.Debounce)
@@ -439,6 +503,10 @@ func (o *Observer) flushOnlineDebounce(ctx context.Context, st *actorState) {
 		return
 	}
 
+	if !st.offline && !st.forceEmitOnNextOnline && st.matchesBaseline(snap) {
+		return
+	}
+	st.baseline = nil
 	fp := o.fingerprintForSnapshot(snap)
 	dns := canonicalizeAddrList(snap.DNSServers)
 	gateways := canonicalizeAddrList(snap.GatewayIPs)

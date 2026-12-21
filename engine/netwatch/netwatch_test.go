@@ -44,11 +44,17 @@ type fakeWatcher struct {
 	mu      sync.Mutex
 	started bool
 	closed  bool
+	signal  func(string)
+	onStart func()
 }
 
-func (w *fakeWatcher) Start(_ context.Context, _ func(string)) error {
+func (w *fakeWatcher) Start(_ context.Context, signal func(string)) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.onStart != nil {
+		w.onStart()
+	}
+	w.signal = signal
 	w.started = true
 	return nil
 }
@@ -125,6 +131,94 @@ func TestComputeFingerprintDeterminismAndSSIDExclusion(t *testing.T) {
 	}
 }
 
+func TestObserverFirstWatcherCallback(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, reason string
+		changed      bool
+		startErr     error
+	}{
+		{"same route", "route_change", false, nil},
+		{"same interface", "interface_change", false, nil},
+		{"new gateway", "route_change", true, nil},
+		{"probe fallback", "interface_change", false, errors.New("unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := NetworkSnapshot{IfName: "Wi-Fi", GatewayIPs: []string{"192.168.1.1"}, HasConnectivity: true}
+			probe := &fakeProbe{snap: snap, err: tc.startErr}
+			watcher := &fakeWatcher{}
+			obs := NewObserver(ObserverConfig{Probe: probe, Watcher: watcher, Debounce: 20 * time.Millisecond})
+			if err := obs.Start(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			defer obs.Stop()
+			probe.mu.Lock()
+			probe.err = nil
+			probe.mu.Unlock()
+			obs.SetGeoHint("RU", "AS1")
+			if !tc.changed && tc.startErr == nil {
+				watcher.signal(tc.reason)
+				assertNoEvent(t, obs.Events(), 120*time.Millisecond)
+			}
+			if tc.startErr == nil {
+				snap.GatewayIPs = []string{"192.168.1.2"}
+				probe.set(snap)
+			}
+			watcher.signal(tc.reason)
+			ev := awaitEvent(t, obs.Events(), time.Second)
+			if ev.Kind != EventNetChanged || ev.NetChanged.Epoch != 1 || ev.NetChanged.Reason != tc.reason {
+				t.Fatalf("unexpected first change: %+v", ev)
+			}
+		})
+	}
+}
+
+func TestObserverRegistrationGap(t *testing.T) {
+	t.Parallel()
+	a := NetworkSnapshot{IfName: "Wi-Fi", HasConnectivity: true}
+	b := NetworkSnapshot{IfName: "Ethernet", HasConnectivity: true}
+	for _, tc := range []struct {
+		name       string
+		afterStart bool
+		want       []NetworkSnapshot
+	}{
+		{"return before flush", false, []NetworkSnapshot{a}},
+		{"return after flush", false, []NetworkSnapshot{b, a}},
+		{"change after Start and return before flush", true, []NetworkSnapshot{a}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probe := &fakeProbe{snap: a}
+			watcher := &fakeWatcher{}
+			if !tc.afterStart {
+				watcher.onStart = func() { probe.set(b) }
+			}
+			obs := NewObserver(ObserverConfig{Probe: probe, Watcher: watcher, Debounce: 100 * time.Millisecond})
+			ctx := context.Background()
+			if err := obs.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			defer obs.Stop()
+			if tc.afterStart {
+				probe.set(b)
+				watcher.signal("interface_change")
+			}
+			if got, _, err := obs.Current(ctx); err != nil || got.IfName != b.IfName {
+				t.Fatalf("Current: got %q, err %v, want %q", got.IfName, err, b.IfName)
+			}
+			for i, want := range tc.want {
+				if want.IfName == a.IfName {
+					probe.set(a)
+					watcher.signal("interface_change")
+				}
+				ev := awaitEvent(t, obs.Events(), time.Second)
+				if ev.Kind != EventNetChanged || ev.NetChanged.IfName != want.IfName || ev.NetChanged.Epoch != uint64(i+1) {
+					t.Fatalf("expected change to %s, got %+v", want.IfName, ev.NetChanged)
+				}
+			}
+		})
+	}
+}
+
 func TestObserverDebounceBurstAndIdempotency(t *testing.T) {
 	t.Parallel()
 
@@ -158,6 +252,24 @@ func TestObserverDebounceBurstAndIdempotency(t *testing.T) {
 		_ = obs.Stop()
 		_ = obs.Stop() // idempotent Stop
 	}()
+
+	// Neither startup nor the orchestrator's initial fingerprint read is a change.
+	for _, tc := range []struct {
+		name string
+		read bool
+	}{
+		{"start", false},
+		{"current", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.read {
+				if _, _, err := obs.Current(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertNoEvent(t, obs.Events(), 120*time.Millisecond)
+		})
+	}
 
 	// Emit a rapid burst of 6 interface/route events within ~20ms.
 	for i := 0; i < 6; i++ {
